@@ -1,0 +1,330 @@
+{
+  "$defs": {
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "IntentLabel": {
+      "type": "string",
+      "enum": [
+        "activate_my_card",
+        "age_limit",
+        "apple_pay_or_google_pay",
+        "atm_support",
+        "automatic_top_up",
+        "balance_not_updated_after_bank_transfer",
+        "balance_not_updated_after_cheque_or_cash_deposit",
+        "beneficiary_not_allowed",
+        "cancel_transfer",
+        "card_about_to_expire",
+        "card_acceptance",
+        "card_arrival",
+        "card_delivery_estimate",
+        "card_linking",
+        "card_not_working",
+        "card_payment_fee_charged",
+        "card_payment_not_recognised",
+        "card_payment_wrong_exchange_rate",
+        "card_swallowed",
+        "cash_withdrawal_charge",
+        "cash_withdrawal_not_recognised",
+        "change_pin",
+        "compromised_card",
+        "contactless_not_working",
+        "country_support",
+        "declined_card_payment",
+        "declined_cash_withdrawal",
+        "declined_transfer",
+        "direct_debit_payment_not_recognised",
+        "disposable_card_limits",
+        "edit_personal_details",
+        "exchange_charge",
+        "exchange_rate",
+        "exchange_via_app",
+        "extra_charge_on_statement",
+        "failed_transfer",
+        "fiat_currency_support",
+        "get_disposable_virtual_card",
+        "get_physical_card",
+        "getting_spare_card",
+        "getting_virtual_card",
+        "lost_or_stolen_card",
+        "lost_or_stolen_phone",
+        "order_physical_card",
+        "passcode_forgotten",
+        "pending_card_payment",
+        "pending_cash_withdrawal",
+        "pending_top_up",
+        "pending_transfer",
+        "pin_blocked",
+        "receiving_money",
+        "Refund_not_showing_up",
+        "request_refund",
+        "reverted_card_payment?",
+        "supported_cards_and_currencies",
+        "terminate_account",
+        "top_up_by_bank_transfer_charge",
+        "top_up_by_card_charge",
+        "top_up_by_cash_or_cheque",
+        "top_up_failed",
+        "top_up_limits",
+        "top_up_reverted",
+        "topping_up_by_card",
+        "transaction_charged_twice",
+        "transfer_fee_charged",
+        "transfer_into_account",
+        "transfer_not_received_by_recipient",
+        "transfer_timing",
+        "unable_to_verify_identity",
+        "verify_my_identity",
+        "verify_source_of_funds",
+        "verify_top_up",
+        "virtual_card_not_working",
+        "visa_or_mastercard",
+        "why_verify_identity",
+        "wrong_amount_of_cash_received",
+        "wrong_exchange_rate_for_cash_withdrawal"
+      ]
+    },
+    "QueueId": {
+      "type": "string",
+      "enum": [
+        "fraud_card_security",
+        "account_access_security",
+        "atm_cash",
+        "card_payments",
+        "transfers_delays",
+        "topups_refunds",
+        "cards_ordering",
+        "fees_fx"
+      ]
+    },
+    "RiskTier": {
+      "type": "string",
+      "enum": ["HIGH", "MEDIUM", "LOW"]
+    },
+    "FailureFamily": {
+      "type": "string",
+      "enum": [
+        "out_of_scope_misroute",
+        "cross_queue_semantic_confusion",
+        "informal_language_typo_failure",
+        "short_underspecified_input",
+        "entity_or_polarity_mismatch",
+        "ambiguous_or_noisy_ground_truth",
+        "long_truncated_input",
+        "other"
+      ]
+    },
+    "Action": {
+      "type": "string",
+      "enum": ["AUTO_ROUTE", "AGENT_ASSIST", "HUMAN_ESCALATE"]
+    },
+    "SplitInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string" },
+        "n": { "type": "integer", "minimum": 0 },
+        "source": { "type": "string" },
+        "ids_sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ErrorRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sample_id",
+        "text_sha256",
+        "true_intent",
+        "true_queue_id",
+        "true_risk_tier",
+        "predicted_intent",
+        "predicted_queue_id",
+        "predicted_risk_tier",
+        "action",
+        "p1",
+        "margin",
+        "entropy_norm",
+        "energy_score",
+        "oos_flagged",
+        "cross_queue_conflict",
+        "failure_family",
+        "note"
+      ],
+      "properties": {
+        "sample_id": { "type": "string", "minLength": 1 },
+        "text_sha256": { "$ref": "#/$defs/Sha256" },
+        "text_preview": {
+          "type": ["string", "null"],
+          "maxLength": 120
+        },
+        "true_intent": { "$ref": "#/$defs/IntentLabel" },
+        "true_queue_id": { "$ref": "#/$defs/QueueId" },
+        "true_risk_tier": { "$ref": "#/$defs/RiskTier" },
+        "predicted_intent": { "$ref": "#/$defs/IntentLabel" },
+        "predicted_queue_id": { "$ref": "#/$defs/QueueId" },
+        "predicted_risk_tier": { "$ref": "#/$defs/RiskTier" },
+        "action": { "$ref": "#/$defs/Action" },
+        "p1": { "type": "number", "minimum": 0, "maximum": 1 },
+        "margin": { "type": "number", "minimum": 0, "maximum": 1 },
+        "entropy_norm": { "type": "number", "minimum": 0, "maximum": 1 },
+        "energy_score": { "type": "number" },
+        "oos_flagged": { "type": "boolean" },
+        "cross_queue_conflict": { "type": "boolean" },
+        "failure_family": { "$ref": "#/$defs/FailureFamily" },
+        "note": { "type": "string" }
+      }
+    },
+    "ConfusablePair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent_a",
+        "intent_b",
+        "queue_a",
+        "queue_b",
+        "cross_queue_high_count",
+        "oof_count"
+      ],
+      "properties": {
+        "intent_a": { "$ref": "#/$defs/IntentLabel" },
+        "intent_b": { "$ref": "#/$defs/IntentLabel" },
+        "queue_a": { "$ref": "#/$defs/QueueId" },
+        "queue_b": { "$ref": "#/$defs/QueueId" },
+        "cross_queue_high_count": { "type": "integer", "minimum": 0 },
+        "oof_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SliceSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "n",
+        "accuracy_top1",
+        "macro_f1",
+        "notes",
+        "synthetic"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "n": { "type": "integer", "minimum": 0 },
+        "accuracy_top1": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "macro_f1": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "notes": { "type": "string" },
+        "synthetic": { "type": "boolean" },
+        "error_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "DecisionImpactEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "failure_family",
+        "wrong_auto_route",
+        "unnecessary_agent_assist",
+        "unnecessary_human_escalate"
+      ],
+      "properties": {
+        "failure_family": { "$ref": "#/$defs/FailureFamily" },
+        "n": { "type": "integer", "minimum": 0 },
+        "wrong_auto_route": { "type": "integer", "minimum": 0 },
+        "unnecessary_agent_assist": { "type": "integer", "minimum": 0 },
+        "unnecessary_human_escalate": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "DecisionImpact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by_family", "note"],
+      "properties": {
+        "by_family": {
+          "type": "array",
+          "minItems": 0,
+          "items": { "$ref": "#/$defs/DecisionImpactEntry" }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "FailureGalleryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_id", "failure_family", "reason"],
+      "properties": {
+        "sample_id": { "type": "string", "minLength": 1 },
+        "failure_family": { "$ref": "#/$defs/FailureFamily" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_version",
+    "generated_at",
+    "git_sha",
+    "split",
+    "config_sha256",
+    "seed",
+    "provenance",
+    "records",
+    "family_counts",
+    "confusable_pairs",
+    "slices",
+    "decision_impact",
+    "failure_gallery"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "contract_version": { "const": "1.0.0" },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "git_sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "split": { "$ref": "#/$defs/SplitInfo" },
+    "config_sha256": { "$ref": "#/$defs/Sha256" },
+    "seed": { "type": "integer" },
+    "provenance": {
+      "type": "string",
+      "enum": ["measured", "projected", "illustrative"]
+    },
+    "records": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/ErrorRecord" }
+    },
+    "family_counts": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "confusable_pairs": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/ConfusablePair" }
+    },
+    "slices": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/SliceSummary" }
+    },
+    "decision_impact": { "$ref": "#/$defs/DecisionImpact" },
+    "failure_gallery": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/FailureGalleryEntry" }
+    }
+  }
+}
