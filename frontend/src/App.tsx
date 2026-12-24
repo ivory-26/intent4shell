@@ -3,12 +3,20 @@ import * as m from "motion/react-m";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
+import { LandingView } from "@/components/landing/LandingView";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
 
-export type TabId = "triage" | "batch" | "evidence";
+export type TabId = "overview" | "triage" | "batch" | "evidence";
 
 const TABS: { id: TabId; label: string; issueRef: string; description: string }[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    issueRef: "Issue #33",
+    description:
+      "Architecture overview and live contract specifications for the 3-gate BANKING77 routing engine.",
+  },
   {
     id: "triage",
     label: "Triage",
@@ -34,6 +42,7 @@ const TABS: { id: TabId; label: string; issueRef: string; description: string }[
 
 function parseHashTab(hash: string): TabId | null {
   const normalized = hash.replace(/^#\/?/, "").toLowerCase();
+  if (normalized === "" || normalized === "overview") return "overview";
   if (normalized === "triage") return "triage";
   if (normalized === "batch") return "batch";
   if (normalized === "evidence") return "evidence";
@@ -43,7 +52,7 @@ function parseHashTab(hash: string): TabId | null {
 export function App() {
   const apiMode = getApiMode();
   const [activeTab, setActiveTab] = useState<TabId>(
-    () => parseHashTab(window.location.hash) ?? "triage",
+    () => parseHashTab(window.location.hash) ?? "overview",
   );
   const [health, setHealth] = useState<HealthzResponse | null>(null);
   const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">(
@@ -112,7 +121,12 @@ export function App() {
         Skip to main content
       </a>
 
-      <Header apiMode={apiMode} health={health} healthStatus={healthStatus} />
+      <Header
+        apiMode={apiMode}
+        health={health}
+        healthStatus={healthStatus}
+        onNavigateHome={() => selectTab("overview")}
+      />
 
       {healthStatus === "offline" ? (
         <OfflineBanner
@@ -132,7 +146,7 @@ export function App() {
         <div
           role="tablist"
           aria-label="Console tabs"
-          className="mx-auto flex max-w-6xl items-stretch overflow-x-auto px-4 sm:px-6"
+          className="mx-auto flex max-w-[1360px] items-stretch overflow-x-auto px-4 sm:px-6"
         >
           {TABS.map((tab, index) => {
             const isActive = tab.id === activeTab;
@@ -181,7 +195,7 @@ export function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6"
       >
         <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
           <section
@@ -190,19 +204,25 @@ export function App() {
             aria-labelledby={`tab-${currentTab.id}`}
             className="flex flex-col gap-4"
           >
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
-              {currentTab.label}
-            </h1>
-            <EmptyState
-              title={`Scheduled for ${currentTab.issueRef}`}
-              description={currentTab.description}
-            />
+            {activeTab === "overview" ? (
+              <LandingView onNavigate={(tab) => selectTab(tab)} />
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+                  {currentTab.label}
+                </h1>
+                <EmptyState
+                  title={`Scheduled for ${currentTab.issueRef}`}
+                  description={currentTab.description}
+                />
+              </>
+            )}
           </section>
         </ErrorBoundary>
       </main>
 
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
           <span>IntentFit · BANKING77 77-intent routing prototype</span>
           <span className="font-mono-code">
             mode={apiMode} · contract={health?.contract_version ?? "—"}
