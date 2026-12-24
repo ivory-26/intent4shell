@@ -1,0 +1,216 @@
+# Runbook
+
+Operational guide for local development, training, export, deployment, the Friday freeze, and
+Saturday evaluation. All times **IST (UTC+5:30)**. Commands marked *planned* are the target
+interface for lane code; exact flags live in `Makefile` / `contracts/README.md` once implemented.
+Never run credentialed steps with secrets in the repo or shell history; use your own accounts
+(confirmed ready: GitHub, Modal, Kaggle/Colab, Vercel).
+
+## 1. First-time setup (every clone and every contributor/agent)
+
+```sh
+git clone https://github.com/ivory-26/intent4shell.git
+cd intent4shell
+bash scripts/install-hooks.sh      # or: make install-hooks (activates .githooks/pre-commit)
+cp .env.example .env               # never commit .env
+python -m venv .venv && . .venv/bin/activate   # local Python 3.11+ preferred; containers use 3.11
+```
+
+The commit-size hook (600 lines / 20 files, agent-agnostic) is tracked; `make hooks-check`
+verifies it. If you must make a deliberate large commit (e.g., lockfile), use
+`ALLOW_BULK_COMMIT=1 git commit ...` and explain in the commit body.
+
+## 2. ML toolchain (Lane 1, Kaggle T4 x2 / Colab T4)
+
+**Stack A (primary, pinned):** `transformers==4.57.6`, `optimum==2.1.0`,
+`optimum-onnx[onnxruntime]==0.1.0`, `onnx==1.24.0`, `onnxruntime==1.32.0`,
+`tokenizers==0.22.2` (not 1.0.0), `torch==2.10.0` (CPU index for bench/local; Kaggle supplies CUDA),
+`datasets==4.5.0`, `accelerate==1.16.0`, `scikit-learn`, `scipy`, `numpy`.
+
+Run `pip install --dry-run` + `pip check` before long jobs; on Kaggle create a venv with
+`--system-site-packages` to reuse preinstalled torch, then pin the rest. **Do not mix
+transformers 5.x with optimum 2.1.0.** Stack B fallback (native `transformers 5.x` +
+`torch.onnx.export(dynamo=True)` + `onnxruntime.quantization.quantize_dynamic`, no optimum) is
+documented in `ml/requirements.txt` if export stalls. Record `pip freeze`, GPU/driver, wall time
+in every report.
+
+### Data and splits (planned)
+
+```sh
+python ml/src/data_audit.py --config ml/configs/banking77.yaml --out contracts/splits.json
+# writes label_map.json (HF ClassLabel order), splits.json (90/10 stratified seed 42 + 5 folds),
+# data audit summary; verifies 77 exact labels, counts 10,003/3,080, test not read by trainers
+```
+
+### Training and calibration (planned)
+
+```sh
+python ml/src/train_fold.py --config ml/configs/rung0_vanilla.yaml   # baseline first
+python ml/src/train_fold.py --config ml/configs/rung1_llrd_ls.yaml   # fast ladder on train_fit->val
+python ml/src/train_fold.py --config ml/configs/rung2_rdrop.yaml
+python ml/src/train_fold.py --config ml/configs/rung3_classweight.yaml
+python ml/src/train_fold.py --config ml/configs/rung4_aug.yaml
+python ml/src/oof_soup.py       --folds 5 --soup uniform,greedy   # OOF for Rung 0 + winning rung; LOFO if soup
+python ml/src/calibrate_policy.py --oof artifacts/oof/ --val split --soup none   # T, energy quantile, CM-TO, Bayes diagnostic
+python ml/src/error_analysis.py --oof artifacts/oof/ --out artifacts/reports/error_taxonomy.json
+python ml/src/export_onnx.py --models baseline,tuned --gate-split val   # FP32 + dynamic INT8 + parity gate
+python ml/src/ingest_event.py --file <path> --labeled auto             # event-day inference only
+```
+
+Artifacts land in `artifacts/models/{baseline,tuned}/`, `artifacts/policy/`, `artifacts/reports/`,
+and `artifacts/MANIFEST.sha256`. Record training evidence: `training_log.json`, loss-curve PNGs,
+`configs/rung0..4.yaml`, `augmentation_report.json`, `noisy_train_audit.json`, `ablation_table.json`.
+
+**Rules:** never read `test` before freeze; selection only on `val`; fit calibration/thresholds
+only on OOF; augmentation only on training folds. Export gate: ΔMacro-F1 ≤ 0.005 and ΔECE ≤
+0.015 on `val`, else `onnx_fp32`.
+
+## 3. Backend (Lane 2)
+
+```sh
+pip install -r backend/requirements.prod.txt
+INFERENCE_STUB=true FEEDBACK_STORAGE=disabled uvicorn backend.app.main:app --port 8000
+# live: INFERENCE_STUB=false RUNTIME_MODE=auto ARTIFACTS_DIR=./artifacts CONTRACTS_DIR=./contracts
+pytest backend/tests -q        # stub-mode unit tests + router/precedence/caps/report/feedback tests
+```
+
+Single worker only (in-memory overlay, micro-batcher, Prometheus registry, single SQLite writer).
+Checklist: `curl localhost:8000/healthz`, `/readyz`, `/metrics`, `/docs`; test `/v1/route`,
+`/v1/compare`, `/v1/route/batch` (labeled + unlabeled CSV), `/v1/feedback` roundtrip,
+`PUT/DELETE /v1/policy`, `/v1/reports/eval_summary`. Import scan must show no `modal`/`torch`
+in `backend/app/`.
+
+## 4. Frontend (Lane 3) and Vercel
+
+```sh
+cd frontend
+npm ci
+npm run sync-contracts     # copies contracts mocks/label_map/queue_map/policy to public/contracts
+npm run dev                # VITE_API_MODE=mock or live; Vite 8 on Node 26
+npm run typecheck && npm run build && npm test
+```
+
+- Vercel only: `vercel.json` SPA rewrites + headers; build outputs `frontend/dist/`; set
+  `VITE_API_MODE=live` and `VITE_API_BASE_URL=<Modal URL>` as build env; deploy (`vercel --prod`
+  or Git integration).
+- **`VITE_*` is baked at build time** — rebuild/redeploy after any Modal URL change. Add the
+  exact Vercel origin to backend `CORS_ORIGINS`.
+- Do not import `../contracts` statically; use synced files under `public/contracts/`.
+
+## 5. Local Docker Compose (primary live stage)
+
+```sh
+docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up
+curl localhost:8000/healthz && curl -I localhost:3000
+docker compose -f infra-eval/docker-compose.yml down
+```
+
+Topology: `backend` (slim ONNX image, non-root, `/artifacts:ro`, SQLite named volume
+`sqlite_data`, healthcheck), `frontend` (unprivileged Nginx serving Vite `dist/` on `:3000`),
+project name `intent4shell`. Bench image (`Dockerfile.bench`, includes CPU torch) is only used
+under the bench profile. LGTM/Alloy is **not run**.
+
+## 6. k6 benchmarks (`infra-eval/k6/`)
+
+```sh
+# Bench runs sequentially per mode; obs off; FEEDBACK_STORAGE=disabled; Compose backend only
+infra-eval/k6/run_benchmarks.sh --quick     # or full; writes raw JSON + merges k6_summary.json
+```
+
+k6 v2.4.0 uses `handleSummary()` (not `--summary-export`); 1x/10x/50x = 2/20/100 VUs; results
+merged into `artifacts/reports/k6_summary.json` and published. Record hardware, cores, container
+limits, commit SHA, warm-up exclusion, error rate, p50/p90/p95/p99, peak RSS. Modal sanity only
+at ≤100 req/s (< default 200 req/s cap); never run 50x against Modal.
+
+## 7. Modal deploy (`infra-eval/deploy/`)
+
+```sh
+# Preconditions: modal authenticated; artifacts built; table of hashes in artifacts/MANIFEST.sha256
+infra-eval/deploy/upload_artifacts.sh            # modal volume put ./artifacts /artifacts (NO trailing slash)
+modal deploy infra-eval/deploy/modal_app.py      # first deploy min_containers=0, max_containers=1
+curl -s https://<modal-url>/healthz
+```
+
+- Volumes: `banking77-artifacts` mounted read-only at `/artifacts`; `banking77-feedback` mounted
+  RW at `/feedback`; `SQLITE_PATH=/feedback/feedback.db`; `max_containers=1` for single-writer
+  safety; `@modal.concurrent(max_inputs=32, target_inputs=20)`.
+- Env in image: `INFERENCE_STUB=false`, `RUNTIME_MODE=auto`, `ARTIFACTS_DIR=/artifacts`,
+  `CONTRACTS_DIR=/root/contracts`, `CORS_ORIGINS=<Vercel origin>`, etc. Pin dependencies; no torch.
+- Verify: `/v1/route`, `/v1/compare`, `/v1/route/batch`, `/v1/feedback` persists across a
+  container restart (write feedback → let scale down or force restart → `/v1/feedback/stats`),
+  CORS from the deployed Vercel origin, `/v1/reports/k6_summary`.
+- **`min_containers` flip:** Saturday **09:00–09:15 IST** set `min_containers=1` and redeploy
+  (or call Modal autoscaler if verified); warm `/healthz` + one `/v1/route`. After **14:50**
+  set `min_containers=0` and redeploy; confirm zero active containers. Never leave warm 24/7
+  (approx. $1.52/day at 1c/2GiB, $3.03/day at 2c/4GiB preemptible; eval window ~$0.33/$0.66).
+- No redeploy during the evaluation window (Volume visibility/restart risk). If Modal fails,
+  local Compose + optional Cloudflare Quick Tunnel is the backup and README states cloud status.
+
+## 8. Event-day ingestion
+
+See [EVENT_DAY_DATA.md](EVENT_DAY_DATA.md). Quick path: save organizer file to `data/incoming/`,
+run `make ingest-event FILE=<path> LABELED=auto`, or drop into Batch tab. Outputs:
+`artifacts/reports/event_input_summary.json` + `event_input_predictions.csv`. Never tune on it.
+
+## 9. Preflight (before declaring done)
+
+1. `make verify` (hooks + docs-check).
+2. Contracts validate; backend tests green; frontend typecheck/build/tests green; CI green on main.
+3. `artifacts/MANIFEST.sha256` verified; baseline + tuned ONNX present; active_model + policies
+   present; reports validate against schemas; no PENDING/TODO in user-facing UI.
+4. Local Compose up: `/healthz` ok, `/readyz` 200, presets 1–5 match expected actions on `val`,
+   Batch labeled/unlabeled works, event ingest works, feedback persists, `/metrics` scraped.
+5. k6 real numbers in `k6_summary.json` (not illustrative); no placeholder numbers.
+6. Modal deployed, CORS verified from Vercel URL, feedback persistence verified, phone/incognito
+   check, docs links valid.
+7. `git status` clean (except ignored local files); no secrets; no weights/db/research committed.
+
+## 10. Friday 25 Dec timeline (IST)
+
+| Time | Step | Exit gate |
+|---|---|---|
+| 12:00 | Freeze recipe; Rung 0 + shipped OOF complete; training evidence + augmentation report complete; event-ingest dry run | Reports valid; `make training-report` reproduces tables |
+| 12:00–15:30 | Final artifacts, ONNX + gate on val, reports, manifest, upload to Modal Volume | Manifest verified; `v1.0-rc0` tag |
+| 15:30–17:30 | Integration point: contracts/tests → artifacts → Compose → Modal → Vercel → k6 → preflight | Preflight PASS local + Modal |
+| 17:30–17:45 | Core-green gate (C1–C8); no stretch unless green | Written GO/NO-GO (default: no stretch) |
+| 17:45–19:00 | Stretch window (default none); hard merge stop **19:00** | Any revert if regression |
+| 19:00–20:00 | Regression, screenshots from deployed build, docs/numbers sync, docs-check | Preflight PASS; docs-check green |
+| 20:00–20:45 | Demo dry run #1 timed ≤6:45 + failure drills | Run sheet verified |
+| 20:45–21:15 | Final docs edits in hook-sized commits; verify phone + incognito; sign checklist | Checklist complete |
+| 21:15–21:30 | **Hard freeze:** tag annotated `v1.0-freeze`, push, create GitHub Release `v1.0-freeze-artifacts` with weights/policies/reports + `MANIFEST.sha256`; confirm Actions green | Remote tag + Release assets download |
+| 21:30+ | No code changes; optional read-only Q&A prep | — |
+
+## 11. Saturday 26 Dec evaluation (IST)
+
+| Time | Step |
+|---|---|
+| 08:45–09:00 | Local Compose cold start + preflight; `make demo-reset`; open Triage, Batch, Evidence |
+| 09:00–09:15 | Modal `min_containers=1`, warm-up requests, confirm `/healthz` commit sha, test CORS from Vercel; retest `make ingest-event` with sample; save `preflight_sat.txt` |
+| 09:30–14:45 | Evaluation: lead Triage single-message (predicted intent, confidence, review recommendation); presets; judge fresh messages; Batch/unlabeled CSV; Evidence & Scale; if organizer data arrives: save raw file with timestamp → `make ingest-event` → show card/predictions; never tune |
+| 14:45–14:55 | Revert Modal `min_containers=0`, redeploy, confirm 0 active containers; `docker compose down` |
+
+## 12. Backup, restore, reset, rollback
+
+- **Local DB backup:** `sqlite3 data/feedback.db ".backup 'data/backup_$(date +%Y%m%d_%H%M%S).db'"` then
+  verify `PRAGMA quick_check;`. Restore by stopping backend, copying the backup over
+  `data/feedback.db`, starting backend.
+- **Modal DB backup:** pause writes, `.backup` to `/feedback/backup.db`, `feedback_vol.commit()`,
+  download with `modal volume get`, verify; or rely on local Compose DB as primary.
+- **Demo reset:** `make demo-reset` resets policy overlay, clears feedback DB (and optional dev
+  state), and restarts backend; no destructive public endpoint by default (optional token-gated
+  admin route if configured).
+- **Rollback:** every post-17:30 merge must pass preflight; if regression, `git revert <merge>`
+  and redeploy the last green tag (`v1.0-rc0`/`v1.0-rc2`). The Release at freeze must be the last
+  green build. Stopping the stack: `docker compose down`, Modal `min_containers=0`.
+
+## 13. Incident playbook (live window)
+
+| Symptom | Immediate action |
+|---|---|
+| Modal cold / slow / 429 / 503 | Retry once; switch to local Compose UI/API; state "cloud is cold, local copy uses same artifacts" |
+| Vercel calls blocked (CORS) | Fix CORS list + redeploy backend if time; use local Compose UI; show API via `/docs` |
+| Frontend stale build | Hard refresh; confirm `/healthz` commit sha matches tag |
+| Feedback write fails | Routing still responds; note single-writer issue; show `/v1/feedback/stats`; keep `FEEDBACK_STORAGE=disabled` fallback for bench |
+| Large CSV slow | Reduce rows / paste ≤100 lines; point to event ingest CLI |
+| Event-day file unknown format | Inspect headers; add alias in `ingest.yaml` quickly; or paste rows in Batch; never commit raw file |
+| Total network outage | Hotspot; run everything locally on Compose (artifacts local) |
