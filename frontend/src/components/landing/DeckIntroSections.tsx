@@ -37,7 +37,7 @@ export function DeckSection01Cover({
               id="landing-hero-title"
               className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-5xl lg:text-6xl"
             >
-              Send every support message to the right place — or straight to a human.
+              Send every support message to the right place or straight to a human.
             </h1>
           </SlideReveal>
 
