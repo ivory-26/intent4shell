@@ -175,6 +175,35 @@ def group_precedence(ctx):
     for section_name in policy_sections:
         _validate_policy_section(section_name, base_policy.get(section_name), "precedence fixture policy", errors)
 
+    ok_p, routing_policy, perr = get_json(ctx, "contracts/routing_policy.json")
+    if not ok_p:
+        errors.append(f"cannot cross-check precedence policy: {perr}")
+    elif isinstance(routing_policy, dict):
+        for section_name in ("tier_thresholds", "cross_queue_check"):
+            if not _json_equals(base_policy.get(section_name), routing_policy.get(section_name)):
+                errors.append(
+                    f"precedence fixture policy.{section_name} drifts from "
+                    "contracts/routing_policy.json"
+                )
+        oos_fixture = base_policy.get("oos_guardrail")
+        oos_policy = routing_policy.get("oos_guardrail")
+        if isinstance(oos_fixture, dict):
+            if not isinstance(oos_policy, dict):
+                errors.append(
+                    "contracts/routing_policy.json missing object oos_guardrail "
+                    "for precedence cross-check"
+                )
+            else:
+                drift = sorted(
+                    key for key, value in oos_fixture.items()
+                    if key not in oos_policy or not _json_equals(value, oos_policy[key])
+                )
+                if drift:
+                    errors.append(
+                        "precedence fixture policy.oos_guardrail fields drift from "
+                        f"contracts/routing_policy.json: {drift}"
+                    )
+
     labels = set(lm["id2label"].values()) if isinstance(lm.get("id2label"), dict) else set()
     itq = qm.get("intent_to_queue") if isinstance(qm.get("intent_to_queue"), dict) else {}
     queue_tiers = {}

@@ -90,7 +90,7 @@ bench:
 preflight:
 	bash infra-eval/preflight.sh $(PREFLIGHT_ARGS)
 
-# Reset demo policy overlay and feedback DB (clears dev state).
+# Reset demo policy overlay and feedback DB (scripts/demo_reset.py is the planned Issue #11 path).
 demo-reset:
 	$(PYTHON) scripts/demo_reset.py
 

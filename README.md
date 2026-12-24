@@ -145,7 +145,7 @@ make verify                        # hooks-check + docs-check + contracts-check
 | `make up` / `make down` | Start/stop local Docker Compose (Nginx SPA + FastAPI ONNX + SQLite) via `infra-eval/docker-compose.yml`. |
 | `make bench` | Graded k6 benchmarks (`infra-eval/k6/`); optional quick mode: `make bench BENCH_ARGS=--quick`. |
 | `make preflight` | Runs `infra-eval/preflight.sh` (accepts `PREFLIGHT_ARGS=...`); see [`docs/RUNBOOK.md`](docs/RUNBOOK.md) §9. |
-| `make demo-reset` | Resets the policy overlay, clears the feedback DB, and restarts the backend (`scripts/demo_reset.py`). |
+| `make demo-reset` | Resets the policy overlay, clears the feedback DB, and restarts the backend (planned `scripts/demo_reset.py` path per Issue #11; lane-dependent). |
 | `make ingest-event FILE=<path> [LABELED=auto]` | Event-day inference only (`ml/src/ingest_event.py`); see [`docs/EVENT_DAY_DATA.md`](docs/EVENT_DAY_DATA.md). |
 | `make verify` | `hooks-check` + `docs-check` + `contracts-check`; works now, no lane code required. |
 

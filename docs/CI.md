@@ -4,16 +4,15 @@ This document covers the GitHub Actions CI workflow (`.github/workflows/ci.yml`)
 protection on `main`, local `make` equivalents, and the secret boundary with the PR review bot
 (documented separately in [PR_REVIEW_BOT.md](PR_REVIEW_BOT.md)).
 
-> **Honesty note:** the <6 minute CI target is an Issue #23 design goal, not a measured runtime.
-> Each job currently sets `timeout-minutes: 10`; these are per-job safety ceilings, not measured
-> runtimes. Report actual durations only from an observed Actions run; this repository does not
-> claim a measured CI time yet.
+> **Observed timing:** recorded in §5 from a real Actions run. Each job sets
+> `timeout-minutes: 10` as a safety ceiling, not a runtime target; re-measure when lane
+> dependencies are installed.
 
 ## 1. Workflow `.github/workflows/ci.yml`
 
 - **Triggers:** `push` to `main` and `pull_request` targeting `main`.
-- **Toolchains and runners:** Python 3.11 for the Python jobs and Node 26 for the frontend job,
-  all on `ubuntu-latest`.
+- **Toolchains and runners:** Python 3.11 for the Python jobs and Node 26 (pinned `26.13.1`) for
+  the frontend job, all on `ubuntu-latest`.
 - **Caching:** pip caching (`actions/cache` for `~/.cache/pip`) on the `backend` and `ml-unit`
   jobs, and npm caching via `setup-node` on the `frontend` job (keyed on
   `frontend/package-lock.json`). The `contracts` job installs no pip dependencies.
@@ -27,7 +26,7 @@ protection on `main`, local `make` equivalents, and the secret boundary with the
 | `contracts` | Python 3.11 | `python scripts/check_contracts.py` (also `make contracts-check`) and `bash scripts/docs-check.sh` (also `make docs-check`) | Runs now; contracts and docs already exist. |
 | `backend` | Python 3.11 (pip cache) | Stub-mode pytest with `INFERENCE_STUB=true` and `FEEDBACK_STORAGE=disabled` against `backend/tests` | If `backend/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
 | `ml-unit` | Python 3.11 (pip cache) | `pytest ml/tests` | If `ml/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
-| `frontend` | Node 26 (npm cache) | `npm ci`, typecheck, build, and vitest (`npm test`) in `frontend/` | Runs against the frontend lane (`frontend/package.json` and lockfile). |
+| `frontend` | Node 26 (pinned `26.13.1`, npm cache) | `npm ci`, typecheck, build, and vitest (`npm test`) in `frontend/` | Runs against the frontend lane (`frontend/package.json` and lockfile). |
 
 ### Missing test directories while lanes land
 
@@ -93,9 +92,11 @@ secret.
 
 ## 5. Timing, caching, and status badge
 
-- Issue #23 targets a total CI wall-clock of **<6 minutes**. This is an unmeasured design goal;
-  the 10-minute per-job `timeout-minutes` are safety ceilings. Do not record a runtime here
-  until it is read from a real Actions run.
+- Issue #23 targets a total CI wall-clock of **<6 minutes**. Observed on the first PR #30 head
+  (`678c5f8`, [Actions run 51592329382](https://github.com/ivory-26/intent4shell/actions/runs/51592329382)):
+  **21s** total on `ubuntu-latest` — `contracts` 7s, `backend` 8s, `ml-unit` 6s, `frontend` 14s.
+  `backend` and `ml-unit` skipped their suites while those lanes were absent, so re-measure once
+  they install real dependencies. Per-job `timeout-minutes: 10` remain safety ceilings.
 - Caching (pip for the backend and ML jobs, npm for the frontend job) keeps repeat runs shorter,
   especially once the backend and ML lanes install dependencies.
 - The root [README](../README.md) carries the CI status badge for `.github/workflows/ci.yml` on
