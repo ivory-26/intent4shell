@@ -25,7 +25,6 @@ function formatDelta(val: number, suffix = ""): string {
 
 export function CompareDiffStrip({ compare }: CompareDiffStripProps) {
   const { baseline, tuned, delta_flags } = compare;
-  const confDeltaPct = (tuned.confidence - baseline.confidence) * 100;
   const entropyDelta = tuned.signals.entropy_norm - baseline.signals.entropy_norm;
   const actionChanged = baseline.action !== tuned.action;
 
@@ -64,14 +63,14 @@ export function CompareDiffStrip({ compare }: CompareDiffStripProps) {
                 <th className="py-1.5 pr-3 font-medium">Model</th>
                 <th className="py-1.5 pr-3 font-medium">Verdict</th>
                 <th className="py-1.5 pr-3 font-medium">Predicted Intent</th>
-                <th className="py-1.5 pr-3 text-right font-medium">Confidence</th>
+                <th className="py-1.5 pr-3 text-right font-medium">Score (basis)</th>
                 <th className="py-1.5 text-right font-medium">Entropy</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               <tr>
                 <td className="py-2 pr-3 font-mono-code text-[var(--ink-secondary)] whitespace-nowrap">
-                  Vanilla Baseline
+                  Vanilla Baseline (Rung 0)
                 </td>
                 <td className="py-2 pr-3">
                   <span
@@ -87,7 +86,10 @@ export function CompareDiffStrip({ compare }: CompareDiffStripProps) {
                   {baseline.predicted_intent}
                 </td>
                 <td className="py-2 pr-3 text-right font-mono-code tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
-                  {`${(baseline.confidence * 100).toFixed(1)}%`}
+                  <span>{`${(baseline.confidence * 100).toFixed(1)}%`}</span>
+                  <span className="block text-[11px] text-[var(--ink-muted)]">
+                    raw softmax (uncalibrated)
+                  </span>
                 </td>
                 <td className="py-2 text-right font-mono-code tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
                   {baseline.signals.entropy_norm.toFixed(3)}
@@ -95,7 +97,7 @@ export function CompareDiffStrip({ compare }: CompareDiffStripProps) {
               </tr>
               <tr>
                 <td className="py-2 pr-3 font-mono-code font-medium text-[var(--ink-primary)] whitespace-nowrap">
-                  Calibrated Tuned
+                  Tuned (calibrated, T fit on OOF)
                 </td>
                 <td className="py-2 pr-3">
                   <span
@@ -111,9 +113,9 @@ export function CompareDiffStrip({ compare }: CompareDiffStripProps) {
                   {tuned.predicted_intent}
                 </td>
                 <td className="py-2 pr-3 text-right font-mono-code tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
-                  {`${(tuned.confidence * 100).toFixed(1)}% `}
-                  <span className="text-[var(--ink-muted)]">
-                    {`(${formatDelta(confDeltaPct, "%")})`}
+                  <span>{`${(tuned.confidence * 100).toFixed(1)}%`}</span>
+                  <span className="block text-[11px] text-[var(--ink-muted)]">
+                    calibrated (T fit on OOF)
                   </span>
                 </td>
                 <td className="py-2 text-right font-mono-code tabular-nums text-[var(--ink-primary)] whitespace-nowrap">

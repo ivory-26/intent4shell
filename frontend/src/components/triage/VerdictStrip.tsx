@@ -14,7 +14,12 @@ import * as m from "motion/react-m";
 import { TelemetryNumber } from "@/components/TelemetryNumber";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { RiskTier, RouteResponse, RoutingAction } from "@/lib/types";
+import type {
+  FeedbackStatsResponse,
+  RiskTier,
+  RouteResponse,
+  RoutingAction,
+} from "@/lib/types";
 
 export interface FeedbackState {
   status: "idle" | "submitting" | "saved" | "error";
@@ -27,7 +32,10 @@ export interface VerdictStripProps {
   response: RouteResponse;
   requestText?: string;
   intentLabels: string[];
+  labelMapError?: boolean;
+  onRetryLabelMap?: () => void;
   feedback: FeedbackState;
+  feedbackStats?: FeedbackStatsResponse | null;
   onConfirm: () => void;
   onOverride: (correctedIntent: string, note: string) => void;
 }
@@ -74,7 +82,10 @@ export function VerdictStrip({
   response,
   requestText = "",
   intentLabels,
+  labelMapError = false,
+  onRetryLabelMap,
   feedback,
+  feedbackStats,
   onConfirm,
   onOverride,
 }: VerdictStripProps) {
@@ -124,11 +135,7 @@ export function VerdictStrip({
   };
 
   return (
-    <div
-      aria-live="polite"
-      aria-atomic="true"
-      className="rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
-    >
+    <div className="rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       <AnimatePresence mode="wait">
         <m.div
           key={`${response.request_id}-${response.model}`}
@@ -138,7 +145,11 @@ export function VerdictStrip({
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           className={cn("border-l-[3px] p-3 sm:p-4", style.bar)}
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="flex flex-wrap items-start justify-between gap-3"
+          >
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -260,19 +271,28 @@ export function VerdictStrip({
               </Button>
             </div>
 
-            <div className="text-[12px]">
-              {feedback.status === "saved" ? (
-                <span className="font-mono-code font-medium text-[var(--verdict-auto-fg)]">
-                  {feedback.message ?? "Feedback recorded"}
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              {feedbackStats ? (
+                <span className="font-mono-code text-[var(--ink-muted)]">
+                  {`stats: ${feedbackStats.confirms} confirm · ${feedbackStats.overrides} override`}
                 </span>
               ) : null}
+              {feedback.status === "saved" ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-[var(--radius-xs)] border border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] px-2 py-1 font-mono-code font-medium text-[var(--verdict-auto-fg)]"
+                >
+                  {feedback.message ?? "Feedback recorded"}
+                </div>
+              ) : null}
               {feedback.status === "error" ? (
-                <span
+                <div
                   role="alert"
-                  className="font-mono-code font-medium text-[var(--verdict-escalate-fg)]"
+                  className="rounded-[var(--radius-xs)] border border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] px-2 py-1 font-mono-code font-medium text-[var(--verdict-escalate-fg)]"
                 >
                   {feedback.message ?? "Feedback submission failed"}
-                </span>
+                </div>
               ) : null}
             </div>
           </div>
@@ -299,15 +319,31 @@ export function VerdictStrip({
                     value={selectedIntent}
                     onChange={(e) => setSelectedIntent(e.target.value)}
                     required
-                    className="min-h-[44px] rounded-[var(--radius-xs)] border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 font-mono-code text-xs text-[var(--ink-primary)]"
+                    disabled={labelMapError || intentLabels.length === 0}
+                    className="min-h-[44px] rounded-[var(--radius-xs)] border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 font-mono-code text-xs text-[var(--ink-primary)] disabled:opacity-50"
                   >
-                    <option value="">Select intent...</option>
+                    <option value="">
+                      {labelMapError
+                        ? "Failed to load label_map.json"
+                        : intentLabels.length === 0
+                          ? "Loading intents..."
+                          : "Select intent..."}
+                    </option>
                     {overrideOptions.map((intent) => (
                       <option key={intent} value={intent}>
                         {intent}
                       </option>
                     ))}
                   </select>
+                  {labelMapError && onRetryLabelMap ? (
+                    <button
+                      type="button"
+                      onClick={onRetryLabelMap}
+                      className="self-start text-[12px] underline text-[var(--ink-primary)] cursor-pointer"
+                    >
+                      Retry loading 77 intents
+                    </button>
+                  ) : null}
                 </label>
               </div>
               <label className="flex flex-col gap-1 text-[12px] text-[var(--ink-secondary)]">

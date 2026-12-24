@@ -184,7 +184,7 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /atm card swallowed/i }));
+    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
 
     await waitFor(() => {
       expect(screen.getByText("AUTO_ROUTE")).toBeTruthy();
@@ -218,7 +218,7 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /out-of-domain query/i }));
+    fireEvent.click(screen.getByRole("button", { name: /out of scope/i }));
 
     await waitFor(() => {
       expect(screen.getByText("BLOCK · OOD")).toBeTruthy();
@@ -244,12 +244,13 @@ describe("TriageWorkspace QA", () => {
 
     renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: /vanilla fine-tune/i }));
-    fireEvent.click(screen.getByRole("button", { name: /borderline exchange/i }));
+    fireEvent.click(screen.getByRole("button", { name: /high-risk, unsure/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("cell", { name: "Vanilla Baseline" })).toBeTruthy();
-      expect(screen.getByRole("cell", { name: "Calibrated Tuned" })).toBeTruthy();
-      expect(screen.getByText("(+7.0%)")).toBeTruthy();
+      expect(screen.getByRole("cell", { name: /Vanilla Baseline \(Rung 0\)/i })).toBeTruthy();
+      expect(screen.getByRole("cell", { name: /Tuned \(calibrated, T fit on OOF\)/i })).toBeTruthy();
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
+      expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
   });
 
@@ -263,6 +264,18 @@ describe("TriageWorkspace QA", () => {
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       if (url.includes("/v1/route")) return jsonResponse(AUTO_ROUTE_RESPONSE);
+      if (url.includes("/v1/feedback/stats")) {
+        return jsonResponse({
+          total_predictions: 10,
+          total_feedback: 1,
+          confirms: 1,
+          overrides: 0,
+          confirmation_rate: 1,
+          override_rate: 0,
+          by_predicted_intent: {},
+          updated_at: "2026-12-24T00:00:00Z",
+        });
+      }
       if (url.includes("/v1/feedback")) {
         feedbackPayloads.push(JSON.parse(String(init?.body)));
         if (feedbackFail) {
@@ -282,11 +295,14 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /atm card swallowed/i }));
+    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
     await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(screen.getByText("Confirmed & persisted")).toBeTruthy());
+    await waitFor(() => {
+      expect(screen.getByText("Confirmed & persisted")).toBeTruthy();
+      expect(screen.getByText("stats: 1 confirm · 0 override")).toBeTruthy();
+    });
 
     feedbackFail = true;
     fireEvent.click(screen.getByRole("button", { name: "Override" }));
@@ -333,8 +349,8 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /out-of-domain query/i }));
-    fireEvent.click(screen.getByRole("button", { name: /atm card swallowed/i }));
+    fireEvent.click(screen.getByRole("button", { name: /out of scope/i }));
+    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
 
     await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
     expect(firstSignal?.aborted).toBe(true);

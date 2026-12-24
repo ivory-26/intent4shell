@@ -32,9 +32,12 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
                     {item.intent}
                   </span>
                 </div>
-                <div className="flex shrink-0 items-baseline gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <span className="hidden font-mono-code text-[12px] text-[var(--ink-muted)] sm:inline">
                     {item.queue_id}
+                  </span>
+                  <span className="rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1 font-mono-code text-[12px] text-[var(--ink-secondary)]">
+                    {item.risk_tier}
                   </span>
                   <TelemetryNumber
                     value={item.probability * 100}

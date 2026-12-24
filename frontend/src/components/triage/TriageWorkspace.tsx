@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   compareMessage,
+  getFeedbackStats,
   getLabelMap,
   getPolicy,
   routeMessage,
@@ -21,6 +22,7 @@ import { TRIAGE_PRESETS, type TriagePreset } from "@/lib/triagePresets";
 import { cn } from "@/lib/utils";
 import type {
   CompareResponse,
+  FeedbackStatsResponse,
   PolicyConfig,
   RouteResponse,
 } from "@/lib/types";
@@ -56,9 +58,37 @@ export function TriageWorkspace() {
   const [routeResult, setRouteResult] = useState<RouteResponse | null>(null);
   const [compareResult, setCompareResult] = useState<CompareResponse | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState>({ status: "idle" });
+  const [feedbackStats, setFeedbackStats] = useState<FeedbackStatsResponse | null>(null);
+  const [lastSubmittedText, setLastSubmittedText] = useState("");
+  const [labelMapError, setLabelMapError] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastSubmittedRef = useRef<{ text: string; mode: RunMode } | null>(null);
+
+  const refreshFeedbackStats = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const stats = await getFeedbackStats({ signal });
+      if (!signal?.aborted) setFeedbackStats(stats);
+    } catch {
+      // Non-fatal in mock mode or when stats endpoint is unavailable
+    }
+  }, []);
+
+  const loadLabelMap = useCallback(async (signal?: AbortSignal) => {
+    setLabelMapError(false);
+    try {
+      const map = await getLabelMap({ signal });
+      const labels = Object.values(map.id2label).sort((a, b) =>
+        a.localeCompare(b),
+      );
+      if (!signal?.aborted) setIntentLabels(labels);
+    } catch {
+      if (!signal?.aborted) {
+        setIntentLabels([]);
+        setLabelMapError(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,18 +97,10 @@ export function TriageWorkspace() {
       .catch(() => {
         // Non-fatal: pipeline renders cleanly without policy thresholds
       });
-    getLabelMap({ signal: controller.signal })
-      .then((map) => {
-        const labels = Object.values(map.id2label).sort((a, b) =>
-          a.localeCompare(b),
-        );
-        setIntentLabels(labels);
-      })
-      .catch(() => {
-        // Non-fatal: override selector still allows existing top3 labels if needed
-      });
+    void loadLabelMap(controller.signal);
+    void refreshFeedbackStats(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [loadLabelMap, refreshFeedbackStats]);
 
   useEffect(() => {
     return () => {
@@ -94,6 +116,7 @@ export function TriageWorkspace() {
     const controller = new AbortController();
     abortRef.current = controller;
     lastSubmittedRef.current = { text: trimmed, mode };
+    setLastSubmittedText(trimmed);
 
     setStatus("loading");
     setErrorMessage(null);
@@ -170,6 +193,7 @@ export function TriageWorkspace() {
           ? "Confirmed & persisted"
           : "Confirmed (storage disabled)",
       });
+      void refreshFeedbackStats();
     } catch (err) {
       const message =
         err instanceof ApiError
@@ -197,19 +221,13 @@ export function TriageWorkspace() {
           ? `Override saved (${correctedIntent})`
           : `Override accepted (${correctedIntent})`,
       });
+      void refreshFeedbackStats();
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Failed to record override.";
       setFeedback({ status: "error", type: "override", message });
     }
   };
-
-  const availableLabels =
-    intentLabels.length > 0
-      ? intentLabels
-      : routeResult
-        ? routeResult.top3.map((item) => item.intent)
-        : [];
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
@@ -287,8 +305,8 @@ export function TriageWorkspace() {
               )}
             >
               <span className="block leading-tight">Compare Baseline</span>
-              <span className="block text-[11px] font-normal text-[var(--ink-muted)] leading-tight truncate">
-                Vanilla fine-tune (Rung 0)
+              <span className="block text-[11px] font-normal text-[var(--ink-muted)] leading-tight">
+                Vanilla fine-tune (Rung 0, raw softmax)
               </span>
             </button>
           </div>
@@ -309,9 +327,14 @@ export function TriageWorkspace() {
         </form>
 
         <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] pt-3">
-          <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
-            Scenario presets
-          </span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
+              Scenario presets (docs/DEMO_SCRIPT.md)
+            </span>
+            <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+              verify on val
+            </span>
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {TRIAGE_PRESETS.map((preset) => {
               const selected = activePresetId === preset.id;
@@ -373,9 +396,12 @@ export function TriageWorkspace() {
           <>
             <VerdictStrip
               response={routeResult}
-              requestText={text}
-              intentLabels={availableLabels}
+              requestText={lastSubmittedText}
+              intentLabels={intentLabels}
+              labelMapError={labelMapError}
+              onRetryLabelMap={() => void loadLabelMap()}
               feedback={feedback}
+              feedbackStats={feedbackStats}
               onConfirm={() => void handleConfirm()}
               onOverride={(intent, note) => void handleOverride(intent, note)}
             />
