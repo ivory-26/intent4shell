@@ -1,4 +1,4 @@
-"""Precedence fixture checks for contracts v1.0.0 (stdlib only)."""
+"""Precedence fixture checks for contracts v1.1.0 (stdlib only)."""
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
@@ -88,9 +88,9 @@ def group_precedence(ctx):
         return errors, ""
     if not isinstance(data, dict):
         return errors + ["contracts/mocks/precedence_cases.json root must be an object"], ""
-    if data.get("contract_version") != "1.0.0":
+    if data.get("contract_version") != "1.1.0":
         errors.append(
-            f"precedence contract_version must be '1.0.0', got {data.get('contract_version')!r}"
+            f"precedence contract_version must be '1.1.0', got {data.get('contract_version')!r}"
         )
     cases = data.get("cases")
     if not isinstance(cases, list):

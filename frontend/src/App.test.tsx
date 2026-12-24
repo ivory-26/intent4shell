@@ -17,7 +17,7 @@ describe("App shell", () => {
         JSON.stringify({
           status: "ok",
           commit_sha: "abc1234567",
-          contract_version: "1.0.0",
+          contract_version: "1.1.0",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
