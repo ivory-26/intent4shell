@@ -212,9 +212,9 @@ export function TriageWorkspace() {
         : [];
 
   return (
-    <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
       {/* Left 5 cols: Triage Composer */}
-      <div className="flex flex-col gap-3 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:col-span-5">
+      <div className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:col-span-5">
         <div className="flex flex-col gap-1 border-b border-[var(--border-hairline)] pb-2.5">
           <h1 className="text-[22px] font-semibold tracking-tight text-[var(--ink-primary)] leading-tight">
             Support Intent Triage
@@ -340,7 +340,7 @@ export function TriageWorkspace() {
       </div>
 
       {/* Right 7 cols: Live Output Stack */}
-      <div className="flex flex-col gap-3 lg:col-span-7">
+      <div className="flex min-w-0 flex-col gap-3 lg:col-span-7">
         {status === "idle" ? (
           <EmptyState
             title="Ready to route"

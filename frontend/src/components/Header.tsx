@@ -39,7 +39,7 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
         </div>
       ) : null}
 
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-0.5">
           <span className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
             IntentFit
@@ -111,7 +111,7 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
       </div>
 
       <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-1.5 text-xs text-[var(--ink-secondary)] sm:px-6">
+        <div className="mx-auto flex max-w-[1360px] items-center gap-2 px-4 py-1.5 text-xs text-[var(--ink-secondary)] sm:px-6">
           <Info className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>Demo only — do not paste real personal data.</span>
         </div>

@@ -12,9 +12,9 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
   return (
     <section
       aria-label="Top-3 intent probabilities and telemetry ledger"
-      className="grid rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] md:grid-cols-[60%_40%]"
+      className="grid min-w-0 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] md:grid-cols-[60%_40%]"
     >
-      <div className="flex flex-col gap-2.5 border-b border-[var(--border-hairline)] p-3 md:border-r md:border-b-0">
+      <div className="flex min-w-0 flex-col gap-2.5 border-b border-[var(--border-hairline)] p-3 md:border-r md:border-b-0">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
           Top-3 Calibrated Intents
         </h2>
@@ -65,7 +65,7 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
         </ol>
       </div>
 
-      <div className="flex flex-col gap-2 p-3">
+      <div className="flex min-w-0 flex-col gap-2 p-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
           Signal Telemetry
         </h2>

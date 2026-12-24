@@ -133,7 +133,7 @@ export function App() {
         <div
           role="tablist"
           aria-label="Console tabs"
-          className="mx-auto flex max-w-6xl items-stretch overflow-x-auto px-4 sm:px-6"
+          className="mx-auto flex max-w-[1360px] items-stretch overflow-x-auto px-4 sm:px-6"
         >
           {TABS.map((tab, index) => {
             const isActive = tab.id === activeTab;
@@ -209,7 +209,7 @@ export function App() {
       </main>
 
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
           <span>IntentFit · BANKING77 77-intent routing prototype</span>
           <span className="font-mono-code">
             mode={apiMode} · contract={health?.contract_version ?? "—"}
