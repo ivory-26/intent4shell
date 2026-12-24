@@ -1,6 +1,6 @@
 # API Examples
 
-Target contract v1.0.0 (see [CONTRACTS.md](CONTRACTS.md); exact schemas will be committed under
+Target contract v1.1.0 (see [CONTRACTS.md](CONTRACTS.md); exact schemas will be committed under
 `contracts/`). Values below are **illustrative only**. Local base: `http://localhost:8000`;
 cloud base: your Modal URL. Interactive docs: `/docs` (Swagger UI), `/openapi.json`.
 
@@ -45,7 +45,7 @@ curl -s -X POST http://localhost:8000/v1/route \
   "model_version": "tuned-rung4",
   "policy_version": "tuned-v1.0.0",
   "policy_overridden": false,
-  "contract_version": "1.0.0"
+  "contract_version": "1.1.0"
 }
 ```
 

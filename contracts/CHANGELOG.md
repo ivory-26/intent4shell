@@ -13,6 +13,49 @@ pull request.
 Future contract changes go here. Each entry must state the proposed `contract_version` bump
 and the schemas, mocks, and docs updated in the same `contract-change` PR.
 
+## [1.1.0] - 2026-12-24
+
+**Backward-compatible additive adjustment — split manifest delivery.**
+
+### Added
+
+- **`delivery` object in `splits.schema.json` / `splits.json`**: `mode: deterministic_regeneration`,
+  `tracked_fields`, `generated_manifest` (`path: artifacts/splits.json`, gitignored, contains
+  full IDs), `regenerate` (`command`, `entrypoint`, `inputs`, pinned `ml/requirements.txt`), and
+  `verify` (`fail_fast: true`, `compare_fields`).
+- **Split delivery contract**: tracked `contracts/splits.json` remains the compact authoritative
+  contract with the pinned dataset revision, seed 42, protocol, folds, and expected SHA-256
+  hashes; full ID arrays stay `null`. The complete manifest is regenerated deterministically
+  during setup at gitignored `artifacts/splits.json`, validates against `splits.schema.json`,
+  and is verified fail-fast against the tracked expected hashes. See ADR-0018 and
+  `contracts/README.md` § Split manifest delivery.
+- **Contract checker** (`scripts/contracts_checks/policy_groups.py`): when `status: complete`,
+  requires non-null valid 64-hex expected hash fields and `delivery.mode`, while allowing
+  `ids` arrays to remain `null` in the tracked compact contract.
+
+### Clarified
+
+- **Canonical split hash rules** documented in `contracts/README.md` and
+  `splits.schema.json`: lowercase SHA-256 over canonical JSON (`sort_keys=true`,
+  separators `(",", ":")`, `ensure_ascii=false`); individual role/fold `ids_sha256`
+  over the ordered `ids` array; `fold_assignment_sha256` over
+  `{"0": [...], ..., "4": [...]}`; `split_manifest_sha256` over the complete
+  generated manifest with `split_manifest_sha256`, `generated_at`, and `generated_by`
+  omitted.
+
+### Changed
+
+- **Version bump `1.0.0` → `1.1.0`** across `contract_version` / `schema_version` in
+  `contracts/*.json`, `contracts/schemas/*.schema.json`, `contracts/mocks/*.json`, and
+  `contracts/openapi.yaml` (info version/description, RouteResponse / FeedbackResponse /
+  RoutingPolicy / HealthResponse consts); schema titles/descriptions updated to v1.1.0.
+- **Docs updated for the delivery model**: `contracts/README.md`, `docs/CONTRACTS.md`,
+  `docs/EVALUATION.md`, `docs/RUNBOOK.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`,
+  `docs/SUBMISSION_CHECKLIST.md`, `docs/MODEL_CARD.md`, `docs/API_EXAMPLES.md`,
+  `docs/DEMO_SCRIPT.md`, `docs/PROJECT_OVERVIEW.md`, `AGENTS.md`, and ADR-0018.
+- **`.gitignore`**: ignores `artifacts/splits.json` (generated complete manifest).
+- **Contract checks** updated to expect `1.1.0` constants.
+
 ## [1.0.0] - 2026-12-24
 
 Status: **Frozen**.

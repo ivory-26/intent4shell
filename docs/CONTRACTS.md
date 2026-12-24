@@ -1,6 +1,6 @@
-# Contracts — Frozen Interface & Semantics (v1.0.0)
+# Contracts — Frozen Interface & Semantics (v1.1.0)
 
-Status: **frozen at v1.0.0 (2026-12-24)**. All lanes build against these names and semantics
+Status: **frozen at v1.1.0 (2026-12-24)**. All lanes build against these names and semantics
 until the integration point. Changes require team agreement, a `contract_version` bump, updated
 schemas/mocks, and a `contract-change` PR. This document is the readable companion to
 `contracts/openapi.yaml`, `contracts/schemas/*.schema.json`, and `contracts/mocks/*.json`
@@ -29,7 +29,7 @@ contracts/
   openapi.yaml              full REST contract
   label_map.json            { num_labels: 77, id2label: {"0": "activate_my_card", ...}, label2id, label_order_source, dataset_revision, label_map_sha256, contract_version }
   queue_map.json            8 queues + 3 risk tiers + intent_to_queue for all 77 exact label strings
-  splits.json               split manifest: seed 42, val/test/ train_fit ids + hashes + role + allowed uses
+  splits.json               split contract: recipe + expected SHA-256 hashes (ids null); full manifest generated at artifacts/splits.json
   routing_policy.json       illustrative defaults for stub/dev + schema reference
   schemas/
     routing_policy.schema.json  active_model.schema.json  label_map.schema.json  queue_map.schema.json
@@ -45,6 +45,30 @@ contracts/
 
 Exact label strings include `Refund_not_showing_up` and `reverted_card_payment?` — never
 normalize them. HF `ClassLabel` index order is authoritative (not `categories.json`).
+
+### 2.1 Split manifest delivery (v1.1.0)
+
+`contracts/splits.json` is the tracked, compact authoritative split contract: pinned dataset
+revision, seed 42, stratified 90/10 protocol, 5-fold `StratifiedKFold` settings, expected
+SHA-256 hashes for `val`, `train_fit`, `test`, each fold, the fold assignment, and the complete
+manifest. Full `ids` arrays stay `null` in Git. During setup/audit the complete manifest is
+regenerated deterministically from the pinned data, seed, and configuration into gitignored
+`artifacts/splits.json` (validated against `contracts/splits.schema.json`) using:
+
+```sh
+python ml/src/data_audit.py --config ml/configs/banking77.yaml --out artifacts/splits.json --verify-contract contracts/splits.json
+```
+
+The generator verifies every regenerated hash against the tracked expected hashes and fails
+fast on any mismatch before training, selection, or calibration proceeds. The additive
+`delivery` object in `splits.schema.json` records the mode, generated path, command, inputs,
+and verification fields (ADR-0018). Canonical split hash rules are defined in
+[`contracts/README.md`](../contracts/README.md#split-manifest-delivery-v110): lowercase
+SHA-256 over canonical JSON (sorted keys, separators `(",", ":")`, `ensure_ascii=false`);
+role/fold `ids_sha256` over the ordered `ids` array; `fold_assignment_sha256` over
+`{"0": ids0, ..., "4": ids4}`; `split_manifest_sha256` over the complete generated manifest
+with `split_manifest_sha256`, `generated_at`, and `generated_by` omitted. The generated
+manifest must also emit the required top-level `delivery` block.
 
 ## 3. REST API
 
@@ -100,7 +124,7 @@ and `X-Request-ID` response header. All errors use one envelope:
   "model_version": "tuned-rung4",
   "policy_version": "tuned-v1.0.0",
   "policy_overridden": false,
-  "contract_version": "1.0.0"
+  "contract_version": "1.1.0"
 }
 ```
 
@@ -268,3 +292,6 @@ expected_cost with CIs or explicit nulls before fit), `splits` metadata, `cost_t
 - `openapi.yaml` route/field checks; golden `precedence_cases.json` parity in Python + TypeScript.
 - Forbidden-import scan; report allowlist + traversal tests; CSV alias matrix tests.
 - Contract check runs in CI (`make contracts-check`) and before every artifact upload.
+- Split determinism test: regenerate `artifacts/splits.json` from the pinned dataset revision +
+  seed 42 + config twice, assert identical expected hashes match `contracts/splits.json`, and
+  assert a tampered/mismatched hash fails verification fast.

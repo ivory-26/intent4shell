@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "contract_version": "1.0.0",
+  "schema_version": "1.1.0",
+  "contract_version": "1.1.0",
   "status": "pending_data_audit",
   "dataset": {
     "id": "PolyAI/banking77",
@@ -25,6 +25,46 @@
       "train_fit": 9003,
       "val": 1000,
       "test": 3080
+    }
+  },
+  "delivery": {
+    "mode": "deterministic_regeneration",
+    "tracked_fields": [
+      "roles.val.ids_sha256",
+      "roles.train_fit.ids_sha256",
+      "roles.test.ids_sha256",
+      "folds.fold_assignment_sha256",
+      "folds.folds[].ids_sha256",
+      "split_manifest_sha256"
+    ],
+    "generated_manifest": {
+      "path": "artifacts/splits.json",
+      "gitignored": true,
+      "contains_ids": true,
+      "schema": "contracts/splits.schema.json"
+    },
+    "regenerate": {
+      "command": "python ml/src/data_audit.py --config ml/configs/banking77.yaml --out artifacts/splits.json --verify-contract contracts/splits.json",
+      "entrypoint": "ml/src/data_audit.py",
+      "inputs": [
+        "dataset.id",
+        "dataset.revision",
+        "seed",
+        "protocol",
+        "folds"
+      ],
+      "pinned_environment": "ml/requirements.txt"
+    },
+    "verify": {
+      "fail_fast": true,
+      "compare_fields": [
+        "roles.val.ids_sha256",
+        "roles.train_fit.ids_sha256",
+        "roles.test.ids_sha256",
+        "folds.fold_assignment_sha256",
+        "folds.folds[].ids_sha256",
+        "split_manifest_sha256"
+      ]
     }
   },
   "roles": {
@@ -133,5 +173,5 @@
   },
   "split_manifest_sha256": null,
   "generated_at": null,
-  "generated_by": "placeholder frozen by contracts v1.0.0; exact row IDs and hashes are filled by the ML lane data-audit issue (#2)"
+  "generated_by": "placeholder frozen by contracts v1.1.0; expected hashes are filled by the ML lane data-audit issue (#2); the complete ID manifest is regenerated at artifacts/splits.json (gitignored) and verified against these hashes"
 }

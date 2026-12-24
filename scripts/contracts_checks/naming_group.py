@@ -1,4 +1,4 @@
-"""Canonical naming checks for contracts v1.0.0 (stdlib only)."""
+"""Canonical naming checks for contracts v1.1.0 (stdlib only)."""
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
@@ -98,8 +98,8 @@ def group_naming(ctx):
         except OSError as exc:
             errors.append(f"cannot read contracts/CHANGELOG.md: {exc}")
             changelog_text = ""
-        if "1.0.0" not in changelog_text:
-            errors.append("contracts/CHANGELOG.md missing version 1.0.0")
+        if "1.1.0" not in changelog_text:
+            errors.append("contracts/CHANGELOG.md missing version 1.1.0")
 
     detail = "no forbidden phrases in contracts/, canonical strings present"
     return errors, detail

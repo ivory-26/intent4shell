@@ -44,6 +44,7 @@ artifacts/**/pytorch_ref/
 artifacts/reports/
 artifacts/policy/
 artifacts/MANIFEST.sha256
+artifacts/splits.json
 *.onnx
 *.safetensors
 *.pt
