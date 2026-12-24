@@ -39,6 +39,42 @@ describe("App shell", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Evidence & Scale" }));
     expect(window.location.hash).toBe("#evidence");
     expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
+
+    // Non-tab hashes (such as the skip link #main-content) must preserve active tab.
+    window.location.hash = "#main-content";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Evidence & Scale" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("supports arrow-key, Home, and End tab navigation with roving tabIndex", () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: "ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    render(<App />);
+    const triage = screen.getByRole("tab", { name: "Triage" });
+    const batch = screen.getByRole("tab", { name: "Batch" });
+    const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
+
+    expect(triage.getAttribute("tabindex")).toBe("0");
+    expect(batch.getAttribute("tabindex")).toBe("-1");
+
+    fireEvent.keyDown(triage, { key: "ArrowRight" });
+    expect(batch.getAttribute("aria-selected")).toBe("true");
+    expect(batch.getAttribute("tabindex")).toBe("0");
+
+    fireEvent.keyDown(batch, { key: "End" });
+    expect(evidence.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.keyDown(evidence, { key: "Home" });
+    expect(triage.getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows degraded badge when healthz reports degraded", async () => {

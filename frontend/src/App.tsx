@@ -30,17 +30,18 @@ const TABS: { id: TabId; label: string; issueRef: string; description: string }[
   },
 ];
 
-function parseHashTab(hash: string): TabId {
+function parseHashTab(hash: string): TabId | null {
   const normalized = hash.replace(/^#\/?/, "").toLowerCase();
+  if (normalized === "triage") return "triage";
   if (normalized === "batch") return "batch";
   if (normalized === "evidence") return "evidence";
-  return "triage";
+  return null;
 }
 
 export function App() {
   const apiMode = getApiMode();
-  const [activeTab, setActiveTab] = useState<TabId>(() =>
-    parseHashTab(window.location.hash),
+  const [activeTab, setActiveTab] = useState<TabId>(
+    () => parseHashTab(window.location.hash) ?? "triage",
   );
   const [health, setHealth] = useState<HealthzResponse | null>(null);
   const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">(
@@ -67,7 +68,10 @@ export function App() {
   }, [checkHealth]);
 
   useEffect(() => {
-    const onHashChange = () => setActiveTab(parseHashTab(window.location.hash));
+    const onHashChange = () => {
+      const next = parseHashTab(window.location.hash);
+      if (next !== null) setActiveTab(next);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -75,6 +79,27 @@ export function App() {
   const selectTab = (tabId: TabId) => {
     setActiveTab(tabId);
     window.location.hash = `#${tabId}`;
+  };
+
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let targetIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      targetIndex = (index + 1) % TABS.length;
+    } else if (event.key === "ArrowLeft") {
+      targetIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === "Home") {
+      targetIndex = 0;
+    } else if (event.key === "End") {
+      targetIndex = TABS.length - 1;
+    }
+    if (targetIndex === null) return;
+    event.preventDefault();
+    const targetTab = TABS[targetIndex];
+    selectTab(targetTab.id);
+    document.getElementById(`tab-${targetTab.id}`)?.focus();
   };
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
@@ -107,7 +132,7 @@ export function App() {
           aria-label="Console tabs"
           className="mx-auto flex max-w-6xl items-stretch px-4 sm:px-6"
         >
-          {TABS.map((tab) => {
+          {TABS.map((tab, index) => {
             const isActive = tab.id === activeTab;
             return (
               <button
@@ -115,9 +140,11 @@ export function App() {
                 role="tab"
                 type="button"
                 id={`tab-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
                 aria-selected={isActive}
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => selectTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
                 className={[
                   "min-h-[44px] border-b-2 px-4 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
                   isActive
