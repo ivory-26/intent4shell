@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T00:00:00Z",
+  "git_sha": "1a2b3c4",
+  "split": {
+    "name": "event_day_input",
+    "role": "evaluation_only",
+    "n": 5,
+    "source": "event_day_input"
+  },
+  "config_sha256": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "seed": 42,
+  "provenance": "illustrative",
+  "source": "event_day_input",
+  "used_for_training": false,
+  "received_at": "2026-12-24T09:05:00Z",
+  "file_name": "organizer_day2_sample.csv",
+  "file_sha256": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+  "format": "csv",
+  "n": 5,
+  "n_errors": 0,
+  "column_mapping": {
+    "text": "message",
+    "id": "ticket_id",
+    "label": "intent",
+    "ignored_columns": ["note"]
+  },
+  "model": "tuned",
+  "model_version": "tuned-rung4",
+  "policy_version": "tuned-v1.0.0",
+  "runtime_used": "onnx_int8",
+  "actions": {
+    "AUTO_ROUTE": 3,
+    "AGENT_ASSIST": 1,
+    "HUMAN_ESCALATE": 1
+  },
+  "tiers": {
+    "HIGH": 1,
+    "MEDIUM": 3,
+    "LOW": 1
+  },
+  "queues": {
+    "atm_cash": 1,
+    "card_payments": 1,
+    "transfers_delays": 1,
+    "topups_refunds": 1,
+    "fees_fx": 1
+  },
+  "confidence_quantiles": {
+    "p50": 0.84,
+    "p90": 0.96,
+    "p95": 0.97,
+    "p99": 0.99
+  },
+  "review_rate": 0.4,
+  "label_match": {
+    "matched": 5,
+    "unmatched": 0,
+    "label_valid_false": 0,
+    "labels_present": true
+  },
+  "scored": {
+    "accuracy_top1": 0.8,
+    "accuracy_top3": 1.0,
+    "macro_f1": 0.78,
+    "weighted_f1": 0.8,
+    "ece15": 0.06,
+    "auto_route_precision": 1.0,
+    "coverage": 0.6
+  }
+}
