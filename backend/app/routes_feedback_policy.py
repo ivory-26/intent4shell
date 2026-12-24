@@ -148,6 +148,7 @@ def submit_feedback(body: FeedbackRequest, request: Request) -> FeedbackResponse
             message=str(exc),
         )
     except Exception as exc:
+        request.app.state.metrics.store_errors_total.labels(operation="record_feedback").inc()
         log_event(
             logger,
             "feedback.storage_error",
@@ -160,6 +161,10 @@ def submit_feedback(body: FeedbackRequest, request: Request) -> FeedbackResponse
             message="Feedback storage failed to persist feedback.",
         )
 
+    if not saved.idempotent_replay:
+        request.app.state.metrics.feedback_events_total.labels(
+            feedback_type=saved.feedback_type
+        ).inc()
     log_event(
         logger,
         "feedback.saved",
@@ -207,6 +212,7 @@ def feedback_stats(request: Request) -> FeedbackStatsResponse | JSONResponse:
     try:
         return store.get_feedback_stats()
     except Exception as exc:
+        request.app.state.metrics.store_errors_total.labels(operation="get_feedback_stats").inc()
         log_event(logger, "feedback.stats_error", exc_type=type(exc).__name__)
         return _error_response(
             status_code=503,
