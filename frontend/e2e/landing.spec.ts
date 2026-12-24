@@ -58,7 +58,34 @@ test.describe("Landing & Overview page", () => {
     expect(errors).toEqual([]);
   });
 
-  test("mobile 360x800: zero horizontal overflow and single h1 on #overview", async ({
+  test("desktop 1440x900 dark: renders single h1, dynamic contract specs, zero overflow, zero console errors", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await mockHealthz(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/#overview");
+    await page.getByRole("button", { name: /switch to dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByTestId("spec-intent-count")).toHaveText("77");
+    await expect(page.getByTestId("spec-queue-count")).toHaveText("8");
+    await expect(page.getByTestId("spec-energy-threshold")).toHaveText("> -6.0");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test("mobile 360x800 dark: zero horizontal overflow and single h1 on #overview", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -70,6 +97,8 @@ test.describe("Landing & Overview page", () => {
     await mockHealthz(page);
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/#overview");
+    await page.getByRole("button", { name: /switch to dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
 
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByTestId("spec-intent-count")).toHaveText("77");

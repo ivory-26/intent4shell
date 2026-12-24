@@ -118,28 +118,33 @@ export function DeckSection01Cover({
   );
 }
 
-const PROBLEMS = [
-  {
-    num: "01",
-    title: "Look-alike issues",
-    body: "Two requests can sound almost identical, like a reversed payment and a pending refund.",
-    tag: "Ambiguous intent",
-  },
-  {
-    num: "02",
-    title: "Off-topic messages",
-    body: "Standard AI still forces unrelated questions into one of 77 banking categories.",
-    tag: "Out-of-scope input",
-  },
-  {
-    num: "03",
-    title: "Unequal mistakes",
-    body: "Missing a fraud alert costs far more than asking a human to check a fee question.",
-    tag: "Asymmetric queue risk",
-  },
-] as const;
-
-export function DeckSection02Problem() {
+export function DeckSection02Problem({
+  overview,
+}: {
+  overview: ContractOverview | null;
+}) {
+  const problems = [
+    {
+      num: "01",
+      title: "Look-alike issues",
+      body: "Two requests can sound almost identical, like a reversed payment and a pending refund.",
+      tag: "Ambiguous intent",
+    },
+    {
+      num: "02",
+      title: "Off-topic messages",
+      body: overview
+        ? `Standard AI still forces unrelated questions into one of ${overview.intentCount} banking intents.`
+        : "Standard AI still forces unrelated questions into one of the supported banking intents.",
+      tag: "Out-of-scope input",
+    },
+    {
+      num: "03",
+      title: "Unequal mistakes",
+      body: "Missing a fraud alert costs far more than asking a human to check a fee question.",
+      tag: "Asymmetric queue risk",
+    },
+  ];
   return (
     <section
       id="overview-02"
@@ -204,7 +209,7 @@ export function DeckSection02Problem() {
         </SlideReveal>
 
         <div className="flex flex-col divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] lg:col-span-6">
-          {PROBLEMS.map((p, i) => (
+          {problems.map((p, i) => (
             <SlideReveal key={p.num} delay={i * 0.06} className="py-5">
               <div className="flex items-start gap-4">
                 <span className="font-mono-code text-xs tabular-nums text-[var(--ink-muted)]">

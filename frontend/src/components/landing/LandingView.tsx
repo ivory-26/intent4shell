@@ -127,7 +127,7 @@ export function LandingView({ onNavigate }: LandingViewProps) {
         onStartDeck={() => jumpTo(2)}
         onSeeProof={() => onNavigate("evidence")}
       />
-      <DeckSection02Problem />
+      <DeckSection02Problem overview={overview} />
       <DeckSection03HowItWorks overview={overview} />
       <DeckSection04Approach />
       <DeckSection05Setup overview={overview} />

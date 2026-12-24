@@ -275,16 +275,21 @@ export function FlowFieldCanvas({
           )
         : null;
 
+    const handleResize = () => {
+      resize();
+      draw(smoothScroll.get());
+    };
+
     resize();
     draw(smoothScroll.get());
     observer?.observe(container);
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", handleResize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     if (!reducedMotion) startLoop();
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", handleResize);
       window.removeEventListener("pointermove", onPointerMove);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
