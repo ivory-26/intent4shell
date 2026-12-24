@@ -12,7 +12,7 @@
 ## Decision
 
 1. Exclude `vitest.config.ts` from `frontend/tsconfig.json` `include` (`["src", "vite.config.ts"]`). All application source, tests under `src/`, and `vite.config.ts` remain strictly type-checked by `tsc --noEmit` with zero `baseUrl`.
-2. Use a BuildKit bind mount (`RUN --mount=type=bind,source=.,target=/src if [ -d /src/contracts ]; then cp -r /src/contracts ./contracts; fi`) in `frontend/Dockerfile` so the image builds cleanly both before and after `contracts/` is present.
+2. Use a BuildKit bind mount (`RUN --mount=type=bind,source=.,target=/src if [ -d /src/contracts ]; then cp -r /src/contracts ./contracts; fi`) in `frontend/Dockerfile` (`node:26-alpine` builder -> `nginxinc/nginx-unprivileged:1.27-alpine`) so the image builds cleanly both before and after `contracts/` is present.
 
 ## Consequences
 
