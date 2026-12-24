@@ -202,6 +202,46 @@ def _type_matches(v, t: str) -> bool:
     return True
 
 
+def _ecma_pattern(pattern: str) -> str:
+    """Rewrite the supported ECMA-262 regex subset for Python `re`.
+
+    Converts `$` outside character classes to `\\Z` (so it never matches before a trailing
+    `\\n`) and handles JS empty classes `[]` (never matches) and `[^]` (matches any char).
+    Named groups and Unicode property escapes are outside the schemas' supported subset.
+    """
+    out: list[str] = []
+    in_class = False
+    i = 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if not in_class and pattern.startswith("[]", i):
+            out.append("(?!)")
+            i += 2
+            continue
+        if not in_class and pattern.startswith("[^]", i):
+            out.append(r"[\s\S]")
+            i += 3
+            continue
+        if ch == "\\" and i + 1 < len(pattern):
+            out.append(pattern[i : i + 2])
+            i += 2
+            continue
+        if in_class:
+            if ch == "]":
+                in_class = False
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "[":
+            in_class = True
+            out.append(ch)
+            i += 1
+            continue
+        out.append(r"\Z" if ch == "$" else ch)
+        i += 1
+    return "".join(out)
+
+
 def _json_equals(a, b) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return isinstance(a, bool) and isinstance(b, bool) and a == b
@@ -326,7 +366,7 @@ def _validate(inst, schema, root, path, errors, refs):
         pat = schema.get("pattern")
         if isinstance(pat, str):
             try:
-                if re.search(pat, inst) is None:
+                if re.search(_ecma_pattern(pat), inst, re.ASCII) is None:
                     errors.append(f"{path}: string does not match pattern {pat!r}")
             except re.error as exc:
                 errors.append(f"{path}: invalid pattern regex {pat!r}: {exc}")

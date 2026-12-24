@@ -70,21 +70,84 @@ def evaluate_case(case: dict, policy: dict, queue_tiers: dict, intent_to_queue: 
     return "HUMAN_ESCALATE", ["HUMAN_ESCALATE_P1_BELOW_ASSIST_FLOOR"]
 
 
+TIER_FIELDS = ("auto_min_p1", "auto_min_margin", "auto_max_entropy", "assist_min_p1")
+POLICY_TIERS = ("HIGH", "MEDIUM", "LOW")
+
+
+def _validate_policy_section(name: str, section, label: str, errors: list[str]):
+    if not isinstance(section, dict):
+        errors.append(f"{label}: {name} must be an object")
+        return
+    if name == "tier_thresholds":
+        if set(section) != set(POLICY_TIERS):
+            errors.append(
+                f"{label}: {name} must contain exactly tiers {list(POLICY_TIERS)}, "
+                f"got {sorted(section)}"
+            )
+        for tier in POLICY_TIERS:
+            cfg = section.get(tier)
+            if not isinstance(cfg, dict):
+                errors.append(f"{label}: {name}.{tier} must be an object")
+                continue
+            if set(cfg) != set(TIER_FIELDS):
+                errors.append(
+                    f"{label}: {name}.{tier} must have fields {list(TIER_FIELDS)}, "
+                    f"got {sorted(cfg)}"
+                )
+            vals = {}
+            for field in TIER_FIELDS:
+                val = cfg.get(field)
+                if not _is_number(val) or not (0.0 <= float(val) <= 1.0):
+                    errors.append(
+                        f"{label}: {name}.{tier}.{field} must be a number in [0,1], got {val!r}"
+                    )
+                else:
+                    vals[field] = float(val)
+            if vals.get("assist_min_p1", 0.0) > vals.get("auto_min_p1", 1.0):
+                errors.append(
+                    f"{label}: {name}.{tier} assist_min_p1 must be <= auto_min_p1"
+                )
+    elif name == "cross_queue_check":
+        required = ("enabled", "max_margin_for_dual_intent_flag", "escalate_if_either_queue_high_risk")
+        if set(section) != set(required):
+            errors.append(
+                f"{label}: {name} must have fields {list(required)}, got {sorted(section)}"
+            )
+        if not isinstance(section.get("enabled"), bool):
+            errors.append(f"{label}: {name}.enabled must be a boolean")
+        margin = section.get("max_margin_for_dual_intent_flag")
+        if not _is_number(margin) or not (0.0 <= float(margin) <= 1.0):
+            errors.append(
+                f"{label}: {name}.max_margin_for_dual_intent_flag must be a number in [0,1], "
+                f"got {margin!r}"
+            )
+        if not isinstance(section.get("escalate_if_either_queue_high_risk"), bool):
+            errors.append(f"{label}: {name}.escalate_if_either_queue_high_risk must be a boolean")
+    elif name == "oos_guardrail":
+        required = ("enabled", "energy_threshold")
+        if set(section) != set(required):
+            errors.append(
+                f"{label}: {name} must have fields {list(required)}, got {sorted(section)}"
+            )
+        if not isinstance(section.get("enabled"), bool):
+            errors.append(f"{label}: {name}.enabled must be a boolean")
+        energy = section.get("energy_threshold")
+        if not _is_number(energy) or not math.isfinite(float(energy)):
+            errors.append(f"{label}: {name}.energy_threshold must be a finite number, got {energy!r}")
+
+
 def group_precedence(ctx):
     errors: list[str] = []
     ok, data, err = get_json(ctx, "contracts/mocks/precedence_cases.json")
     if not ok:
         return [f"cannot check precedence cases: {err}"], ""
-    ok_p, base_policy, perr = get_json(ctx, "contracts/routing_policy.json")
-    if not ok_p:
-        errors.append(f"cannot evaluate precedence cases: {perr}")
     ok_q, qm, qerr = get_json(ctx, "contracts/queue_map.json")
     if not ok_q:
         errors.append(f"cannot evaluate precedence cases: {qerr}")
     ok_l, lm, lerr = get_json(ctx, "contracts/label_map.json")
     if not ok_l:
         errors.append(f"cannot evaluate precedence cases: {lerr}")
-    if not (ok_p and ok_q and ok_l):
+    if not (ok_q and ok_l):
         return errors, ""
     if not isinstance(data, dict):
         return errors + ["contracts/mocks/precedence_cases.json root must be an object"], ""
@@ -98,9 +161,19 @@ def group_precedence(ctx):
         cases = []
     if len(cases) < 25:
         errors.append(f"precedence cases must have at least 25 entries, got {len(cases)}")
+    base_policy = data.get("policy")
     if not isinstance(base_policy, dict):
-        errors.append("routing_policy.json root must be an object for precedence evaluator")
+        return errors + ["precedence fixture policy must be an object"], ""
+    policy_sections = ("tier_thresholds", "cross_queue_check", "oos_guardrail")
+    extra_sections = sorted(set(base_policy) - set(policy_sections))
+    if extra_sections:
+        errors.append(f"precedence fixture policy has unknown sections: {extra_sections}")
+    bad_sections = [s for s in policy_sections if not isinstance(base_policy.get(s), dict)]
+    if bad_sections:
+        errors.append(f"precedence fixture policy missing object sections: {bad_sections}")
         return errors, ""
+    for section_name in policy_sections:
+        _validate_policy_section(section_name, base_policy.get(section_name), "precedence fixture policy", errors)
 
     labels = set(lm["id2label"].values()) if isinstance(lm.get("id2label"), dict) else set()
     itq = qm.get("intent_to_queue") if isinstance(qm.get("intent_to_queue"), dict) else {}
@@ -203,6 +276,24 @@ def group_precedence(ctx):
         if override is not None and not isinstance(override, dict):
             errors.append(f"{label}: policy_override must be an object when present")
             override = None
+        elif isinstance(override, dict):
+            unknown = sorted(set(override) - set(policy_sections))
+            if unknown:
+                errors.append(
+                    f"{label}: policy_override has unknown policy sections {unknown}"
+                )
+            non_objects = sorted(
+                key for key, value in override.items() if not isinstance(value, dict)
+            )
+            if non_objects:
+                errors.append(
+                    f"{label}: policy_override sections must be objects: {non_objects}"
+                )
+            for section_name, section in override.items():
+                if section_name in policy_sections:
+                    _validate_policy_section(
+                        section_name, section, f"{label} policy_override", errors
+                    )
 
         basic_ok = (
             isinstance(top1, str)

@@ -75,6 +75,7 @@ def group_naming(ctx):
         "NL-DW", "CM-TO", "k6_summary", "active_model.json",
         "routing_policy.tuned.json", "routing_policy.baseline.json",
         "predicted_intent", "confidence", "review_recommendation", "needs_review",
+        "Vanilla fine-tune (Rung 0, raw softmax)", "INFERENCE_STUB=true",
     ]
     readme_path = CONTRACTS / "README.md"
     if not readme_path.is_file():
