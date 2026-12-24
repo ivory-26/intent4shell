@@ -25,12 +25,21 @@ from backend.app.store import PredictionStore
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS_DIR = REPO_ROOT / "contracts"
 LIVE_ARTIFACTS_DIR = REPO_ROOT / "artifacts"
-HAS_LIVE_ARTIFACTS = (
-    (LIVE_ARTIFACTS_DIR / "models" / "tuned" / "active_model.json").is_file()
-    and (LIVE_ARTIFACTS_DIR / "models" / "baseline" / "active_model.json").is_file()
-    and (LIVE_ARTIFACTS_DIR / "policy" / "routing_policy.tuned.json").is_file()
-    and (LIVE_ARTIFACTS_DIR / "policy" / "routing_policy.baseline.json").is_file()
-)
+def _has_complete_model_bundle(model_name: str) -> bool:
+    model_dir = LIVE_ARTIFACTS_DIR / "models" / model_name
+    required_files = (
+        model_dir / "active_model.json",
+        model_dir / "onnx" / "model_fp32.onnx",
+        model_dir / "onnx" / "model_int8.onnx",
+        model_dir / "tokenizer" / "tokenizer.json",
+        model_dir / "tokenizer" / "tokenizer_config.json",
+        model_dir / "tokenizer" / "special_tokens_map.json",
+        LIVE_ARTIFACTS_DIR / "policy" / f"routing_policy.{model_name}.json",
+    )
+    return all(path.is_file() for path in required_files)
+
+
+HAS_LIVE_ARTIFACTS = _has_complete_model_bundle("tuned") and _has_complete_model_bundle("baseline")
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -178,28 +187,83 @@ def test_pr_nit_regressions(stub_settings: Settings) -> None:
 
 @pytest.mark.skipif(
     not HAS_LIVE_ARTIFACTS,
-    reason="Live ONNX artifacts not present under artifacts/; runs at integration.",
+    reason="Complete live ONNX + tokenizer artifacts not present under artifacts/; runs at integration.",
 )
 def test_live_onnx_tokenizer_parity_when_artifacts_present() -> None:
-    settings = Settings(
+    """Verify Rust tokenizer parity, FP32-vs-INT8 logits parity, and API route parity."""
+    from backend.app.router import PolicyManager, route_logits
+
+    probes = [
+        "My card was swallowed by the ATM",
+        "Where is my refund?",
+        "What is the exchange rate for USD to EUR?",
+    ]
+    fp32_settings = Settings(
         inference_stub=False,
-        runtime_mode="auto",
+        runtime_mode="onnx_fp32",
         artifacts_dir=LIVE_ARTIFACTS_DIR,
         contracts_dir=CONTRACTS_DIR,
         feedback_storage="disabled",
     )
-    engine = InferenceEngine(settings)
-    engine.initialize()
-    try:
-        res = engine.predict_logits(["My card was swallowed by the ATM"], model="tuned")
-        assert res.logits.shape == (1, NUM_LABELS)
-        assert np.isfinite(res.logits).all()
-        assert res.runtime_used in {"onnx_int8", "onnx_fp32"}
-    finally:
-        engine.close()
+    int8_settings = fp32_settings.model_copy(update={"runtime_mode": "onnx_int8"})
 
-    with TestClient(create_app(settings)) as client:
-        r = client.post("/v1/route", json={"text": "My card was swallowed by the ATM"})
+    fp32_engine = InferenceEngine(fp32_settings)
+    int8_engine = InferenceEngine(int8_settings)
+    fp32_engine.initialize()
+    int8_engine.initialize()
+    try:
+        assert fp32_engine.contracts is not None
+        fp32_runner = fp32_engine.models["tuned"]
+        int8_runner = int8_engine.models["tuned"]
+
+        # 1. Tokenization parity between FP32 and INT8 runners (identical IDs & masks).
+        if hasattr(fp32_runner, "_tokenizer") and hasattr(int8_runner, "_tokenizer"):
+            enc_fp32 = fp32_runner._tokenizer.encode_batch(probes)  # type: ignore[attr-defined]
+            enc_int8 = int8_runner._tokenizer.encode_batch(probes)  # type: ignore[attr-defined]
+            assert [e.ids for e in enc_fp32] == [e.ids for e in enc_int8]
+            assert [e.attention_mask for e in enc_fp32] == [e.attention_mask for e in enc_int8]
+
+        # 2. FP32 vs INT8 logits parity: finite (batch, 77), top-1 agreement, bounded delta.
+        res_fp32 = fp32_engine.predict_logits(probes, model="tuned")
+        res_int8 = int8_engine.predict_logits(probes, model="tuned")
+        assert res_fp32.logits.shape == (len(probes), NUM_LABELS)
+        assert res_int8.logits.shape == (len(probes), NUM_LABELS)
+        assert np.isfinite(res_fp32.logits).all() and np.isfinite(res_int8.logits).all()
+        assert res_fp32.runtime_used == "onnx_fp32"
+        assert res_int8.runtime_used == "onnx_int8"
+        assert np.array_equal(res_fp32.logits.argmax(axis=1), res_int8.logits.argmax(axis=1))
+        assert float(np.max(np.abs(res_fp32.logits - res_int8.logits))) <= 1.5
+
+        # 3. API /v1/route matches direct engine + router calculation on the active runtime.
+        auto_settings = fp32_settings.model_copy(update={"runtime_mode": "auto"})
+        auto_engine = InferenceEngine(auto_settings)
+        auto_engine.initialize()
+        try:
+            assert auto_engine.contracts is not None
+            snap = PolicyManager(auto_engine.policies).snapshot("tuned")
+            direct_inf = auto_engine.predict_logits([probes[0]], model="tuned")
+            direct_resp = route_logits(
+                direct_inf.logits[0],
+                model="tuned",
+                request_id="req_0000000000000001",
+                latency_ms=0.0,
+                runtime_used=direct_inf.runtime_used,
+                model_version=direct_inf.model_version,
+                contracts=auto_engine.contracts,
+                snapshot=snap,
+            )
+        finally:
+            auto_engine.close()
+    finally:
+        fp32_engine.close()
+        int8_engine.close()
+
+    with TestClient(create_app(auto_settings)) as client:
+        r = client.post("/v1/route", json={"text": probes[0]})
         assert r.status_code == 200
-        parsed = RouteResponse.model_validate(r.json())
-        assert parsed.runtime_used in {"onnx_int8", "onnx_fp32"}
+        api_resp = RouteResponse.model_validate(r.json())
+        assert api_resp.runtime_used == direct_resp.runtime_used
+        assert api_resp.predicted_intent == direct_resp.predicted_intent
+        assert api_resp.action == direct_resp.action
+        assert np.isclose(api_resp.confidence, direct_resp.confidence, atol=1e-6)
+        assert np.isclose(api_resp.signals.energy_score, direct_resp.signals.energy_score, atol=1e-5)
