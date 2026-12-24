@@ -28,6 +28,7 @@ from ml.src.score_oos_probe import (
     validate_rung1_manifest_and_configs,
 )
 from ml.src.train_data import PINNED_TRAIN_SHA, TextExample
+from ml.src.train_fold import make_run_key
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS = REPO_ROOT / "ml" / "configs"
@@ -56,14 +57,16 @@ def _make_manifest(
 ) -> list[dict[str, Any]]:
     entries = []
     for cfg in cfgs:
-        rdir = tmp_path / f"train_{cfg.name}"
+        key = make_run_key(cfg, fold=None, split_manifest_sha256=split_sha)
+        run_key = f"train_{key}"
+        rdir = tmp_path / run_key
         rdir.mkdir(parents=True, exist_ok=True)
         ckpt = rdir / "checkpoint_best.pt"
         ckpt.write_bytes(f"ckpt-{cfg.name}".encode())
         csha = sha256_file(ckpt)
         atomic_write_json(rdir / "checkpoint_best.pt.sha256.json", {"sha256": csha})
         summary = {
-            "run_key": f"train_{cfg.name}",
+            "run_key": run_key,
             "rung": 1,
             "name": cfg.name,
             "fold": None,
@@ -71,7 +74,25 @@ def _make_manifest(
             "config_hash": cfg.config_hash,
             "best_epoch": best_epoch,
             "smoke": smoke,
+            "n_fit": 9003,
+            "n_eval": 1000,
+            "epochs_completed": cfg.epochs,
+            "best_val_loss": 1.0,
+            "history": [
+                {
+                    "epoch": epoch,
+                    "rung": 1,
+                    "seed": 42,
+                    "fold": None,
+                    "config_hash": cfg.config_hash,
+                    "status": "measured",
+                    "val_loss": float(cfg.epochs + 1 - epoch),
+                }
+                for epoch in range(1, cfg.epochs + 1)
+            ],
             "provenance_hashes": {
+                "run_key": run_key,
+                "config_hash": cfg.config_hash,
                 "split_manifest_sha256": split_sha,
                 "train_parquet_sha256": PINNED_TRAIN_SHA,
                 "git_sha": GIT_SHA,
@@ -81,7 +102,7 @@ def _make_manifest(
         atomic_write_json(rdir / "summary.json", summary)
         entries.append(
             {
-                "run_key": f"train_{cfg.name}",
+                "run_key": run_key,
                 "run_dir": str(rdir),
                 "config_hash": cfg.config_hash,
                 "best_epoch": best_epoch,
@@ -135,6 +156,40 @@ def test_validate_rung1_manifest_accepts_three_and_rejects_bad_variants(tmp_path
     entries_bad_ep = [dict(entries[0], best_epoch=2), entries[1], entries[2]]
     with pytest.raises(ValueError, match="Best epoch mismatch"):
         validate_rung1_manifest_and_configs(entries_bad_ep, cfgs, expected_split_sha=SPLIT_SHA)
+
+
+@pytest.mark.parametrize(
+    "mistake",
+    ["swap", "duplicate", "short", "epoch", "wrong_key", "wrong_config", "missing_config"],
+)
+def test_rung1_identity_is_bound_to_measured_history(tmp_path: Path, mistake: str) -> None:
+    cfgs = _r1_configs()
+    entries = _make_manifest(tmp_path, cfgs)
+    path = Path(entries[0]["run_dir"]) / "summary.json"
+    summary = load_json(path)
+    if mistake == "swap":
+        # A stale manifest and summary can agree while the checkpoint belongs to a different LS.
+        for i in (0, 1):
+            target = Path(entries[i]["run_dir"]) / "summary.json"
+            row = load_json(target)
+            row["config_hash"] = entries[i]["config_hash"] = cfgs[1 - i].config_hash
+            atomic_write_json(target, row)
+    else:
+        if mistake == "duplicate":
+            entries[0]["expected_checkpoint_sha256"] = entries[1]["expected_checkpoint_sha256"]
+        elif mistake == "short":
+            summary["epochs_completed"] = 1
+        elif mistake == "epoch":
+            summary["best_epoch"] = entries[0]["best_epoch"] = 1
+        elif mistake == "wrong_key":
+            summary["provenance_hashes"]["run_key"] = entries[1]["run_key"]
+        elif mistake == "wrong_config":
+            summary["provenance_hashes"]["config_hash"] = cfgs[1].config_hash
+        else:
+            del summary["provenance_hashes"]["config_hash"]
+        atomic_write_json(path, summary)
+    with pytest.raises(ValueError):
+        validate_rung1_manifest_and_configs(entries, cfgs, expected_split_sha=SPLIT_SHA)
 
 
 def test_probe_split_excludes_eval_and_checks_hashes() -> None:

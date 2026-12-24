@@ -5,13 +5,22 @@ Scores ONLY the three full Rung 1 checkpoints (LS 0.00, 0.05, 0.10) on the froze
 ``probe_eval`` and the official BANKING77 ``test`` split are never tokenized, scored,
 exported, or printed.
 
-Example (from repo root):
+Use only local checkpoints from a trusted training job. The manifest is a
+JSON object with a "runs" list containing one entry per full Rung 1 variant.
+Each entry needs run_dir (absolute or relative to the current working directory),
+run_key, config_hash, best_epoch (integer) and expected_checkpoint_sha256.
+Use the run's summary.json for identity and the independently saved training
+job manifest for the checkpoint hash. A sidecar alone cannot establish trust.
+Each directory must hold summary.json, checkpoint_best.pt and its .sha256.json
+sidecar. For this measured diagnostic use the frozen probe and split IDs below.
+
+Example (from repo root, after regenerating artifacts/splits.json):
     python ml/src/score_oos_probe.py \\
-        --runs-manifest artifacts/manifests/r1_runs.json \\
+        --runs-manifest artifacts/reports/r1_runs.json \\
         --configs ml/configs/rung1_ls0.yaml ml/configs/rung1_llrd_ls.yaml ml/configs/rung1_ls10.yaml \\
         --probe-csv ml/probes/oos_probe.csv \\
-        --expected-probe-sha256 <64-hex> \\
-        --expected-calib-ids-sha256 <64-hex> \\
+        --expected-probe-sha256 24405fccd01b6b977f658c56d6d7576f2f156076689240d01d003753867ea7b1 \\
+        --expected-calib-ids-sha256 4885ea02ea629622903e76cb2158b76c692e2dee6e7dc21a59d8dc7a2b8900e6 \\
         --out artifacts/reports/ls_oos_dev_diagnostic.json
 
 Note: ``ml/configs/rung2_rdrop.yaml`` retains its historical ``"default LS 0.05 pending CP3"``
@@ -43,6 +52,7 @@ if __package__ in (None, ""):
         sha256_json,
     )
     from eval_metrics import compute_oos_auroc, select_label_smoothing_from_auroc
+    from measurement import check_measured_run
     from oos_probe import load_oos_probe, probe_file_sha256, split_oos_probe
     from train_data import (
         PINNED_TRAIN_SHA,
@@ -52,6 +62,7 @@ if __package__ in (None, ""):
         make_id_reader,
     )
     from train_engine import tokenize_examples, verify_label_order
+    from train_fold import make_run_key
 else:
     from .checkpointing import load_verified_checkpoint, verify_checkpoint_checksum
     from .config import TrainingConfig, load_training_config
@@ -63,6 +74,7 @@ else:
         sha256_json,
     )
     from .eval_metrics import compute_oos_auroc, select_label_smoothing_from_auroc
+    from .measurement import check_measured_run
     from .oos_probe import load_oos_probe, probe_file_sha256, split_oos_probe
     from .train_data import (
         PINNED_TRAIN_SHA,
@@ -72,6 +84,7 @@ else:
         make_id_reader,
     )
     from .train_engine import tokenize_examples, verify_label_order
+    from .train_fold import make_run_key
 
 REQUIRED_LS_VALUES: tuple[float, ...] = (0.0, 0.05, 0.10)
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -140,6 +153,7 @@ def validate_rung1_manifest_and_configs(
 
     seen_ls: set[float] = set()
     seen_keys: set[str] = set()
+    checkpoint_hashes: set[str] = set()
     ref_git: str | None = None
     ref_src: str | None = None
     validated: list[dict[str, Any]] = []
@@ -184,9 +198,35 @@ def validate_rung1_manifest_and_configs(
         trusted_ckpt_sha = str(entry.get("expected_checkpoint_sha256", ""))
         if not _HEX64.fullmatch(trusted_ckpt_sha):
             raise ValueError(f"Missing or invalid expected_checkpoint_sha256 for {run_key}.")
-        best_epoch = int(summary.get("best_epoch", -1))
-        if best_epoch < 1 or best_epoch != int(entry.get("best_epoch", -1)):
+        if trusted_ckpt_sha in checkpoint_hashes:
+            raise ValueError("Duplicate checkpoint digest across Rung 1 variants.")
+        checkpoint_hashes.add(trusted_ckpt_sha)
+
+        # Bind the public LS identity to the provenance passed to the checkpoint loader.
+        key = make_run_key(cfg, fold=None, split_manifest_sha256=expected_split_sha)
+        if run_key != f"train_{key}" or summary.get("name") != cfg.name:
+            raise ValueError(f"Run identity mismatch for {run_key}.")
+        if summary.get("epochs_completed") != cfg.epochs or not summary.get("history"):
+            raise ValueError(f"Incomplete Rung 1 history for {run_key}.")
+        check_measured_run(
+            summary, cfg, split_sha=expected_split_sha, selected_ls=None, source_sha=src_sha
+        )
+        best_epoch = summary.get("best_epoch")
+        if (
+            type(best_epoch) is not int
+            or type(entry.get("best_epoch")) is not int
+            or not 1 <= best_epoch <= cfg.epochs
+            or best_epoch != entry["best_epoch"]
+        ):
             raise ValueError(f"Best epoch mismatch for {run_key}: summary={best_epoch}.")
+
+        losses = [row.get("val_loss") for row in summary["history"]]
+        if (
+            not all(type(v) in (int, float) and np.isfinite(v) for v in losses)
+            or losses[best_epoch - 1] != min(losses)
+            or summary.get("best_val_loss") != losses[best_epoch - 1]
+        ):
+            raise ValueError(f"Best epoch disagrees with validation NLL for {run_key}.")
 
         validated.append(
             {
@@ -351,7 +391,7 @@ def _load_and_score_cpu_checkpoint(
         )
     verify_checkpoint_checksum(ckpt_path)
     payload = load_verified_checkpoint(ckpt_path, expected_hashes=run["provenance_hashes"])
-    if int(payload.get("epoch", -1)) != int(run["best_epoch"]):
+    if payload.get("epoch") != run["best_epoch"] or payload.get("best_epoch") != run["best_epoch"]:
         raise ValueError(
             f"Checkpoint epoch mismatch for {run['run_key']}: "
             f"got={payload.get('epoch')}, expected={run['best_epoch']}."
