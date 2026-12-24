@@ -1,0 +1,571 @@
+openapi: 3.1.0
+info:
+  title: IntentFit Routing API
+  version: "1.0.0"
+  description: "IntentFit Routing API contract v1.0.0. Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
+x-limits:
+  max_text_len: 2000
+  max_batch_items: 500
+  max_csv_bytes: 5242880
+  max_body_bytes: 5242880
+  json_body_bytes_default: 65536
+  feedback_note_max_chars: 500
+  micro_batch_window_ms: 15
+  micro_batch_max_size: 24
+  rate_limit_status: 429
+x-report-allowlist: [ablation_table, eval_summary, validation_logits, error_taxonomy, noisy_train_audit, k6_summary, training_log, augmentation_report, event_input_summary]
+paths:
+  /healthz:
+    get:
+      summary: Liveness and runtime metadata
+      responses:
+        "200":
+          description: Runtime metadata.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthResponse'}
+  /readyz:
+    get:
+      summary: Readiness check
+      responses:
+        "200":
+          description: Service is ready to route and store feedback.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReadyResponse'}
+        "503":
+          description: "Not ready. ErrorEnvelope code NOT_READY with error.details.reasons."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+                properties:
+                  error:
+                    properties:
+                      code: {type: string, const: NOT_READY}
+                      details: {type: object, required: [reasons], properties: {reasons: {type: array, items: {type: string}}}}
+  /v1/route:
+    post:
+      summary: Route one message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RouteRequest'}
+      responses:
+        "200":
+          description: Routing decision.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RouteResponse'}
+        "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /v1/compare:
+    post:
+      summary: Compare baseline and tuned predictions for one message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompareRequest'}
+      responses:
+        "200":
+          description: Baseline and tuned routing decisions with delta flags.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompareResponse'}
+        "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /v1/route/batch:
+    post:
+      summary: Route a batch of items from JSON or CSV/TSV multipart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BatchJsonRequest'}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              additionalProperties: false
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: "CSV or TSV upload with message and optional label columns."
+                model:
+                  type: string
+                  enum: [tuned, baseline]
+      responses:
+        "200":
+          description: Per-item results and summary.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BatchResponse'}
+        "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /v1/feedback:
+    post:
+      summary: Confirm or override a stored prediction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackRequest'}
+      responses:
+        "200":
+          description: Feedback persisted.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackResponse'}
+        "202":
+          description: Feedback accepted but storage is disabled.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackDisabledResponse'}
+        "404": {description: "Resource not found.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "409": {description: "Conflicting duplicate feedback.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /v1/feedback/stats:
+    get:
+      summary: Aggregate feedback counters without message text
+      responses:
+        "200":
+          description: Feedback statistics.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackStatsResponse'}
+  /v1/policy:
+    get:
+      summary: Read effective routing policy
+      parameters:
+        - name: model
+          in: query
+          required: false
+          schema: {type: string, enum: [tuned, baseline], default: tuned}
+      responses:
+        "200":
+          description: Effective policy for the requested model.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyResponse'}
+    put:
+      summary: Apply a validated partial in-memory policy overlay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyOverlayRequest'}
+      responses:
+        "200":
+          description: Effective policy with versioned overlay applied.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyResponse'}
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+    delete:
+      summary: Reset policy overlay for a model
+      parameters:
+        - name: model
+          in: query
+          required: false
+          schema: {type: string, enum: [tuned, baseline, both], default: tuned}
+      responses:
+        "204":
+          description: Overlay reset.
+        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /v1/reports/{name}:
+    get:
+      summary: Fetch allowlisted JSON report
+      description: "Serves a report by allowlist key only and never accepts a filesystem path. Returns gzip-compressed JSON when Accept-Encoding permits."
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: "Allowlist key only; unknown or missing reports return 404."
+          schema:
+            type: string
+            enum: [ablation_table, eval_summary, validation_logits, error_taxonomy, noisy_train_audit, k6_summary, training_log, augmentation_report, event_input_summary]
+        - name: Accept-Encoding
+          in: header
+          required: false
+          schema: {type: string}
+      responses:
+        "200":
+          description: "Report JSON object; gzip when Accept-Encoding permits."
+          headers:
+            Content-Encoding:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {type: object}
+        "404": {description: "Resource not found.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+  /metrics:
+    get:
+      summary: Prometheus scrape endpoint
+      responses:
+        "200":
+          description: Prometheus text exposition format.
+          content:
+            text/plain:
+              schema: {type: string}
+  /docs:
+    get:
+      summary: Swagger UI
+      responses:
+        "200":
+          description: Interactive HTML documentation page.
+          content:
+            text/html:
+              schema: {type: string}
+  /openapi.json:
+    get:
+      summary: OpenAPI document
+      responses:
+        "200":
+          description: OpenAPI 3.1.0 document.
+          content:
+            application/json:
+              schema: {type: object}
+components:
+  headers:
+    X-Request-ID:
+      description: "Request correlation ID (req_ plus 16 lowercase hex chars)."
+      schema: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+  schemas:
+    ReasonCode:
+      type: string
+      enum: [AUTO_ROUTE_GATES_PASSED, AGENT_ASSIST_CROSS_QUEUE_CONFLICT, AGENT_ASSIST_LOW_MARGIN, AGENT_ASSIST_HIGH_ENTROPY, AGENT_ASSIST_P1_BELOW_AUTO_FLOOR, HUMAN_ESCALATE_OOS_HIGH_ENERGY, HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK, HUMAN_ESCALATE_CROSS_QUEUE_BELOW_ASSIST_FLOOR, HUMAN_ESCALATE_P1_BELOW_ASSIST_FLOOR]
+    DeltaFlag:
+      type: string
+      enum: [ACTION_CHANGED, RISK_TIER_CHANGED, QUEUE_CHANGED, INTENT_CHANGED, OOS_FLAG_CHANGED, CONFLICT_FLAG_CHANGED, CONFIDENCE_SHIFT]
+    RouteAction:
+      type: string
+      enum: [AUTO_ROUTE, AGENT_ASSIST, HUMAN_ESCALATE]
+    RiskTier:
+      type: string
+      enum: [HIGH, MEDIUM, LOW]
+    ModelName:
+      type: string
+      enum: [tuned, baseline]
+    RuntimeUsed:
+      type: string
+      enum: [onnx_int8, onnx_fp32, pytorch, stub]
+    IntentLabel:
+      type: string
+      description: "One of the 77 exact HuggingFace ClassLabel strings; never normalized."
+      enum: [activate_my_card, age_limit, apple_pay_or_google_pay, atm_support, automatic_top_up, balance_not_updated_after_bank_transfer, balance_not_updated_after_cheque_or_cash_deposit, beneficiary_not_allowed, cancel_transfer, card_about_to_expire, card_acceptance, card_arrival, card_delivery_estimate, card_linking, card_not_working, card_payment_fee_charged, card_payment_not_recognised, card_payment_wrong_exchange_rate, card_swallowed, cash_withdrawal_charge, cash_withdrawal_not_recognised, change_pin, compromised_card, contactless_not_working, country_support, declined_card_payment, declined_cash_withdrawal, declined_transfer, direct_debit_payment_not_recognised, disposable_card_limits, edit_personal_details, exchange_charge, exchange_rate, exchange_via_app, extra_charge_on_statement, failed_transfer, fiat_currency_support, get_disposable_virtual_card, get_physical_card, getting_spare_card, getting_virtual_card, lost_or_stolen_card, lost_or_stolen_phone, order_physical_card, passcode_forgotten, pending_card_payment, pending_cash_withdrawal, pending_top_up, pending_transfer, pin_blocked, receiving_money, "Refund_not_showing_up", request_refund, "reverted_card_payment?", supported_cards_and_currencies, terminate_account, top_up_by_bank_transfer_charge, top_up_by_card_charge, top_up_by_cash_or_cheque, top_up_failed, top_up_limits, top_up_reverted, topping_up_by_card, transaction_charged_twice, transfer_fee_charged, transfer_into_account, transfer_not_received_by_recipient, transfer_timing, unable_to_verify_identity, verify_my_identity, verify_source_of_funds, verify_top_up, virtual_card_not_working, visa_or_mastercard, why_verify_identity, wrong_amount_of_cash_received, wrong_exchange_rate_for_cash_withdrawal]
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details, request_id]
+          properties:
+            code: {type: string, enum: [VALIDATION_ERROR, LIMIT_EXCEEDED, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, RATE_LIMITED, NOT_READY, OVERLOADED, STORAGE_UNAVAILABLE, INTERNAL_ERROR, UNAUTHORIZED]}
+            message: {type: string}
+            details: {type: object}
+            request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+    RouteRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 2000}
+        model: {type: string, enum: [tuned, baseline], default: tuned}
+    CompareRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 2000}
+    QueueRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+    Top3Item:
+      type: object
+      additionalProperties: false
+      required: [intent, probability, queue_id, risk_tier]
+      properties:
+        intent: {$ref: '#/components/schemas/IntentLabel'}
+        probability: {type: number, minimum: 0, maximum: 1}
+        queue_id: {type: string}
+        risk_tier: {type: string, enum: [HIGH, MEDIUM, LOW]}
+    Signals:
+      type: object
+      additionalProperties: false
+      required: [p1, p2, margin, entropy_norm, energy_score, oos_flagged, cross_queue_conflict]
+      properties:
+        p1: {type: number, minimum: 0, maximum: 1}
+        p2: {type: number, minimum: 0, maximum: 1}
+        margin: {type: number, minimum: 0, maximum: 1}
+        entropy_norm: {type: number, minimum: 0, maximum: 1}
+        energy_score: {type: number}
+        oos_flagged: {type: boolean}
+        cross_queue_conflict: {type: boolean}
+    RouteResponse:
+      type: object
+      additionalProperties: false
+      description: 'Invariants: predicted_intent == top3[0].intent; confidence == signals.p1; review_recommendation == action; needs_review == (action != "AUTO_ROUTE"). OOS and cross-queue escalations still return the top-1 queue and its risk_tier.'
+      required: [request_id, model, predicted_intent, confidence, review_recommendation, needs_review, action, queue, risk_tier, top3, signals, reason_codes, explanation, latency_ms, runtime_used, model_version, policy_version, policy_overridden, contract_version]
+      properties:
+        request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+        model: {type: string, enum: [tuned, baseline]}
+        predicted_intent:
+          description: "Top-1 intent; predicted_intent == top3[0].intent."
+          $ref: '#/components/schemas/IntentLabel'
+        confidence: {type: number, minimum: 0, maximum: 1, description: "confidence == signals.p1."}
+        review_recommendation: {type: string, enum: [AUTO_ROUTE, AGENT_ASSIST, HUMAN_ESCALATE], description: "review_recommendation == action."}
+        needs_review: {type: boolean, description: 'needs_review == (action != "AUTO_ROUTE").'}
+        action: {type: string, enum: [AUTO_ROUTE, AGENT_ASSIST, HUMAN_ESCALATE]}
+        queue:
+          description: "Top-1 queue and tier are always returned, including OOS and cross-queue escalations."
+          $ref: '#/components/schemas/QueueRef'
+        risk_tier: {type: string, enum: [HIGH, MEDIUM, LOW], description: "Risk tier of the top-1 queue; returned even for OOS and cross-queue escalations."}
+        top3:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: {$ref: '#/components/schemas/Top3Item'}
+        signals: {$ref: '#/components/schemas/Signals'}
+        reason_codes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ReasonCode'}
+        explanation: {type: string}
+        latency_ms: {type: number, minimum: 0}
+        runtime_used: {type: string, enum: [onnx_int8, onnx_fp32, pytorch, stub]}
+        model_version: {type: string}
+        policy_version: {type: string}
+        policy_overridden: {type: boolean}
+        contract_version: {type: string, const: "1.0.0"}
+    CompareResponse:
+      type: object
+      additionalProperties: false
+      required: [baseline, tuned, delta_flags]
+      properties:
+        baseline: {$ref: '#/components/schemas/RouteResponse'}
+        tuned: {$ref: '#/components/schemas/RouteResponse'}
+        delta_flags:
+          type: array
+          items: {$ref: '#/components/schemas/DeltaFlag'}
+    BatchJsonRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: {type: string}
+              text: {type: string, minLength: 1, maxLength: 2000}
+              label: {type: string}
+        model: {type: string, enum: [tuned, baseline], default: tuned}
+    BatchItemResult:
+      type: object
+      additionalProperties: false
+      required: [id, ok]
+      properties:
+        id: {type: string}
+        ok: {type: boolean}
+        prediction: {$ref: '#/components/schemas/RouteResponse'}
+        error: {$ref: '#/components/schemas/ErrorDetail'}
+        label: {type: [string, "null"]}
+        label_valid: {type: boolean}
+        label_match: {type: [string, "null"]}
+    BatchSummary:
+      type: object
+      additionalProperties: false
+      required: [n, ok, errors, actions, tiers, queues]
+      properties:
+        n: {type: integer, minimum: 0}
+        ok: {type: integer, minimum: 0}
+        errors: {type: integer, minimum: 0}
+        actions:
+          type: object
+          additionalProperties: false
+          required: [AUTO_ROUTE, AGENT_ASSIST, HUMAN_ESCALATE]
+          properties:
+            AUTO_ROUTE: {type: integer, minimum: 0}
+            AGENT_ASSIST: {type: integer, minimum: 0}
+            HUMAN_ESCALATE: {type: integer, minimum: 0}
+        tiers:
+          type: object
+          additionalProperties: false
+          required: [HIGH, MEDIUM, LOW]
+          properties:
+            HIGH: {type: integer, minimum: 0}
+            MEDIUM: {type: integer, minimum: 0}
+            LOW: {type: integer, minimum: 0}
+        queues:
+          type: object
+          additionalProperties: {type: integer, minimum: 0}
+        scored:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [accuracy_top1, accuracy_top3, macro_f1, weighted_f1, ece15]
+          properties:
+            accuracy_top1: {type: number, minimum: 0, maximum: 1}
+            accuracy_top3: {type: number, minimum: 0, maximum: 1}
+            macro_f1: {type: number, minimum: 0, maximum: 1}
+            weighted_f1: {type: number, minimum: 0, maximum: 1}
+            ece15: {type: number, minimum: 0, maximum: 1}
+    BatchResponse:
+      type: object
+      additionalProperties: false
+      required: [results, summary, request_id, model, contract_version]
+      properties:
+        results:
+          type: array
+          maxItems: 500
+          items: {$ref: '#/components/schemas/BatchItemResult'}
+        summary: {$ref: '#/components/schemas/BatchSummary'}
+        request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+        model: {type: string, enum: [tuned, baseline]}
+        contract_version: {type: string, const: "1.0.0"}
+    FeedbackRequest:
+      type: object
+      additionalProperties: false
+      description: "Override requires corrected_intent and corrected_intent != predicted intent; confirm must not carry a conflicting corrected_intent; note is at most 500 chars and control characters are stripped."
+      required: [request_id, feedback_type]
+      properties:
+        request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+        feedback_type: {type: string, enum: [confirm, override]}
+        corrected_intent: {$ref: '#/components/schemas/IntentLabel'}
+        note: {type: string, maxLength: 500}
+    FeedbackResponse:
+      type: object
+      additionalProperties: false
+      required: [feedback_id, request_id, persisted, feedback_type]
+      properties:
+        feedback_id: {type: string}
+        request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+        persisted: {type: boolean, const: true}
+        feedback_type: {type: string, enum: [confirm, override]}
+    FeedbackDisabledResponse:
+      type: object
+      additionalProperties: false
+      required: [request_id, persisted, feedback_type]
+      properties:
+        request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+        persisted: {type: boolean, const: false}
+        feedback_type: {type: string, enum: [confirm, override]}
+        feedback_id: {type: [string, "null"]}
+    FeedbackStatsResponse:
+      type: object
+      additionalProperties: false
+      required: [total_predictions, total_feedback, confirms, overrides, confirmation_rate, override_rate, by_predicted_intent, updated_at]
+      properties:
+        total_predictions: {type: integer, minimum: 0}
+        total_feedback: {type: integer, minimum: 0}
+        confirms: {type: integer, minimum: 0}
+        overrides: {type: integer, minimum: 0}
+        confirmation_rate: {type: number, minimum: 0, maximum: 1}
+        override_rate: {type: number, minimum: 0, maximum: 1}
+        by_predicted_intent:
+          type: object
+          additionalProperties: {type: integer, minimum: 0}
+        updated_at: {type: string}
+    RoutingPolicy:
+      type: object
+      additionalProperties: false
+      required: [contract_version, model_version, calibration, oos_guardrail, cost_matrix, tier_thresholds, cross_queue_check, reported_oof_metrics_per_tier, splits, cost_tier_source, threshold_tier_source]
+      properties:
+        schema_version: {type: string, const: "1.0.0"}
+        contract_version: {type: string, const: "1.0.0"}
+        model_version: {type: string}
+        provenance: {type: string, enum: [illustrative, measured, projected]}
+        calibration: {type: object, additionalProperties: false, required: [method, temperature, fit_source, fit_split], properties: {method: {type: string}, temperature: {type: number, minimum: 0.05, maximum: 20}, fit_source: {type: string}, fit_split: {type: string}}}
+        oos_guardrail: {type: object, additionalProperties: false, required: [enabled, method, energy_temperature, energy_threshold, threshold_quantile, fit_split], properties: {enabled: {type: boolean}, method: {type: string}, energy_temperature: {type: number, minimum: 0.05, maximum: 20}, energy_threshold: {type: number}, threshold_quantile: {type: number, minimum: 0, maximum: 1}, fit_split: {type: string}}}
+        cost_matrix: {type: object, additionalProperties: false, required: [wrong_auto_route, missed_oos_auto_route, unnecessary_agent_assist, unnecessary_human_escalate], properties: {wrong_auto_route: {type: object, additionalProperties: false, required: [HIGH, MEDIUM, LOW], properties: {HIGH: {type: number, minimum: 0, maximum: 100}, MEDIUM: {type: number, minimum: 0, maximum: 100}, LOW: {type: number, minimum: 0, maximum: 100}}}, missed_oos_auto_route: {type: number, minimum: 0, maximum: 100}, unnecessary_agent_assist: {type: number, minimum: 0, maximum: 100}, unnecessary_human_escalate: {type: number, minimum: 0, maximum: 100}}}
+        tier_thresholds: {type: object, additionalProperties: false, required: [HIGH, MEDIUM, LOW], properties: {HIGH: {type: object, additionalProperties: false, required: [auto_min_p1, auto_min_margin, auto_max_entropy, assist_min_p1], properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}, MEDIUM: {type: object, additionalProperties: false, required: [auto_min_p1, auto_min_margin, auto_max_entropy, assist_min_p1], properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}, LOW: {type: object, additionalProperties: false, required: [auto_min_p1, auto_min_margin, auto_max_entropy, assist_min_p1], properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}}}
+        cross_queue_check: {type: object, additionalProperties: false, required: [enabled, max_margin_for_dual_intent_flag, escalate_if_either_queue_high_risk], properties: {enabled: {type: boolean}, max_margin_for_dual_intent_flag: {type: number, minimum: 0, maximum: 1}, escalate_if_either_queue_high_risk: {type: boolean}}}
+        reported_oof_metrics_per_tier: {type: object, additionalProperties: false, required: [HIGH, MEDIUM, LOW], properties: {HIGH: {type: object, additionalProperties: false, required: [precision, coverage, expected_cost], properties: {precision: {type: [number, "null"], minimum: 0, maximum: 1}, coverage: {type: [number, "null"], minimum: 0, maximum: 1}, expected_cost: {type: [number, "null"]}}}, MEDIUM: {type: object, additionalProperties: false, required: [precision, coverage, expected_cost], properties: {precision: {type: [number, "null"], minimum: 0, maximum: 1}, coverage: {type: [number, "null"], minimum: 0, maximum: 1}, expected_cost: {type: [number, "null"]}}}, LOW: {type: object, additionalProperties: false, required: [precision, coverage, expected_cost], properties: {precision: {type: [number, "null"], minimum: 0, maximum: 1}, coverage: {type: [number, "null"], minimum: 0, maximum: 1}, expected_cost: {type: [number, "null"]}}}}}
+        splits: {type: object}
+        cost_tier_source: {type: string, const: "true_queue"}
+        threshold_tier_source: {type: string, const: "predicted_top1_queue"}
+    PolicyResponse:
+      type: object
+      additionalProperties: false
+      required: [model, base_version, overlay_version, policy_overridden, policy]
+      properties:
+        model: {type: string, enum: [tuned, baseline]}
+        base_version: {type: string}
+        overlay_version: {type: string}
+        policy_overridden: {type: boolean}
+        policy: {$ref: '#/components/schemas/RoutingPolicy'}
+    PolicyOverlayRequest:
+      type: object
+      additionalProperties: false
+      description: "Partial in-memory overlay; server requires at least one overlay field besides optional model. Bounds are enforced on every supplied value."
+      properties:
+        model: {type: string, enum: [tuned, baseline], default: tuned}
+        tier_thresholds: {type: object, additionalProperties: false, properties: {HIGH: {type: object, additionalProperties: false, properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}, MEDIUM: {type: object, additionalProperties: false, properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}, LOW: {type: object, additionalProperties: false, properties: {auto_min_p1: {type: number, minimum: 0, maximum: 1}, auto_min_margin: {type: number, minimum: 0, maximum: 1}, auto_max_entropy: {type: number, minimum: 0, maximum: 1}, assist_min_p1: {type: number, minimum: 0, maximum: 1}}}}}
+        cross_queue_check: {type: object, additionalProperties: false, properties: {enabled: {type: boolean}, max_margin_for_dual_intent_flag: {type: number, minimum: 0, maximum: 1}, escalate_if_either_queue_high_risk: {type: boolean}}}
+        cost_matrix: {type: object, additionalProperties: false, properties: {wrong_auto_route: {type: object, additionalProperties: false, properties: {HIGH: {type: number, minimum: 0, maximum: 100}, MEDIUM: {type: number, minimum: 0, maximum: 100}, LOW: {type: number, minimum: 0, maximum: 100}}}, missed_oos_auto_route: {type: number, minimum: 0, maximum: 100}, unnecessary_agent_assist: {type: number, minimum: 0, maximum: 100}, unnecessary_human_escalate: {type: number, minimum: 0, maximum: 100}}}
+        calibration: {type: object, additionalProperties: false, properties: {temperature: {type: number, minimum: 0.05, maximum: 20}}}
+        oos_guardrail: {type: object, additionalProperties: false, properties: {enabled: {type: boolean}, energy_temperature: {type: number, minimum: 0.05, maximum: 20}, energy_threshold: {type: number}, threshold_quantile: {type: number, minimum: 0, maximum: 1}}}
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, runtime_mode, models_loaded, active_precision, base_model, dataset, training_rung, commit_sha, artifact_sha256, contract_version, micro_batching, feedback_storage, otel_enabled]
+      properties:
+        status: {type: string, enum: [ok, degraded]}
+        runtime_mode: {type: string, enum: [auto, onnx_int8, onnx_fp32, pytorch, stub]}
+        models_loaded: {type: array, items: {type: string}}
+        active_precision: {type: [string, "null"], enum: [onnx_int8, onnx_fp32, pytorch, stub, null]}
+        base_model: {type: string}
+        dataset: {type: string}
+        training_rung: {type: [integer, string, "null"]}
+        commit_sha: {type: string}
+        artifact_sha256: {type: [string, "null"]}
+        contract_version: {type: string, const: "1.0.0"}
+        micro_batching: {type: boolean}
+        feedback_storage: {type: string, enum: [sqlite, disabled]}
+        otel_enabled: {type: boolean}
+    ReadyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status: {type: string, const: "ready"}
+        checks: {type: object}
