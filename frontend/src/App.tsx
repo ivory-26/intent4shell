@@ -4,6 +4,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
 import { LandingView } from "@/components/landing/LandingView";
+import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
 
@@ -195,7 +196,7 @@ export function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6"
+        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6"
       >
         <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
           <section
@@ -206,6 +207,8 @@ export function App() {
           >
             {activeTab === "overview" ? (
               <LandingView onNavigate={(tab) => selectTab(tab)} />
+            ) : activeTab === "triage" ? (
+              <TriageWorkspace />
             ) : (
               <>
                 <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
