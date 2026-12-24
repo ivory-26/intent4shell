@@ -1,0 +1,112 @@
+{
+  "baseline": {
+    "request_id": "req_0123456789abcdef",
+    "model": "baseline",
+    "predicted_intent": "card_swallowed",
+    "confidence": 0.86,
+    "review_recommendation": "AGENT_ASSIST",
+    "needs_review": true,
+    "action": "AGENT_ASSIST",
+    "queue": {
+      "id": "atm_cash",
+      "name": "ATM & Cash"
+    },
+    "risk_tier": "MEDIUM",
+    "top3": [
+      {
+        "intent": "card_swallowed",
+        "probability": 0.86,
+        "queue_id": "atm_cash",
+        "risk_tier": "MEDIUM"
+      },
+      {
+        "intent": "card_not_working",
+        "probability": 0.05,
+        "queue_id": "atm_cash",
+        "risk_tier": "MEDIUM"
+      },
+      {
+        "intent": "declined_card_payment",
+        "probability": 0.03,
+        "queue_id": "card_payments",
+        "risk_tier": "MEDIUM"
+      }
+    ],
+    "signals": {
+      "p1": 0.86,
+      "p2": 0.05,
+      "margin": 0.81,
+      "entropy_norm": 0.62,
+      "energy_score": -2.1,
+      "oos_flagged": false,
+      "cross_queue_conflict": false
+    },
+    "reason_codes": [
+      "AGENT_ASSIST_HIGH_ENTROPY"
+    ],
+    "explanation": "Vanilla fine-tune (Rung 0, raw softmax) sends to agent assist: raw confidence 86% fails the MEDIUM entropy gate.",
+    "latency_ms": 21.7,
+    "runtime_used": "onnx_int8",
+    "model_version": "baseline-rung0",
+    "policy_version": "baseline-v1.0.0",
+    "policy_overridden": false,
+    "contract_version": "1.0.0"
+  },
+  "tuned": {
+    "request_id": "req_0123456789abcdef",
+    "model": "tuned",
+    "predicted_intent": "card_swallowed",
+    "confidence": 0.93,
+    "review_recommendation": "AUTO_ROUTE",
+    "needs_review": false,
+    "action": "AUTO_ROUTE",
+    "queue": {
+      "id": "atm_cash",
+      "name": "ATM & Cash"
+    },
+    "risk_tier": "MEDIUM",
+    "top3": [
+      {
+        "intent": "card_swallowed",
+        "probability": 0.93,
+        "queue_id": "atm_cash",
+        "risk_tier": "MEDIUM"
+      },
+      {
+        "intent": "card_not_working",
+        "probability": 0.02,
+        "queue_id": "atm_cash",
+        "risk_tier": "MEDIUM"
+      },
+      {
+        "intent": "declined_card_payment",
+        "probability": 0.01,
+        "queue_id": "card_payments",
+        "risk_tier": "MEDIUM"
+      }
+    ],
+    "signals": {
+      "p1": 0.93,
+      "p2": 0.02,
+      "margin": 0.91,
+      "entropy_norm": 0.08,
+      "energy_score": -3.2,
+      "oos_flagged": false,
+      "cross_queue_conflict": false
+    },
+    "reason_codes": [
+      "AUTO_ROUTE_GATES_PASSED"
+    ],
+    "explanation": "Routed automatically to ATM & Cash: calibrated confidence 93% passes the MEDIUM tier floor with a wide margin and low entropy.",
+    "latency_ms": 18.4,
+    "runtime_used": "onnx_int8",
+    "model_version": "tuned-rung4",
+    "policy_version": "tuned-v1.0.0",
+    "policy_overridden": false,
+    "contract_version": "1.0.0"
+  },
+  "delta_flags": [
+    "CONFIDENCE_SHIFT",
+    "ACTION_CHANGED"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "status": "ok",
+  "runtime_mode": "onnx_int8",
+  "models_loaded": [
+    "baseline",
+    "tuned"
+  ],
+  "active_precision": "onnx_int8",
+  "base_model": "distilbert/distilbert-base-uncased",
+  "dataset": "PolyAI/banking77",
+  "training_rung": 0,
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "artifact_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "contract_version": "1.0.0",
+  "micro_batching": false,
+  "feedback_storage": "sqlite",
+  "otel_enabled": false
+}
