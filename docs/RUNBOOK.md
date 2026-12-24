@@ -50,9 +50,9 @@ python ml/src/data_audit.py --config ml/configs/banking77.yaml --out artifacts/s
 ```sh
 python ml/src/train_fold.py --config ml/configs/rung0_vanilla.yaml   # baseline first
 python ml/src/train_fold.py --config ml/configs/rung1_llrd_ls.yaml   # fast ladder on train_fit->val
-python ml/src/train_fold.py --config ml/configs/rung2_rdrop.yaml
-python ml/src/train_fold.py --config ml/configs/rung3_classweight.yaml
-python ml/src/train_fold.py --config ml/configs/rung4_aug.yaml
+python ml/src/train_fold.py --config ml/configs/rung2_rdrop.yaml --selected-ls 0.05
+python ml/src/train_fold.py --config ml/configs/rung3_classweight.yaml --selected-ls 0.05
+python ml/src/train_fold.py --config ml/configs/rung4_aug.yaml --selected-ls 0.05
 python ml/src/oof_soup.py       --folds 5 --soup uniform,greedy   # OOF for Rung 0 + winning rung; LOFO if soup
 python ml/src/calibrate_policy.py --oof artifacts/oof/ --val split --soup none   # T, energy quantile, CM-TO, Bayes diagnostic
 python ml/src/error_analysis.py --oof artifacts/oof/ --out artifacts/reports/error_taxonomy.json
