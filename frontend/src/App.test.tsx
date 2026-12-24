@@ -21,16 +21,20 @@ describe("App shell", () => {
 
   it("renders skip link, landmarks, and switches hash tabs", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          status: "ok",
-          commit_sha: "abc1234567",
-          contract_version: "1.1.0",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(
+          JSON.stringify({
+            status: "ok",
+            commit_sha: "abc1234567",
+            contract_version: "1.1.0",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
 
@@ -72,12 +76,16 @@ describe("App shell", () => {
 
   it("supports arrow-key, Home, and End tab navigation with roving tabIndex", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: "ok" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
     await waitFor(() => {
@@ -103,12 +111,16 @@ describe("App shell", () => {
 
   it("shows degraded badge when healthz reports degraded", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: "degraded" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "degraded" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
 

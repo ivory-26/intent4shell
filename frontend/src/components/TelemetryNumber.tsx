@@ -1,9 +1,9 @@
-import NumberFlow from "@number-flow/react";
+import NumberFlow, { type Format } from "@number-flow/react";
 import { cn } from "@/lib/utils";
 
 export interface TelemetryNumberProps {
   value: number;
-  format?: Intl.NumberFormatOptions;
+  format?: Format;
   suffix?: string;
   prefix?: string;
   locales?: string | string[];
