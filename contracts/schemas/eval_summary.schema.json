@@ -1,0 +1,554 @@
+{
+  "$defs": {
+    "Sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "QueueId": {
+      "type": "string",
+      "enum": [
+        "fraud_card_security",
+        "account_access_security",
+        "atm_cash",
+        "card_payments",
+        "transfers_delays",
+        "topups_refunds",
+        "cards_ordering",
+        "fees_fx"
+      ]
+    },
+    "RiskTier": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
+    "SplitInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "role": {"type": "string"},
+        "n": {"type": "integer", "minimum": 0},
+        "source": {"type": "string"},
+        "ids_sha256": {"$ref": "#/$defs/Sha256"}
+      }
+    },
+    "SplitRoleInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "allowed_uses", "forbidden_uses"],
+      "properties": {
+        "role": {"type": "string", "minLength": 1},
+        "n": {"type": "integer", "minimum": 0},
+        "allowed_uses": {"type": "array", "items": {"type": "string"}},
+        "forbidden_uses": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "SplitRoles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["val", "train_fit", "test"],
+      "properties": {
+        "val": {"$ref": "#/$defs/SplitRoleInfo"},
+        "train_fit": {"$ref": "#/$defs/SplitRoleInfo"},
+        "test": {"$ref": "#/$defs/SplitRoleInfo"}
+      }
+    },
+    "MetricsBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accuracy_top1", "accuracy_top3", "macro_f1", "weighted_f1", "ece15_raw", "ece15_calibrated", "nll", "brier"],
+      "properties": {
+        "accuracy_top1": {"type": "number", "minimum": 0, "maximum": 1},
+        "accuracy_top3": {"type": "number", "minimum": 0, "maximum": 1},
+        "macro_f1": {"type": "number", "minimum": 0, "maximum": 1},
+        "weighted_f1": {"type": "number", "minimum": 0, "maximum": 1},
+        "ece15_raw": {"type": "number", "minimum": 0, "maximum": 1},
+        "ece15_calibrated": {"type": "number", "minimum": 0, "maximum": 1},
+        "nll": {"type": "number", "minimum": 0},
+        "brier": {"type": "number", "minimum": 0, "maximum": 2}
+      }
+    },
+    "ReliabilityBin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bin_lower", "bin_upper", "mean_confidence", "accuracy", "count", "calibrated"],
+      "properties": {
+        "bin_lower": {"type": "number", "minimum": 0, "maximum": 1},
+        "bin_upper": {"type": "number", "minimum": 0, "maximum": 1},
+        "mean_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "accuracy": {"type": "number", "minimum": 0, "maximum": 1},
+        "count": {"type": "integer", "minimum": 0},
+        "calibrated": {"type": "boolean"}
+      }
+    },
+    "CalibrationBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reliability_bins", "ece15_raw", "ece15_calibrated"],
+      "properties": {
+        "method": {"type": "string"},
+        "temperature": {"type": "number", "minimum": 0.05, "maximum": 20},
+        "ece15_raw": {"type": "number", "minimum": 0, "maximum": 1},
+        "ece15_calibrated": {"type": "number", "minimum": 0, "maximum": 1},
+        "reliability_bins": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"$ref": "#/$defs/ReliabilityBin"}}
+      }
+    },
+    "TierPerf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "n", "recall", "precision", "coverage", "auto_route_precision"],
+      "properties": {
+        "tier": {"$ref": "#/$defs/RiskTier"},
+        "n": {"type": "integer", "minimum": 0},
+        "recall": {"type": "number", "minimum": 0, "maximum": 1},
+        "precision": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_route_precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "expected_cost": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "QueuePerf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["queue_id", "risk_tier", "n", "recall", "precision", "coverage", "auto_route_precision"],
+      "properties": {
+        "queue_id": {"$ref": "#/$defs/QueueId"},
+        "risk_tier": {"$ref": "#/$defs/RiskTier"},
+        "n": {"type": "integer", "minimum": 0},
+        "recall": {"type": "number", "minimum": 0, "maximum": 1},
+        "precision": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_route_precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "expected_cost": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "RiskCoveragePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threshold", "coverage", "accuracy", "precision_queue"],
+      "properties": {
+        "threshold": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+        "accuracy": {"type": "number", "minimum": 0, "maximum": 1},
+        "precision_queue": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "RiskCoverageCurve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["points", "aurc", "e_aurc"],
+      "properties": {
+        "points": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/RiskCoveragePoint"}},
+        "aurc": {"type": "number", "minimum": 0},
+        "e_aurc": {"type": "number", "minimum": 0},
+        "oracle_aurc": {"type": "number", "minimum": 0}
+      }
+    },
+    "ModelMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "metrics", "calibration"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "model_version": {"type": "string"},
+        "runtime_used": {"type": "string"},
+        "metrics": {"$ref": "#/$defs/MetricsBlock"},
+        "calibration": {"$ref": "#/$defs/CalibrationBlock"},
+        "per_tier": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/TierPerf"}},
+        "per_queue": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/QueuePerf"}},
+        "risk_coverage": {"$ref": "#/$defs/RiskCoverageCurve"}
+      }
+    },
+    "MetricDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "ci_low", "ci_high"],
+      "properties": {"value": {"type": "number"}, "ci_low": {"type": "number"}, "ci_high": {"type": "number"}}
+    },
+    "BootstrapConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n_resamples", "seed", "ci_level"],
+      "properties": {
+        "n_resamples": {"type": "integer", "minimum": 1},
+        "seed": {"type": "integer"},
+        "ci_level": {"type": "number", "minimum": 0, "maximum": 1},
+        "method": {"type": "string"}
+      }
+    },
+    "McNemarResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statistic", "p_value", "significant"],
+      "properties": {
+        "statistic": {"type": ["number", "null"], "minimum": 0},
+        "p_value": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "significant": {"type": ["boolean", "null"]},
+        "method": {"type": "string"}
+      }
+    },
+    "DeltasBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comparison", "bootstrap", "metrics", "mcnemar"],
+      "properties": {
+        "comparison": {"const": "tuned_minus_baseline"},
+        "bootstrap": {"$ref": "#/$defs/BootstrapConfig"},
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accuracy_top1",
+            "macro_f1",
+            "ece15_calibrated",
+            "expected_cost",
+            "auto_route_precision_70",
+            "auto_route_precision_80",
+            "auto_route_precision_90"
+          ],
+          "properties": {
+            "accuracy_top1": {"$ref": "#/$defs/MetricDelta"},
+            "accuracy_top3": {"$ref": "#/$defs/MetricDelta"},
+            "macro_f1": {"$ref": "#/$defs/MetricDelta"},
+            "weighted_f1": {"$ref": "#/$defs/MetricDelta"},
+            "ece15_raw": {"$ref": "#/$defs/MetricDelta"},
+            "ece15_calibrated": {"$ref": "#/$defs/MetricDelta"},
+            "nll": {"$ref": "#/$defs/MetricDelta"},
+            "brier": {"$ref": "#/$defs/MetricDelta"},
+            "expected_cost": {"$ref": "#/$defs/MetricDelta"},
+            "auto_route_precision_70": {"$ref": "#/$defs/MetricDelta"},
+            "auto_route_precision_80": {"$ref": "#/$defs/MetricDelta"},
+            "auto_route_precision_90": {"$ref": "#/$defs/MetricDelta"}
+          }
+        },
+        "mcnemar": {"$ref": "#/$defs/McNemarResult"}
+      }
+    },
+    "CostTierWeights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": {"type": "number", "minimum": 0},
+        "MEDIUM": {"type": "number", "minimum": 0},
+        "LOW": {"type": "number", "minimum": 0}
+      }
+    },
+    "CostTierCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": {"type": "integer", "minimum": 0},
+        "MEDIUM": {"type": "integer", "minimum": 0},
+        "LOW": {"type": "integer", "minimum": 0}
+      }
+    },
+    "CostMatrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wrong_auto_route", "missed_oos_auto_route", "unnecessary_agent_assist", "unnecessary_human_escalate"],
+      "properties": {
+        "wrong_auto_route": {"$ref": "#/$defs/CostTierWeights"},
+        "missed_oos_auto_route": {"type": "number", "minimum": 0},
+        "unnecessary_agent_assist": {"type": "number", "minimum": 0},
+        "unnecessary_human_escalate": {"type": "number", "minimum": 0}
+      }
+    },
+    "CostComponents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "n",
+        "auto_route_count",
+        "wrong_auto_route_by_true_tier",
+        "wrong_auto_route_total",
+        "missed_oos_auto_route",
+        "unnecessary_agent_assist",
+        "unnecessary_human_escalate"
+      ],
+      "properties": {
+        "n": {"type": "integer", "minimum": 0},
+        "auto_route_count": {"type": "integer", "minimum": 0},
+        "wrong_auto_route_by_true_tier": {"$ref": "#/$defs/CostTierCounts"},
+        "wrong_auto_route_total": {"type": "integer", "minimum": 0},
+        "missed_oos_auto_route": {"type": "integer", "minimum": 0},
+        "unnecessary_agent_assist": {"type": "integer", "minimum": 0},
+        "unnecessary_human_escalate": {"type": "integer", "minimum": 0}
+      }
+    },
+    "CostEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "ci_low", "ci_high"],
+      "properties": {
+        "value": {"type": "number", "minimum": 0},
+        "ci_low": {"type": "number", "minimum": 0},
+        "ci_high": {"type": "number", "minimum": 0}
+      }
+    },
+    "CostEstimateByModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "tuned"],
+      "properties": {"baseline": {"$ref": "#/$defs/CostEstimate"}, "tuned": {"$ref": "#/$defs/CostEstimate"}}
+    },
+    "SensitivityEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["multiplier_label", "multiplier", "expected_cost_per_message"],
+      "properties": {
+        "multiplier_label": {"type": "string", "enum": ["x0.5", "x2", "x5"]},
+        "multiplier": {"type": "number", "exclusiveMinimum": 0},
+        "expected_cost_per_message": {"$ref": "#/$defs/CostEstimateByModel"}
+      }
+    },
+    "CostBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cost_tier_source", "cost_matrix", "cost_components", "expected_cost_per_message", "sensitivity"],
+      "properties": {
+        "cost_tier_source": {"const": "true_queue"},
+        "cost_unit": {"type": "string"},
+        "accounting": {"type": "string"},
+        "components_note": {"type": "string"},
+        "cost_matrix": {"$ref": "#/$defs/CostMatrix"},
+        "cost_components": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["baseline", "tuned"],
+          "properties": {"baseline": {"$ref": "#/$defs/CostComponents"}, "tuned": {"$ref": "#/$defs/CostComponents"}}
+        },
+        "expected_cost_per_message": {"$ref": "#/$defs/CostEstimateByModel"},
+        "sensitivity": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/SensitivityEntry"}}
+      }
+    },
+    "TierThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["auto_min_p1", "auto_min_margin", "auto_max_entropy", "assist_min_p1"],
+      "properties": {
+        "auto_min_p1": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_min_margin": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_max_entropy": {"type": "number", "minimum": 0, "maximum": 1},
+        "assist_min_p1": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "TierThresholdMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": {"$ref": "#/$defs/TierThresholds"},
+        "MEDIUM": {"$ref": "#/$defs/TierThresholds"},
+        "LOW": {"$ref": "#/$defs/TierThresholds"}
+      }
+    },
+    "ThresholdInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "field", "ci_low", "ci_high"],
+      "properties": {
+        "tier": {"$ref": "#/$defs/RiskTier"},
+        "field": {"type": "string", "enum": ["auto_min_p1", "auto_min_margin", "auto_max_entropy", "assist_min_p1"]},
+        "ci_low": {"type": "number", "minimum": 0, "maximum": 1},
+        "ci_high": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "NestedCvStability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n_folds", "seed", "threshold_intervals"],
+      "properties": {
+        "n_folds": {"type": "integer", "minimum": 2},
+        "seed": {"type": "integer"},
+        "selection_stability": {"type": "number", "minimum": 0, "maximum": 1},
+        "threshold_intervals": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ThresholdInterval"}}
+      }
+    },
+    "BayesDiagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agreement_rate", "n_compared", "note"],
+      "properties": {
+        "agreement_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "n_compared": {"type": "integer", "minimum": 0},
+        "note": {"type": "string"}
+      }
+    },
+    "PolicyReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_version",
+        "thresholds",
+        "energy_threshold",
+        "energy_threshold_quantile",
+        "cross_queue",
+        "nested_cv_stability",
+        "bayes_diagnostic"
+      ],
+      "properties": {
+        "policy_version": {"type": "string", "minLength": 1},
+        "thresholds": {"$ref": "#/$defs/TierThresholdMap"},
+        "energy_threshold": {"type": "number"},
+        "energy_threshold_quantile": {"type": "number", "minimum": 0, "maximum": 1},
+        "cross_queue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "max_margin", "escalate_if_either_queue_high_risk"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "max_margin": {"type": "number", "minimum": 0, "maximum": 1},
+            "escalate_if_either_queue_high_risk": {"type": "boolean"}
+          }
+        },
+        "nested_cv_stability": {"$ref": "#/$defs/NestedCvStability"},
+        "bayes_diagnostic": {"$ref": "#/$defs/BayesDiagnostic"}
+      }
+    },
+    "PolicyBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "tuned"],
+      "properties": {"baseline": {"$ref": "#/$defs/PolicyReport"}, "tuned": {"$ref": "#/$defs/PolicyReport"}}
+    },
+    "ProbeSplit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probe_calib", "probe_eval"],
+      "properties": {"probe_calib": {"type": "integer", "minimum": 0}, "probe_eval": {"type": "integer", "minimum": 0}}
+    },
+    "ProbeInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "split", "sources"],
+      "properties": {
+        "n": {"type": "integer", "minimum": 0},
+        "split": {"$ref": "#/$defs/ProbeSplit"},
+        "sources": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "subtypes": {"type": "array", "items": {"type": "string"}},
+        "synthetic": {"type": "boolean"}
+      }
+    },
+    "DetectorResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signal", "auroc", "fpr_at_95_tpr", "tpr_at_1_fpr", "recall_at_operating_threshold", "id_flag_rate"],
+      "properties": {
+        "signal": {"type": "string", "enum": ["energy", "max_logit", "msp", "entropy", "margin"]},
+        "auroc": {"type": "number", "minimum": 0, "maximum": 1},
+        "fpr_at_95_tpr": {"type": "number", "minimum": 0, "maximum": 1},
+        "tpr_at_1_fpr": {"type": "number", "minimum": 0, "maximum": 1},
+        "recall_at_operating_threshold": {"type": "number", "minimum": 0, "maximum": 1},
+        "id_flag_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "orientation": {"type": "string"}
+      }
+    },
+    "ThresholdSweepPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantile", "threshold", "id_flag_rate", "oos_recall"],
+      "properties": {
+        "quantile": {"type": "number", "minimum": 0, "maximum": 1},
+        "threshold": {"type": "number"},
+        "id_flag_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "oos_recall": {"type": "number", "minimum": 0, "maximum": 1},
+        "selected": {"type": "boolean"}
+      }
+    },
+    "OosBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probe", "detector_bakeoff", "threshold_sweep"],
+      "properties": {
+        "probe": {"$ref": "#/$defs/ProbeInfo"},
+        "detector_bakeoff": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/DetectorResult"}},
+        "threshold_sweep": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ThresholdSweepPoint"}},
+        "operating_threshold": {"type": "number"},
+        "operating_quantile": {"type": "number", "minimum": 0, "maximum": 1},
+        "direction_note": {"type": "string"}
+      }
+    },
+    "SliceSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "n", "accuracy_top1", "macro_f1", "notes", "synthetic"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "n": {"type": "integer", "minimum": 0},
+        "accuracy_top1": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "macro_f1": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "notes": {"type": "string"},
+        "synthetic": {"type": "boolean"},
+        "error_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "PreRegisteredTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "criterion", "status", "value", "evidence"],
+      "properties": {
+        "target": {"type": "string", "minLength": 1},
+        "criterion": {"type": "string", "minLength": 1},
+        "status": {"type": "string", "enum": ["pass", "fail", "near_miss", "pending"]},
+        "value": {"type": ["string", "null"]},
+        "evidence": {"type": "string"}
+      }
+    },
+    "HeadlineBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary_model", "test_eval_count"],
+      "properties": {
+        "primary_model": {"const": "tuned"},
+        "test_eval_count": {"type": "integer", "minimum": 0},
+        "accuracy_top1": {"type": "number", "minimum": 0, "maximum": 1},
+        "macro_f1": {"type": "number", "minimum": 0, "maximum": 1},
+        "ece15_calibrated": {"type": "number", "minimum": 0, "maximum": 1},
+        "expected_cost_per_message": {"type": "number", "minimum": 0}
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_version",
+    "generated_at",
+    "git_sha",
+    "split",
+    "config_sha256",
+    "seed",
+    "provenance",
+    "split_roles",
+    "test_eval_count",
+    "models",
+    "deltas",
+    "cost",
+    "policy",
+    "oos",
+    "slices",
+    "pre_registered_targets"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "contract_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"},
+    "git_sha": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "split": {"$ref": "#/$defs/SplitInfo"},
+    "config_sha256": {"$ref": "#/$defs/Sha256"},
+    "seed": {"type": "integer"},
+    "provenance": {"type": "string", "enum": ["measured", "projected", "illustrative"]},
+    "split_roles": {"$ref": "#/$defs/SplitRoles"},
+    "test_eval_count": {"type": "integer", "minimum": 0},
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "tuned"],
+      "properties": {"baseline": {"$ref": "#/$defs/ModelMetrics"}, "tuned": {"$ref": "#/$defs/ModelMetrics"}}
+    },
+    "deltas": {"$ref": "#/$defs/DeltasBlock"},
+    "cost": {"$ref": "#/$defs/CostBlock"},
+    "policy": {"$ref": "#/$defs/PolicyBlock"},
+    "oos": {"$ref": "#/$defs/OosBlock"},
+    "slices": {"type": "array", "items": {"$ref": "#/$defs/SliceSummary"}},
+    "pre_registered_targets": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/PreRegisteredTarget"}},
+    "headline": {"$ref": "#/$defs/HeadlineBlock"}
+  }
+}
