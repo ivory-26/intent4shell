@@ -21,7 +21,7 @@ per [ROADMAP.md](ROADMAP.md). Contracts and semantics are in [CONTRACTS.md](CONT
 
 | Lane | Owns | Delivers |
 |---|---|---|
-| Release captain / contracts | `contracts/`, root docs, `scripts/`, `.github/` | Contract v1.0.0, CI, integration runbook, freeze tag + Release |
+| Release captain / contracts | `contracts/`, root docs, `scripts/`, `.github/` | Contract v1.1.0, CI, integration runbook, freeze tag + Release |
 | Lane 1 (ML) | `ml/`, `artifacts/` (generated) | Baseline + tuned ONNX, OOF calibration/policy, JSON reports, training evidence |
 | Lane 2 (backend) | `backend/` | FastAPI service, router, batcher, SQLite store, metrics, tests |
 | Lane 3 (frontend) | `frontend/` | Vite/React 3-tab SPA, policy math, screenshots |
@@ -34,8 +34,9 @@ lines and 20 files (agent-agnostic hook in `.githooks/`, see [`AGENTS.md`](../AG
 ## 3. Repository layout (planned)
 
 ```text
-contracts/                 FROZEN v1.0.0: openapi.yaml, label_map.json, queue_map.json,
-                           splits.json, routing_policy.json (template), schemas/, mocks/
+contracts/                 FROZEN v1.1.0: openapi.yaml, label_map.json, queue_map.json,
+                           splits.json (recipe + expected hashes), routing_policy.json
+                           (template), schemas/, mocks/
 ml/                        configs/, src/ (audit, train, oof_soup, calibrate_policy,
                            error_analysis, export_onnx, ingest_event), tests/, notebooks/
 backend/                   app/{main,config,schemas,inference,batcher,router,store,telemetry}.py
@@ -76,7 +77,9 @@ flowchart TB
 ## 5. Data and training pipeline (Lane 1)
 
 1. **Audit** — download pinned dataset/model revisions; verify 77 labels, exact strings, class
-   counts, lengths, duplicates, leakage; write `contracts/splits.json` + `label_map.json`.
+   counts, lengths, duplicates, leakage; write `contracts/splits.json` expected hashes +
+   `label_map.json`, and regenerate the complete gitignored manifest at `artifacts/splits.json`
+   for fail-fast verification against those hashes (ADR-0018).
 2. **Split** — stratified 90/10 on BANKING77 train (seed 42) → `val` (selection) and
    `train_fit`; 5-fold stratified (seed 42) inside `train_fit`; test sealed. A guard prevents
    training/selection scripts from reading test.

@@ -49,7 +49,10 @@ slices for typo/slang, dual-intent, OOS probes, short/long, rare classes, and HI
 
 - **Dataset:** BANKING77 — 10,003 train / 3,080 test, 77 intents; exact HF label order; quirky
   labels preserved (`Refund_not_showing_up`, `reverted_card_payment?`).
-- **Splits (`contracts/splits.json`):** stratified 90/10 from train, seed 42 → `val` ≈1,000
+- **Splits (`contracts/splits.json`):** stratified 90/10 from train, seed 42; tracked contract
+  holds the recipe + expected SHA-256 hashes (IDs null), and the complete manifest is
+  regenerated deterministically at gitignored `artifacts/splits.json`, verified fail-fast
+  against those hashes (ADR-0018) → `val` ≈1,000
   (selection only) and `train_fit` ≈9,003 (5-fold StratifiedKFold, seed 42 → OOF for calibration,
   thresholds, error gallery, NL-DW). **Official test (3,080) is sealed** and scored once after
   freeze; it is not used for any selection, augmentation, calibration, or threshold.

@@ -7,8 +7,10 @@ agent-agnostic commit guard (<600 lines, <20 files per commit).
 ## 1. P0 — must land before freeze
 
 ### Lane 1 — ML / evaluation (`ml/`, `artifacts/`)
-- [ ] Contracts-consuming data audit; write `contracts/splits.json`, `label_map.json`,
-      `queue_map.json` (all 77 exact labels), verify counts/sizes/duplicates/leakage.
+- [ ] Contracts-consuming data audit; write tracked `contracts/splits.json` (recipe + expected
+      SHA-256 hashes; IDs null), `label_map.json`, `queue_map.json` (all 77 exact labels), verify
+      counts/sizes/duplicates/leakage; regenerate complete `artifacts/splits.json` (gitignored)
+      and verify tracked hashes fail-fast (ADR-0018).
 - [ ] Rung 0 vanilla baseline trained on `train_fit`, documented recipe + `training_log.json`.
 - [ ] Fast ablation ladder Rungs 1–4 on `train_fit`→`val` with loss curves, configs, seeds,
       `augmentation_report.json` (≥10 before/after examples).

@@ -74,7 +74,7 @@ Presenter notes:
 | Ablation ladder | `ablation_table.json` | Open row; config hash, seed, status (`not_run` honest) |
 | We fine-tuned DistilBERT ourselves | `training_log.json`, loss curves, configs, manifest | Epoch losses decrease; config hash matches; base model + revision recorded |
 | Augmentation train-only | `augmentation_report.json` | ≥10 before/after examples; labels unchanged; `applied_to: train_fold_only` |
-| Test untouched for selection | `contracts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests |
+| Test untouched for selection | `contracts/splits.json` expected hashes + regenerated `artifacts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests |
 | OOS handling | `eval_summary.json` (`oos`) | Synthetic probe labelled; AUROC/FPR/ID flag rate on `probe_eval` |
 | INT8 within gate | `active_model.json` + `/healthz` | `selected_runtime` and parity deltas |
 | Latency/RPS | `k6_summary.json` | Hardware, VUs, duration, p50/p95/p99, error rate |
