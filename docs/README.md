@@ -21,6 +21,7 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Timed pitch, five Triage presets, self-serve walkthrough, failure playbook, proof map | Demo prep |
 | [ROADMAP.md](ROADMAP.md) | Prioritized backlog (P0/P1/P2/DND) and optimization opportunities | Planning and cut-line calls |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Freeze checklist, release steps, Saturday ops | Thursday through Saturday |
+| [PR_REVIEW_BOT.md](PR_REVIEW_BOT.md) | Automated OpenCode Go PR review: secret setup, pinned model, checks, trust boundary, troubleshooting | Before opening PRs |
 | [assets/](assets/) | Placeholder index for generated diagrams, loss curves, screenshots | Before final freeze |
 
 Root-level references: [`README.md`](../README.md), [`GLOSSARY.md`](../GLOSSARY.md),
