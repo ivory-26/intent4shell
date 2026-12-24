@@ -24,6 +24,7 @@ from backend.app.batch import (
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
 from backend.app.router import PolicyManager, compute_delta_flags, route_logits
+from backend.app.routes_feedback_policy import router as feedback_policy_router
 from backend.app.store import PredictionStore, hash_text
 from backend.app.schemas import (
     BatchResponse,
@@ -212,7 +213,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         readiness_reasons: list[str] = []
         storage_ready = True
         if cfg.feedback_storage == "sqlite":
-            store = PredictionStore(cfg.sqlite_path)
+            store = PredictionStore(
+                cfg.sqlite_path,
+                journal_mode=cfg.sqlite_journal_mode,
+                retention_days=cfg.feedback_retention_days,
+            )
             try:
                 store.initialize()
                 application.state.prediction_store = store
@@ -259,6 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     application.state.settings = cfg
+    application.state.logger = logger
     application.state.engine = engine
     application.state.policy_manager = None
     application.state.prediction_store = None
@@ -651,6 +657,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             errors=resp.summary.errors,
         )
         return resp
+
+    application.include_router(feedback_policy_router)
 
     return application
 
