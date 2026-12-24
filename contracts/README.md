@@ -106,7 +106,11 @@ The fixture records `contract_version`, a `description`, `signal_definitions`,
 - `policy.tier_thresholds` has entries for `HIGH`, `MEDIUM`, `LOW`, each with
   `auto_min_p1`, `auto_min_margin`, `auto_max_entropy`, `assist_min_p1`.
 - `policy.cross_queue_check` has `enabled`, `max_margin_for_dual_intent_flag`,
-  `escalate_if_either_queue_high_risk`.
+  `escalate_if_either_queue_high_risk`. Decision precedence follows
+  [docs/CONTRACTS.md](../docs/CONTRACTS.md) §4 exactly: once a cross-queue conflict has
+  `p1 >= assist_min_p1`, escalation is unconditional when either the top-1 or top-2 queue is
+  `HIGH` risk; the `escalate_if_either_queue_high_risk` field does not suppress that rule (a
+  fixture case pins this with the field set to `false`).
 - `policy.oos_guardrail` has `enabled`, `energy_threshold`.
 - Each case has `id`, `description`, `tags[]`, `top1`, `p1`, `top2`, `p2`, `entropy_norm`,
   `energy_score`, an optional `policy_override`, and `expected` with `action` and

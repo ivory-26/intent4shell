@@ -41,9 +41,7 @@ def evaluate_case(case: dict, policy: dict, queue_tiers: dict, intent_to_queue: 
         tier_cfg = policy["tier_thresholds"][tier1]
         if p1 < tier_cfg["assist_min_p1"]:
             return "HUMAN_ESCALATE", ["HUMAN_ESCALATE_CROSS_QUEUE_BELOW_ASSIST_FLOOR"]
-        if cq_cfg.get("escalate_if_either_queue_high_risk") and (
-            tier1 == "HIGH" or tier2 == "HIGH"
-        ):
+        if tier1 == "HIGH" or tier2 == "HIGH":
             return "HUMAN_ESCALATE", ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]
         return "AGENT_ASSIST", ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]
 

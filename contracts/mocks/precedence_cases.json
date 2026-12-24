@@ -197,9 +197,9 @@
       "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN", "AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
     },
     {
-      "id": "cross_queue_high_risk_escalation_disabled_assists",
-      "description": "With escalate_if_either_queue_high_risk false, a MEDIUM/HIGH cross-queue conflict whose p1 clears the MEDIUM assist floor routes to AGENT_ASSIST.",
-      "tags": ["medium_tier", "high_tier", "cross_queue_high_risk_disabled"],
+      "id": "cross_queue_high_risk_flag_false_still_escalates",
+      "description": "Per docs/CONTRACTS.md section 4, HIGH-risk cross-queue escalation is unconditional once p1 clears the assist floor: with escalate_if_either_queue_high_risk false, a MEDIUM/HIGH conflict still escalates.",
+      "tags": ["cross_queue_high", "medium_tier", "high_tier"],
       "top1": "card_swallowed",
       "p1": 0.53,
       "top2": "compromised_card",
@@ -209,7 +209,7 @@
       "policy_override": {
         "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.10, "escalate_if_either_queue_high_risk": false}
       },
-      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
     },
     {
       "id": "cross_queue_below_assist_floor_before_high_risk",
