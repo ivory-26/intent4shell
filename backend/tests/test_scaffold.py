@@ -7,9 +7,11 @@ import logging
 import re
 from pathlib import Path
 
+from typing import get_args
+
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from backend.app.config import Settings
 from backend.app.main import create_app
@@ -18,9 +20,12 @@ from backend.app.schemas import (
     BatchResponse,
     CompareResponse,
     ErrorEnvelope,
+    FeedbackRequest,
     HealthResponse,
+    IntentLabel,
     RouteResponse,
     RoutingPolicy,
+    Top3Item,
 )
 from backend.app.telemetry import _JsonLogFormatter
 
@@ -96,8 +101,41 @@ def test_docs_public_and_can_be_disabled(stub_settings: Settings) -> None:
 
     disabled = stub_settings.model_copy(update={"docs_enabled": False})
     with TestClient(create_app(disabled)) as client:
-        assert client.get("/docs").status_code == 404
+        r_docs = client.get("/docs")
+        assert r_docs.status_code == 404
+        docs_err = ErrorEnvelope.model_validate(r_docs.json())
+        assert docs_err.error.code == "NOT_FOUND"
+        assert r_docs.headers["X-Request-ID"] == docs_err.error.request_id
         assert client.get("/openapi.json").status_code == 404
+
+
+def test_unmatched_routes_use_error_envelope_and_bounded_metric_label(
+    stub_settings: Settings,
+) -> None:
+    app = create_app(stub_settings)
+    secret_path = "/does/not/exist/user-token-12345"
+    with TestClient(app) as client:
+        r_404 = client.get(secret_path)
+        assert r_404.status_code == 404
+        err_404 = ErrorEnvelope.model_validate(r_404.json())
+        assert err_404.error.code == "NOT_FOUND"
+        assert REQ_ID_RE.match(err_404.error.request_id)
+        assert r_404.headers["X-Request-ID"] == err_404.error.request_id
+
+        r_405 = client.post("/healthz")
+        assert r_405.status_code == 405
+        err_405 = ErrorEnvelope.model_validate(r_405.json())
+        assert REQ_ID_RE.match(err_405.error.request_id)
+        assert r_405.headers["X-Request-ID"] == err_405.error.request_id
+
+    route_labels = set()
+    for metric in app.state.metrics.registry.collect():
+        if metric.name == "intentfit_http_requests":
+            for sample in metric.samples:
+                if "route" in sample.labels:
+                    route_labels.add(sample.labels["route"])
+    assert "unmatched" in route_labels
+    assert secret_path not in route_labels
 
 
 def test_cors_and_request_id_echo(stub_settings: Settings) -> None:
@@ -171,6 +209,66 @@ def test_contract_mocks_validate_against_pydantic_schemas() -> None:
     BatchResponse.model_validate_json((mocks / "batch_response.sample.json").read_text("utf-8"))
     ActiveModelManifest.model_validate_json((mocks / "active_model.mock.json").read_text("utf-8"))
     RoutingPolicy.model_validate_json((CONTRACTS_DIR / "routing_policy.json").read_text("utf-8"))
+
+
+def test_intent_label_enum_matches_contract_and_rejects_invalid() -> None:
+    label_map = json.loads((CONTRACTS_DIR / "label_map.json").read_text("utf-8"))
+    contract_labels = set(label_map["id2label"].values())
+    schema_labels = set(get_args(IntentLabel))
+    assert schema_labels == contract_labels
+    assert len(schema_labels) == 77
+
+    # Exact quirky strings must pass verbatim.
+    FeedbackRequest(
+        request_id="req_0123456789abcdef",
+        feedback_type="override",
+        corrected_intent="Refund_not_showing_up",
+    )
+    Top3Item(
+        intent="reverted_card_payment?",
+        probability=0.5,
+        queue_id="card_payments",
+        risk_tier="MEDIUM",
+    )
+
+    # Normalized or unknown labels must fail validation.
+    with pytest.raises(ValidationError):
+        FeedbackRequest(
+            request_id="req_0123456789abcdef",
+            feedback_type="override",
+            corrected_intent="refund_not_showing_up",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValidationError):
+        Top3Item(
+            intent="not_a_real_intent",  # type: ignore[arg-type]
+            probability=0.5,
+            queue_id="card_payments",
+            risk_tier="MEDIUM",
+        )
+    sample_route = json.loads((CONTRACTS_DIR / "mocks" / "route_response.sample.json").read_text("utf-8"))
+    sample_route["predicted_intent"] = "not_a_real_intent"
+    with pytest.raises(ValidationError):
+        RouteResponse.model_validate(sample_route)
+
+
+def test_active_model_manifest_requires_candidate_metric_keys() -> None:
+    raw = json.loads((CONTRACTS_DIR / "mocks" / "active_model.mock.json").read_text("utf-8"))
+    missing_metrics = json.loads(json.dumps(raw))
+    del missing_metrics["candidates"]["int8"]["metrics"]
+    with pytest.raises(ValidationError):
+        ActiveModelManifest.model_validate(missing_metrics)
+
+    missing_gate_field = json.loads(json.dumps(raw))
+    del missing_gate_field["candidates"]["fp32"]["gate_result"]["macro_f1_drop"]
+    with pytest.raises(ValidationError):
+        ActiveModelManifest.model_validate(missing_gate_field)
+
+    null_allowed = json.loads(json.dumps(raw))
+    null_allowed["candidates"]["int8"]["metrics"] = None
+    null_allowed["candidates"]["int8"]["gate_result"] = None
+    null_allowed["parity_gate"]["macro_f1_drop"] = None
+    null_allowed["parity_gate"]["ece_increase"] = None
+    ActiveModelManifest.model_validate(null_allowed)
 
 
 def test_dockerfiles_follow_prod_and_bench_contract() -> None:

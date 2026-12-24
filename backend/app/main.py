@@ -6,10 +6,11 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
@@ -162,7 +163,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             reset_request_id(token)
         response.headers["X-Request-ID"] = rid
         route = request.scope.get("route")
-        route_path = getattr(route, "path", request.url.path)
+        route_path = getattr(route, "path", "unmatched") if route is not None else "unmatched"
         metrics.http_requests_total.labels(
             method=request.method,
             route=route_path,
@@ -182,8 +183,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             details={"errors": _sanitize_validation_errors(exc)},
         )
 
-    @application.exception_handler(HTTPException)
-    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    @application.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
         del request
         code = _status_to_error_code(exc.status_code)
         detail = exc.detail if isinstance(exc.detail, str) else "Request failed."

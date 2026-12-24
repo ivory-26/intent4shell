@@ -1,5 +1,6 @@
 # Production backend dependencies (no torch, transformers, or modal).
-# Pins align with docs/ARCHITECTURE.md §10 and ml/requirements.txt (Python 3.11).
+# Pins align with docs/ARCHITECTURE.md §10 and ml/requirements.txt (Python 3.11);
+# numpy uses the newer 2.4.6 patch pin verified in ml/requirements.txt (vs 2.4.0 in §10).
 fastapi==0.168.4
 starlette==1.11.2
 pydantic==2.14.4
