@@ -29,6 +29,8 @@ test.describe("Landing & Overview page", () => {
     await page.goto("/");
 
     await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: /primary views/i })).toHaveCount(0);
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(0);
     await expect(page.getByTestId("spec-intent-count")).toHaveText("77");
     await expect(page.getByTestId("spec-queue-count")).toHaveText("8");
     await expect(page.getByTestId("spec-gate-count")).toHaveText("3");
@@ -46,13 +48,16 @@ test.describe("Landing & Overview page", () => {
     await page.getByRole("button", { name: /switch to light mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Try Live Triage -> #triage, then Overview -> #overview
-    await page.getByRole("button", { name: /try live triage/i }).click();
+    // Let's Start -> #triage (console shell visible), then Overview -> #overview
+    await page.getByRole("button", { name: /let's start/i }).first().click();
     await expect(page).toHaveURL(/#triage$/);
     await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: /primary views/i })).toBeVisible();
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toBeVisible();
 
     await page.getByRole("tab", { name: "Overview" }).click();
     await expect(page).toHaveURL(/#overview$/);
+    await expect(page.getByRole("navigation", { name: /primary views/i })).toHaveCount(0);
     await expect(page.getByTestId("spec-intent-count")).toHaveText("77");
 
     expect(errors).toEqual([]);

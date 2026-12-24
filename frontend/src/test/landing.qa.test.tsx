@@ -150,12 +150,17 @@ describe("LandingView & Overview routing QA", () => {
     expect(screen.getByTestId("schematic-detail").textContent).toContain("HIGH: >= 90%");
   });
 
-  it("navigates via hero CTA, launchpad cards, brand link, and preserves active tab on #main-content", async () => {
+  it("navigates via Let's Start CTA, launchpad cards, brand link, and preserves active tab on #main-content", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     mockContractsFetch();
 
     renderApp();
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+
+    // Landing shell hides console tabs, Commit/Artifact metadata, and Demo only notice
+    expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
+    expect(screen.queryByText("Commit")).toBeNull();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
 
     // Skip link preserves Overview
     act(() => {
@@ -166,14 +171,18 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();
 
-    // Try Live Triage -> #triage
-    fireEvent.click(screen.getByRole("button", { name: /try live triage/i }));
+    // Let's Start -> #triage (reveals full console shell)
+    fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
+    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
 
-    // Brand link returns to #overview
+    // Brand link returns to #overview (standalone landing shell)
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
     expect(window.location.hash).toBe("#overview");
+    expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
     expect(
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();

@@ -66,9 +66,7 @@ describe("dark mode, ErrorBoundary, a11y, and 12/12 SEO", () => {
     });
 
     renderApp();
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
-
-    expect(document.querySelectorAll("h1").length).toBe(1);
+    await waitFor(() => expect(document.querySelectorAll("h1").length).toBe(1));
 
     const toggle = screen.getByRole("button", { name: /switch to dark mode/i });
     fireEvent.click(toggle);
