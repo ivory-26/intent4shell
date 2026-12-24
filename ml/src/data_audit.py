@@ -2,7 +2,7 @@
 
 Usage from repo root:
     python ml/src/data_audit.py
-    python ml/src/data_audit.py --config ml/configs/banking77.yaml --out contracts/splits.json
+    python ml/src/data_audit.py --config ml/configs/banking77.yaml --out artifacts/splits.json --verify-contract contracts/splits.json
 """
 
 from __future__ import annotations
@@ -42,7 +42,11 @@ if __package__ in (None, ""):
     from splits import (
         EXPECTED_TEST_COUNT,
         EXPECTED_TRAIN_COUNT,
+        SEMANTIC_DIGEST_EXCLUDED_FIELDS,
+        build_compact_splits_contract,
         build_splits_manifest,
+        validate_splits_manifest,
+        verify_manifest_against_contract,
     )
 else:
     from .audit_metrics import audit_training_rows, compute_token_length_stats
@@ -68,7 +72,11 @@ else:
     from .splits import (
         EXPECTED_TEST_COUNT,
         EXPECTED_TRAIN_COUNT,
+        SEMANTIC_DIGEST_EXCLUDED_FIELDS,
+        build_compact_splits_contract,
         build_splits_manifest,
+        validate_splits_manifest,
+        verify_manifest_against_contract,
     )
 
 
@@ -81,7 +89,14 @@ def _resolve_path(path_str: str, base_dir: Path) -> Path:
     return candidate if candidate.is_absolute() else base_dir / candidate
 
 
-def _git_sha(repo_root: Path) -> str:
+def _is_hex40(value: str) -> bool:
+    return len(value) == 40 and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _resolve_git_sha(repo_root: Path, provided_sha: str | None = None) -> tuple[str, str]:
+    if provided_sha is not None and not _is_hex40(provided_sha):
+        raise ValueError(f"--git-sha must be a 40-char lowercase hex SHA, got {provided_sha!r}.")
+    detected: str | None = None
     try:
         out = subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
@@ -89,11 +104,26 @@ def _git_sha(repo_root: Path) -> str:
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-        if len(out) == 40 and all(ch in "0123456789abcdef" for ch in out):
-            return out
+        if _is_hex40(out):
+            detected = out
     except (OSError, subprocess.CalledProcessError):
-        pass
-    return "unknown"
+        detected = None
+    if detected is not None:
+        if provided_sha is not None and provided_sha != detected:
+            raise ValueError(
+                f"Provided --git-sha {provided_sha} does not match git HEAD {detected}."
+            )
+        return detected, "git_rev_parse"
+    if provided_sha is not None:
+        return provided_sha, "provided_cli"
+    return "unknown", "unavailable"
+
+
+def _portable_path_label(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.name
 
 
 def _source_digest(src_dir: Path) -> str:
@@ -115,6 +145,9 @@ def run_audit(
     *,
     splits_out: Path | None = None,
     report_out: Path | None = None,
+    verify_contract: Path | None = None,
+    write_compact_contract: Path | None = None,
+    git_sha: str | None = None,
     cache_dir: Path | None = None,
     base_dir: Path | None = None,
     generated_at: str | None = None,
@@ -123,7 +156,9 @@ def run_audit(
     asset_verifier: Any = None,
     length_encoder: Any = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Run the full train-only audit, write outputs atomically, and return (manifest, report)."""
+    """Run train-only audit, verify hashes fail-fast, write outputs atomically, return (manifest, report)."""
+    if verify_contract is not None and write_compact_contract is not None:
+        raise ValueError("--verify-contract and --write-compact-contract are mutually exclusive.")
     root = base_dir or _repo_root()
     cfg = load_yaml_config(config_path)
     validate_banking77_config(cfg)
@@ -134,6 +169,41 @@ def run_audit(
     out_splits_path = splits_out or _resolve_path(cfg["paths"]["splits_out"], root)
     out_report_path = report_out or _resolve_path(cfg["paths"]["audit_report_out"], root)
     work_cache = cache_dir or _resolve_path(cfg["paths"]["cache_dir"], root)
+    tracked_default_contract = (root / "contracts" / "splits.json").resolve()
+
+    if out_splits_path.resolve() == tracked_default_contract or (
+        out_splits_path.as_posix().endswith("contracts/splits.json")
+    ):
+        raise ValueError(
+            "Refusing to write complete split manifest to tracked contracts/splits.json."
+        )
+
+    contract_path: Path | None = None
+    contract_manifest: dict[str, Any] | None = None
+    if write_compact_contract is not None:
+        if write_compact_contract.resolve() in (
+            out_splits_path.resolve(),
+            out_report_path.resolve(),
+        ):
+            raise ValueError("--write-compact-contract must differ from --out and --report-out.")
+    else:
+        contract_path = verify_contract or _resolve_path(cfg["paths"]["splits_contract"], root)
+        if out_splits_path.resolve() == contract_path.resolve():
+            raise ValueError(
+                "Refusing to overwrite the --verify-contract path with populated split IDs."
+            )
+        contract_manifest = load_json(contract_path)
+        validate_splits_manifest(
+            contract_manifest,
+            schema_path=schema_path,
+            require_complete=True,
+            enforce_role_policies=True,
+            manifest_form="compact",
+            id_prefix=str(cfg["dataset"]["id_prefix"]),
+            expected_revision=str(cfg["dataset"]["revision"]),
+        )
+
+    resolved_git_sha, git_sha_source = _resolve_git_sha(root, git_sha)
 
     label_map = load_json(label_map_path)
     queue_map = load_json(queue_map_path)
@@ -206,6 +276,27 @@ def run_audit(
         schema_path=schema_path,
     )
 
+    verified_against_contract = False
+    compact_to_write: dict[str, Any] | None = None
+    if write_compact_contract is not None:
+        compact_to_write = build_compact_splits_contract(
+            manifest,
+            generated_at=None,
+            schema_path=schema_path,
+            id_prefix=str(ds_cfg["id_prefix"]),
+            expected_revision=str(ds_cfg["revision"]),
+        )
+    else:
+        assert contract_manifest is not None
+        verify_manifest_against_contract(
+            manifest,
+            contract_manifest,
+            schema_path=schema_path,
+            id_prefix=str(ds_cfg["id_prefix"]),
+            expected_revision=str(ds_cfg["revision"]),
+        )
+        verified_against_contract = True
+
     train_quality = audit_training_rows(
         texts,
         labels,
@@ -237,7 +328,8 @@ def run_audit(
         "report_type": "data_audit",
         "provenance": "measured",
         "generated_at": ts,
-        "git_sha": _git_sha(root),
+        "git_sha": resolved_git_sha,
+        "git_sha_source": git_sha_source,
         "source_digest_sha256": _source_digest(Path(__file__).resolve().parent),
         "config_sha256": config_sha256,
         "seed": int(cfg["seed"]),
@@ -271,6 +363,12 @@ def run_audit(
         },
         "splits": {
             "status": manifest["status"],
+            "delivery_mode": manifest["delivery"]["mode"],
+            "hash_spec_version": CONTRACT_VERSION,
+            "verified_against_contract": verified_against_contract,
+            "contract_path": (
+                _portable_path_label(contract_path, root) if contract_path is not None else None
+            ),
             "counts": {
                 "train_fit": len(train_fit_idx),
                 "val": len(val_idx),
@@ -281,10 +379,14 @@ def run_audit(
                 "val_ids_sha256": manifest["roles"]["val"]["ids_sha256"],
                 "train_fit_ids_sha256": manifest["roles"]["train_fit"]["ids_sha256"],
                 "test_ids_sha256": manifest["roles"]["test"]["ids_sha256"],
+                "fold_ids_sha256": {
+                    str(f["fold"]): f["ids_sha256"]
+                    for f in sorted(manifest["folds"]["folds"], key=lambda x: x["fold"])
+                },
                 "fold_assignment_sha256": manifest["folds"]["fold_assignment_sha256"],
                 "split_manifest_sha256": manifest["split_manifest_sha256"],
             },
-            "semantic_digest_excludes": ["split_manifest_sha256", "generated_at"],
+            "semantic_digest_excludes": list(SEMANTIC_DIGEST_EXCLUDED_FIELDS),
             "order_before_folds": cfg["splits"]["order_before_folds"],
             "id_format": f"{ds_cfg['id_prefix']}:<split>:<5-digit-zero-padded-index>",
         },
@@ -303,6 +405,7 @@ def run_audit(
             "zero_raw_messages_stored": True,
             "sealed_test_not_read": True,
             "splits_schema_valid": True,
+            "contract_hashes_verified": verified_against_contract,
         },
         "environment": {
             "python_version": platform.python_version(),
@@ -338,6 +441,8 @@ def run_audit(
     }
 
     # Atomic writes ensure existing canonical files remain untouched if any check above raises.
+    if compact_to_write is not None and write_compact_contract is not None:
+        atomic_write_json(write_compact_contract, compact_to_write)
     atomic_write_json(out_splits_path, manifest)
     atomic_write_json(out_report_path, report)
     return manifest, report
@@ -358,13 +463,32 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--out",
         type=Path,
         default=None,
-        help="Override output path for the generated splits JSON manifest.",
+        help="Output path for the complete generated splits JSON manifest (default: artifacts/splits.json).",
     )
     parser.add_argument(
         "--report-out",
         type=Path,
         default=None,
         help="Override output path for the aggregate data_audit.json report.",
+    )
+    contract_group = parser.add_mutually_exclusive_group()
+    contract_group.add_argument(
+        "--verify-contract",
+        type=Path,
+        default=None,
+        help="Read-only compact tracked splits contract to verify all 10 expected hashes against.",
+    )
+    contract_group.add_argument(
+        "--write-compact-contract",
+        type=Path,
+        default=None,
+        help="Bootstrap only: write compact tracked splits contract (ids=null, status=complete).",
+    )
+    parser.add_argument(
+        "--git-sha",
+        type=str,
+        default=None,
+        help="Optional 40-char lowercase Git commit SHA when running outside a .git worktree.",
     )
     parser.add_argument(
         "--cache-dir",
@@ -381,10 +505,18 @@ def main(argv: list[str] | None = None) -> int:
         args.config,
         splits_out=args.out,
         report_out=args.report_out,
+        verify_contract=args.verify_contract,
+        write_compact_contract=args.write_compact_contract,
+        git_sha=args.git_sha,
         cache_dir=args.cache_dir,
     )
+    mode = (
+        "write_compact"
+        if args.write_compact_contract is not None
+        else f"verified={report['splits']['verified_against_contract']}"
+    )
     print(
-        f"data_audit: OK | status={manifest['status']} | "
+        f"data_audit: OK | status={manifest['status']} | {mode} | "
         f"train={report['dataset']['train_rows_enumerated']} "
         f"(train_fit={report['splits']['counts']['train_fit']}, val={report['splits']['counts']['val']}) | "
         f"test_metadata={report['dataset']['test_rows_from_metadata_only']} | "
