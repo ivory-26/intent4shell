@@ -46,8 +46,13 @@ split, or baseline score. Full documentation lives in [`docs/`](docs/README.md).
 - Synthetic stress/OOS data must carry a `source` column and must never be
   presented as field evidence or used for training/calibration. Event-day
   organiser data is evaluation-only: never train or tune on it.
-- Keep the validation split and the official BANKING77 test split away from
-  training, calibration, threshold selection, and model selection.
+- Follow D2, ADR-0003 and the split contract. Use `val` only for validation-based
+  selection (including epoch and recipe comparisons) and approved verification.
+  Never use it for training, augmentation, calibration fitting, threshold fitting
+  or headline reporting. Fit calibration and thresholds on out-of-fold predictions
+  from `train_fit` only.
+- Keep the official BANKING77 `test` split sealed until the single reporting pass
+  after model and policy freeze. Never use it for selection, fitting or tuning.
 
 ## Collaboration and attribution
 
