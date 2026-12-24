@@ -1,0 +1,576 @@
+name: PR review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to review
+        required: true
+        type: number
+
+# Read-only by default. Only the review job opts into comment permissions.
+permissions:
+  contents: read
+
+concurrency:
+  # Two events for the same PR share a group; manual dispatch gets its own key.
+  group: pr-review-${{ github.event.pull_request.number || inputs.pr || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  target:
+    name: Resolve review target
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.event.pull_request.user.type != 'Bot')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      head: ${{ steps.pr.outputs.head }}
+    steps:
+      - name: Validate the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          head=$(jq -r '.head.sha' <<< "$pr")
+          repo=$(jq -r '.head.repo.full_name' <<< "$pr")
+          state=$(jq -r '.state' <<< "$pr")
+          draft=$(jq -r '.draft' <<< "$pr")
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          [[ -z "$EVENT_HEAD" || "$EVENT_HEAD" == "$head" ]]
+
+          if [[ "$repo" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::This reviewer only reviews pull requests opened from a branch in this repository."
+            exit 1
+          fi
+          if [[ "$state" != "open" || "$draft" != "false" ]]; then
+            echo "::error::The pull request must be open and not a draft."
+            exit 1
+          fi
+
+          printf 'head=%s\n' "$head" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Run checks
+    needs: target
+    if: needs.target.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # Automatic checks exercise the merge commit; dispatch uses the resolved head.
+          ref: ${{ github.event_name == 'workflow_dispatch' && needs.target.outputs.head || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install pytest
+        run: python -m pip install --quiet --disable-pip-version-check pytest
+
+      # This job runs PR code. It has no repository secrets and no persisted
+      # git credentials, so install scripts and tests cannot reach the reviewer.
+      - name: Run checks
+        run: bash .github/scripts/run-checks.sh "$RUNNER_TEMP/pr-checks"
+
+      - name: Upload check results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-checks
+          path: ${{ runner.temp }}/pr-checks
+          if-no-files-found: ignore
+          retention-days: 7
+
+  review:
+    name: Review PR
+    needs: [target, checks]
+    if: |
+      !cancelled() &&
+      needs.target.result == 'success' &&
+      needs.checks.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      REVIEW_HEAD: ${{ needs.target.outputs.head }}
+    steps:
+      - name: Check out PR head for review
+        uses: actions/checkout@v7
+        with:
+          # The reviewer reads the PR head, not refs/pull/N/merge. The checks
+          # job still exercises the merge result.
+          ref: ${{ needs.target.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          # Fixed for the reviewer; PR code is not executed by this setup.
+          node-version: "26.13.1"
+
+      - name: Use review rules and scripts from the base branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_REF:-}" ]]; then
+            BASE_REF=$(gh pr view "$PR_NUMBER" --json baseRefName --jq .baseRefName)
+            echo "BASE_REF=${BASE_REF}" >> "$GITHUB_ENV"
+          fi
+
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/${BASE_REF}" >/dev/null; then
+            git fetch --no-tags origin "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          fi
+
+          # Once the workflow exists on the base branch, a PR that changes the
+          # workflow needs a human: the job would otherwise run a PR-supplied
+          # definition with the OpenCode secret. The introducing PR (base has
+          # no workflow yet) is the one exception, and it warns.
+          if git cat-file -e "origin/${BASE_REF}:.github/workflows/pr-review.yml" 2>/dev/null; then
+            if ! git diff --quiet "origin/${BASE_REF}"...HEAD -- .github/workflows/pr-review.yml; then
+              echo "::error::This PR changes the review workflow. A maintainer must review it."
+              exit 1
+            fi
+          else
+            echo "::warning::The base branch has no review workflow yet; running the introducing PR's version."
+          fi
+
+          # Rules and review tooling come from the base branch, never the PR.
+          if git cat-file -e "origin/${BASE_REF}:docs" 2>/dev/null; then
+            rm -rf docs
+            git checkout "origin/${BASE_REF}" -- docs
+          fi
+          if git cat-file -e "origin/${BASE_REF}:GLOSSARY.md" 2>/dev/null; then
+            rm -f GLOSSARY.md
+            git checkout "origin/${BASE_REF}" -- GLOSSARY.md
+          else
+            rm -f GLOSSARY.md
+          fi
+          # AGENTS.md is an instruction source at any depth. Remove every
+          # tracked copy, then restore only the base branch's files.
+          { git ls-files | grep -E '(^|/)AGENTS\.md$' || true; } | while IFS= read -r f; do rm -f "$f"; done
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            mkdir -p "$(dirname "$f")"
+            git show "origin/${BASE_REF}:${f}" > "$f"
+          done < <(git ls-tree -r --name-only "origin/${BASE_REF}" | grep -E '(^|/)AGENTS\.md$' || true)
+
+          for f in opencode.jsonc opencode.json .npmrc; do
+            if git cat-file -e "origin/${BASE_REF}:${f}" 2>/dev/null; then
+              git checkout "origin/${BASE_REF}" -- "$f"
+            else
+              rm -f "$f"
+            fi
+          done
+
+          if git cat-file -e "origin/${BASE_REF}:.opencode" 2>/dev/null; then
+            rm -rf .opencode
+            git checkout "origin/${BASE_REF}" -- .opencode
+          else
+            # Transitional: the base predates the reviewer, so there is no
+            # trusted config tree. Keep only the agent file from the PR and
+            # strip plugins/config that could run with the job's secrets.
+            if [[ ! -f .opencode/agents/pr-review.md ]]; then
+              echo "::error::No .opencode/agents/pr-review.md on the base branch or in the PR."
+              exit 1
+            fi
+            agent=$(mktemp)
+            cp .opencode/agents/pr-review.md "$agent"
+            rm -rf .opencode
+            mkdir -p .opencode/agents
+            cp "$agent" .opencode/agents/pr-review.md
+            rm -f "$agent"
+          fi
+
+          for f in \
+            .github/scripts/pr-context.mjs \
+            .github/scripts/extract-review.mjs \
+            .github/scripts/extract-review.test.mjs \
+            .github/scripts/run-checks.sh; do
+            if git cat-file -e "origin/${BASE_REF}:${f}" 2>/dev/null; then
+              git checkout "origin/${BASE_REF}" -- "$f"
+            fi
+          done
+
+          # Integrity pins are a transitional guard: when the base branch
+          # cannot supply the reviewer and scripts, the PR-supplied versions
+          # must match. Once the base has them, the base restore is the trust
+          # boundary, so ordinary updates do not need to rewrite these pins.
+          if ! git cat-file -e "origin/${BASE_REF}:.opencode/agents/pr-review.md" 2>/dev/null \
+             || ! git cat-file -e "origin/${BASE_REF}:.github/scripts/pr-context.mjs" 2>/dev/null \
+             || ! git cat-file -e "origin/${BASE_REF}:.github/scripts/extract-review.mjs" 2>/dev/null \
+             || ! git cat-file -e "origin/${BASE_REF}:.github/scripts/extract-review.test.mjs" 2>/dev/null; then
+            if ! printf '%s  %s\n' \
+              "dfe16b1f3b4bc2acee25762f83a9fc63522cbc4f23a5dd1d8b774d995f564140" ".opencode/agents/pr-review.md" \
+              "419a63bd434e0bceac23e7b664d40cc9755ef733ea3c12d508c700a84e5bb7c7" ".github/scripts/pr-context.mjs" \
+              "4588a67967b901dc7c37cab0e9619d23cf968a49405af35b8b2fd8107cf7842b" ".github/scripts/extract-review.mjs" \
+              "044f077fe4a68f82fd3e530f5978066a65e48dd4a71c148c4552e63602143485" ".github/scripts/extract-review.test.mjs" \
+              | sha256sum --check; then
+              echo "::error::Pinned review files changed. Update the pins in .github/workflows/pr-review.yml in the same PR."
+              exit 1
+            fi
+          fi
+
+      - name: Download check results
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: pr-checks
+          path: ${{ runner.temp }}/checks-artifact
+
+      - name: Use only the uploaded check results
+        run: |
+          # Never trust a checks.md from the PR checkout. Only the artifact
+          # directory can supply results; anything else means "not run".
+          rm -f checks.md
+          if [[ -f "$RUNNER_TEMP/checks-artifact/checks.md" ]]; then
+            cp "$RUNNER_TEMP/checks-artifact/checks.md" checks.md
+          else
+            printf '%s\n' \
+              '- docs-check: NOT RUN' \
+              '- hook-check: NOT RUN' \
+              '- review-scripts: NOT RUN' > checks.md
+          fi
+
+      - name: Build PR context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/pr-context.mjs "$PR_NUMBER"
+          [[ "$(jq -r .headRefOid pr-context.json)" == "$REVIEW_HEAD" ]]
+
+      - name: Test review scripts
+        run: node --test .github/scripts/extract-review.test.mjs
+
+      - name: Install OpenCode
+        run: |
+          set -euo pipefail
+          version=2.4.1
+          base="https://github.com/anomalyco/opencode/releases/download/v${version}"
+
+          curl -fsSL -o "$RUNNER_TEMP/opencode-linux-x64.tar.gz" "$base/opencode-linux-x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "$base/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep ' opencode-linux-x64.tar.gz$' SHA256SUMS | sha256sum --check --status)
+          tar -xzf "$RUNNER_TEMP/opencode-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 "$RUNNER_TEMP/opencode" "$HOME/.local/bin/opencode"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/opencode" --version
+
+      - name: Ask OpenCode for a review
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          XDG_CONFIG_HOME: ${{ runner.temp }}/opencode-config
+          XDG_DATA_HOME: ${{ runner.temp }}/opencode-data
+        run: |
+          set -euo pipefail
+          if [[ -z "${OPENCODE_GO_API_KEY:-}" ]]; then
+            echo "::error::Repository secret OPENCODE_GO_API_KEY is not set. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          mkdir -p "$XDG_CONFIG_HOME/opencode" "$XDG_DATA_HOME"
+          cat > "$XDG_CONFIG_HOME/opencode/opencode.json" <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "model": "opencode-go/deepseek-v4.1-flash#low",
+            "plugins": [
+              "-opencode.tools",
+              "-opencode.tool.automation",
+              "-opencode.tool.video-generate"
+            ]
+          }
+          JSON
+          # Strictly one model: DeepSeek V4.1 Flash 1214 (Thinking), low effort.
+          opencode run \
+            --standalone \
+            --archived \
+            --agent pr-review \
+            --model "opencode-go/deepseek-v4.1-flash#low" \
+            --title "PR review #${PR_NUMBER}" \
+            --format json \
+            "Review the pull request described in pr-context.json and pr-body.md. Read pr.diff, pr-discussion.md, linked-issues.md, checks.md, AGENTS.md, GLOSSARY.md, and the docs they reference under docs/. Verify the source issue's definition of done, cross-check every human review and your previous review, and follow your output contract exactly. Do not modify files, run commands, or post anything; the workflow handles the comment." \
+            > opencode-events.ndjson
+
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/extract-review.mjs opencode-events.ndjson > review-raw.md
+
+          # Keep everything from the first GATE line onward; drop any preamble.
+          awk 'BEGIN{found=0} /^GATE:/{found=1} found' review-raw.md > review-gate.md
+          if [[ ! -s review-gate.md ]]; then
+            echo "::error::OpenCode did not return a GATE line."
+            cat review-raw.md
+            exit 1
+          fi
+
+          gate=$(head -n 1 review-gate.md | sed -E 's/^GATE:[[:space:]]*//' | awk '{print $1}')
+          case "$gate" in
+            READY|FINDINGS) ;;
+            *)
+              echo "::error::Unknown gate: ${gate}"
+              exit 1
+              ;;
+          esac
+
+          tail -n +2 review-gate.md > review-body.md
+          if [[ ! -s review-body.md ]]; then
+            echo "::error::${gate} gate with an empty review body."
+            exit 1
+          fi
+
+          if ! grep -qiE '^##[[:space:]]+definition[[:space:]]+of[[:space:]]+done' review-body.md; then
+            echo "::error::Review is missing the '## Definition of done' section."
+            cat review-body.md
+            exit 1
+          fi
+          if ! grep -qiE '^##[[:space:]]+checks' review-body.md; then
+            echo "::error::Review is missing the '## Checks' section."
+            cat review-body.md
+            exit 1
+          fi
+
+          if [[ ! -f checks.md ]]; then
+            echo "::error::checks.md is missing."
+            exit 1
+          fi
+          for name in docs-check hook-check review-scripts; do
+            if ! grep -q "^- ${name}: " checks.md; then
+              echo "::error::checks.md has no result for ${name}."
+              cat checks.md
+              exit 1
+            fi
+          done
+
+          checks_failed=0
+          if grep -qE '^- [a-z0-9-]+: (FAIL|NOT RUN)' checks.md; then
+            checks_failed=1
+          fi
+
+          # A failing check must produce a FINDINGS comment, not an aborted
+          # step. If the model wrongly says READY, the workflow adds the blocker.
+          if [[ "$checks_failed" -eq 1 && "$gate" == "READY" ]]; then
+            gate=FINDINGS
+            {
+              echo "## Blockers"
+              echo "- Automated checks did not pass or could not run. See \`checks.md\` in the workflow artifact."
+              echo
+              cat review-body.md
+            } > review-body-gated.md
+            mv review-body-gated.md review-body.md
+          fi
+
+          review_decision=$(node -p "require('./pr-context.json').reviewDecision ?? ''")
+          if [[ "$gate" == "READY" && "$review_decision" == "CHANGES_REQUESTED" ]]; then
+            gate=FINDINGS
+            {
+              echo "## Blockers"
+              echo "- A human review requested changes. Resolve it and request a re-review before this can be READY."
+              echo
+              cat review-body.md
+            } > review-body-gated.md
+            mv review-body-gated.md review-body.md
+          fi
+
+          if [[ "$gate" == "READY" ]]; then
+            if awk '
+              tolower($0) ~ /^##[[:space:]]+definition[[:space:]]+of[[:space:]]+done/ { in_section=1; next }
+              /^##[[:space:]]/ { in_section=0 }
+              in_section && /^[[:space:]]*-[[:space:]]+\[[ ?]\]/ { found=1 }
+              END { exit (found ? 0 : 1) }
+            ' review-body.md; then
+              gate=FINDINGS
+              {
+                echo "## Blockers"
+                echo "- The definition of done has unchecked or unverifiable items."
+                echo
+                cat review-body.md
+              } > review-body-gated.md
+              mv review-body-gated.md review-body.md
+            fi
+          fi
+          if [[ "$gate" == "READY" ]] && grep -qiE '^##[[:space:]]+(blockers|should fix)' review-body.md; then
+            gate=FINDINGS
+          fi
+
+          # The model must not generate notifications or inject the sticky marker.
+          node -e '
+            const fs = require("node:fs")
+            const file = "review-body.md"
+            let body = fs.readFileSync(file, "utf8")
+            body = body.replace(/<!--\s*intent4shell-pr-review[\s\S]*?-->/g, "")
+            body = body.replace(/(^|[^A-Za-z0-9_])@([A-Za-z0-9][A-Za-z0-9-]{0,38})/gm, "$1@\u200B$2")
+            fs.writeFileSync(file, body)
+          '
+
+          head_sha=$(node -p "require('./pr-context.json').headRefOid")
+          author=$(node -p "require('./pr-context.json').author.login")
+          short_sha=${head_sha:0:7}
+
+          # A queued or manually dispatched run must not overwrite a newer review.
+          current_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq 'select(.state == "open") | .head.sha')
+          if [[ "$current_head" != "$head_sha" ]]; then
+            echo "::notice::PR closed or head changed during review."
+            exit 0
+          fi
+
+          {
+            echo "## Automated PR review"
+            echo
+            echo "- PR: #${PR_NUMBER}"
+            echo "- Commit: \`${head_sha}\`"
+            echo "- Gate: **${gate}**"
+            echo
+            cat review-body.md
+            echo
+            echo "### Checks"
+            echo
+            cat checks.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          new_hash=$(sha256sum review-body.md | cut -d' ' -f1)
+          prev_info=$(node -e '
+            const comment = require("./pr-context.json").botReview
+            if (!comment || typeof comment.body !== "string") process.exit(0)
+            const match = comment.body.match(/<!--\s*intent4shell-pr-review hash=([0-9a-f]+) (?:gate|verdict)=([A-Z]+)\s*-->/)
+            if (match) process.stdout.write(match[1] + " " + match[2])
+          ')
+          prev_hash=$(echo "$prev_info" | awk '{print $1}')
+          prev_gate=$(echo "$prev_info" | awk '{print $2}')
+          prev_id=$(node -p "require('./pr-context.json').botReview?.id ?? ''")
+
+          if [[ "$gate" == "READY" ]]; then
+            header="@${author} — automated review of \`${short_sha}\` confirms all definition-of-done items are complete and checks pass. This is ready to merge."
+          else
+            header="@${author} — automated review of \`${short_sha}\` found issues to address."
+          fi
+
+          {
+            printf '<!-- intent4shell-pr-review hash=%s gate=%s -->\n' "$new_hash" "$gate"
+            printf '%s\n\n' "$header"
+            if [[ "$gate" == "FINDINGS" ]]; then
+              printf '> This review is read-only: nothing was edited, committed, or pushed. Please address the findings below before merging, or reply if you disagree.\n\n'
+            fi
+            cat review-body.md
+          } > review-comment.md
+
+          node -e '
+            const fs = require("node:fs")
+            const file = "review-comment.md"
+            const text = fs.readFileSync(file, "utf8")
+            if (text.length > 65000) {
+              const cut = Array.from(text).slice(0, 60000).join("")
+              fs.writeFileSync(file, cut + "\n\n_Review truncated at 60,000 characters. See the Actions run for the full text._\n")
+            }
+          '
+
+          node -e '
+            const fs = require("node:fs")
+            fs.writeFileSync("comment-payload.json", JSON.stringify({ body: fs.readFileSync("review-comment.md", "utf8") }))
+          '
+
+          comment_url=""
+          replaced_stale=0
+          if [[ -n "$prev_id" ]]; then
+            for attempt in 1 2 3; do
+              if comment_url=$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${prev_id}" --input comment-payload.json --jq .html_url 2>/dev/null); then
+                break
+              fi
+              comment_url=""
+              sleep 2
+            done
+          fi
+          if [[ -z "$comment_url" ]]; then
+            comment_url=$(gh pr comment "$PR_NUMBER" --body-file review-comment.md)
+            if [[ -n "$prev_id" ]]; then
+              replaced_stale=1
+            fi
+          fi
+          if [[ "$replaced_stale" -eq 1 ]]; then
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/comments/${prev_id}" >/dev/null 2>&1 || true
+          fi
+
+          : > notify.md
+          if [[ "$gate" == "READY" && -n "$prev_id" && ( "$prev_gate" != "READY" || "$new_hash" != "$prev_hash" ) ]]; then
+            printf '@%s — re-reviewed `%s`: all definition-of-done items are complete and checks pass. Ready to merge: %s\n' "$author" "$short_sha" "$comment_url" > notify.md
+          elif [[ "$gate" == "FINDINGS" && -n "$prev_id" && -n "$prev_hash" && "$new_hash" != "$prev_hash" ]]; then
+            if [[ "$prev_gate" == "READY" ]]; then
+              printf '@%s — re-reviewed `%s`: a regression was found; this is no longer ready to merge. See %s\n' "$author" "$short_sha" "$comment_url" > notify.md
+            else
+              printf '@%s — re-reviewed `%s`: findings changed. See %s\n' "$author" "$short_sha" "$comment_url" > notify.md
+            fi
+          fi
+
+          if [[ -s notify.md ]]; then
+            gh pr comment "$PR_NUMBER" --body-file notify.md
+          fi
+
+      - name: Report review failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if [[ "$(jq -r 'select(.state == "open") | .head.sha' <<< "$pr")" != "$REVIEW_HEAD" ]]; then
+            exit 0
+          fi
+          author=$(jq -r .user.login <<< "$pr")
+          sha=$REVIEW_HEAD
+          printf '@%s — the automated review did not complete for `%s`. See the Actions run: %s\n' \
+            "$author" "${sha:0:7}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > review-failed.md
+          gh pr comment "$PR_NUMBER" --body-file review-failed.md
+
+      - name: Keep the review output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-review-${{ github.event.pull_request.number || inputs.pr }}
+          path: |
+            pr-context.json
+            pr-body.md
+            pr-discussion.md
+            pr.diff
+            linked-issues.md
+            checks.md
+            opencode-events.ndjson
+            review-raw.md
+            review-comment.md
+          if-no-files-found: ignore
+          retention-days: 7
