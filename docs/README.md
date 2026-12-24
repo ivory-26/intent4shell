@@ -14,6 +14,7 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [adr/](adr/) | Short architecture decision records | Same |
 | [LIMITATIONS_AND_FAILURES.md](LIMITATIONS_AND_FAILURES.md) | Honest limitations, failure families, gallery rules, claims we refuse to make | Before writing any claim |
 | [RUNBOOK.md](RUNBOOK.md) | Setup, training/export, local Compose, Modal, Vercel, k6, freeze, Saturday ops, rollback | During build and on event days |
+| [CI.md](CI.md) | GitHub Actions CI workflow, branch protection on `main`, local Makefile equivalents, secret boundary | Before pushing or changing CI/repo checks |
 | [EVENT_DAY_DATA.md](EVENT_DAY_DATA.md) | Ingesting organiser-provided validation data: formats, aliases, outputs, provenance | Friday tests and Saturday |
 | [SECURITY_PRIVACY.md](SECURITY_PRIVACY.md) | Threat model, caps, rate limits, privacy defaults, SQLite reliability, headers | Before exposing any URL |
 | [API_EXAMPLES.md](API_EXAMPLES.md) | Endpoint catalogue and curl examples with target payloads | When calling or testing the API |

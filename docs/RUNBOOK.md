@@ -157,7 +157,7 @@ run `make ingest-event FILE=<path> LABELED=auto`, or drop into Batch tab. Output
 
 ## 9. Preflight (before declaring done)
 
-1. `make verify` (hooks + docs-check).
+1. `make verify` (hooks-check + docs-check + contracts-check); see [CI.md](CI.md) for the GitHub Actions jobs and branch protection on `main`.
 2. Contracts validate; backend tests green; frontend typecheck/build/tests green; CI green on main.
 3. `artifacts/MANIFEST.sha256` verified; baseline + tuned ONNX present; active_model + policies
    present; reports validate against schemas; no PENDING/TODO in user-facing UI.
