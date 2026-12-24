@@ -175,7 +175,9 @@ describe("LandingView & Overview routing QA", () => {
     // Launchpad Batch -> #batch
     fireEvent.click(screen.getByRole("button", { name: /02 \/ BATCH LEDGER/i }));
     expect(window.location.hash).toBe("#batch");
-    expect(screen.getByText("Scheduled for Issue #17")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
+    ).toBeTruthy();
 
     // Overview tab returns -> #overview
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
