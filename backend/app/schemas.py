@@ -510,12 +510,20 @@ class OnnxCandidates(_StrictModel):
 
 
 class ParityGate(_StrictModel):
-    macro_f1_drop_max: Literal[0.005]
-    ece_increase_max: Literal[0.015]
+    macro_f1_drop_max: float
+    ece_increase_max: float
     passed: bool
     macro_f1_drop: float | None
     ece_increase: float | None
     gate_split: Literal["val"]
+
+    @model_validator(mode="after")
+    def _check_gate_limits(self) -> ParityGate:
+        if self.macro_f1_drop_max != 0.005:
+            raise ValueError("macro_f1_drop_max must be 0.005")
+        if self.ece_increase_max != 0.015:
+            raise ValueError("ece_increase_max must be 0.015")
+        return self
 
 
 class TokenizerFilesSha256(_StrictModel):
