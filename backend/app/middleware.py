@@ -116,7 +116,7 @@ def apply_security_headers(response: Response, *, path: str) -> None:
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if not path.startswith("/docs"):
+    if not (path == "/docs" or path.startswith("/docs/")):
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'none'; frame-ancestors 'none'",

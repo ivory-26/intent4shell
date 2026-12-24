@@ -259,11 +259,11 @@ def update_policy(body: PolicyOverlayRequest, request: Request) -> PolicyRespons
     assert policy_manager is not None
     try:
         policy_manager.apply_overlay(body)
-    except PolicyValidationError as exc:
+    except PolicyValidationError:
         return _error_response(
             status_code=422,
             code="VALIDATION_ERROR",
-            message=str(exc),
+            message="Policy overlay failed validation.",
         )
     log_event(request.app.state.logger, "policy.overlay_applied", model=body.model)
     return policy_manager.to_response(body.model)

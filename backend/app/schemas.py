@@ -420,7 +420,7 @@ class PolicySplits(_StrictModel):
 
 class RoutingPolicy(_StrictModel):
     schema_version: ContractVersion | None = None
-    contract_version: ContractVersion = "1.1.0"
+    contract_version: ContractVersion
     model_version: str = Field(pattern=r"^(tuned|baseline|template)-[A-Za-z0-9._-]+$")
     provenance: Literal["illustrative", "measured", "projected"] | None = None
     calibration: CalibrationPolicy
@@ -551,8 +551,8 @@ class TokenizationConfig(_StrictModel):
 
 
 class ActiveModelManifest(_StrictModel):
-    schema_version: ContractVersion = "1.1.0"
-    contract_version: ContractVersion = "1.1.0"
+    schema_version: ContractVersion
+    contract_version: ContractVersion
     provenance: Literal["illustrative", "measured", "projected"] | None = None
     model_name: ModelName
     model_version: str = Field(min_length=1, max_length=128)

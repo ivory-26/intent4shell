@@ -155,12 +155,16 @@ _INFERENCE_PATHS: frozenset[tuple[str, str]] = frozenset(
 
 
 def _accepts_gzip(header: str) -> bool:
-    """Parse HTTP Accept-Encoding q-values so ``gzip;q=0`` does not trigger gzip."""
+    """Parse HTTP Accept-Encoding q-values so ``gzip;q=0`` disables gzip and ``*`` enables it."""
     if not header:
         return False
+    wildcard_q: float | None = None
     for part in header.split(","):
         token_parts = [p.strip().lower() for p in part.split(";") if p.strip()]
-        if not token_parts or token_parts[0] != "gzip":
+        if not token_parts:
+            continue
+        encoding = token_parts[0]
+        if encoding not in {"gzip", "*"}:
             continue
         q_val = 1.0
         for param in token_parts[1:]:
@@ -170,8 +174,10 @@ def _accepts_gzip(header: str) -> bool:
                 except ValueError:
                     q_val = 0.0
                 break
-        return q_val > 0.0
-    return False
+        if encoding == "gzip":
+            return q_val > 0.0
+        wildcard_q = q_val
+    return wildcard_q is not None and wildcard_q > 0.0
 
 
 def _finalize_response(
@@ -238,6 +244,7 @@ def _status_to_error_code(status_code: int) -> ErrorCode:
         401: "UNAUTHORIZED",
         403: "UNAUTHORIZED",
         404: "NOT_FOUND",
+        405: "VALIDATION_ERROR",
         409: "CONFLICT",
         413: "PAYLOAD_TOO_LARGE",
         422: "VALIDATION_ERROR",
@@ -642,6 +649,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         tuned_snap = policy_manager.snapshot("tuned")
         t1 = time.perf_counter()
+        # Time before tuned inference begins (includes baseline call on this compare request).
         tuned_wait_s = max(0.0, t1 - t0)
         tuned_inf = engine.predict_logits([body.text], model="tuned")
         tuned_ms = (time.perf_counter() - t1) * 1000.0
