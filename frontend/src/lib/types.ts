@@ -230,7 +230,7 @@ export interface PolicyConfig {
 export interface PolicyResponse {
   model: ModelKey;
   base_version: string;
-  overlay_version: string | null;
+  overlay_version: string;
   policy_overridden: boolean;
   policy: PolicyConfig;
 }

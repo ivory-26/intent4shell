@@ -3,7 +3,6 @@ import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
-import { ResponsiveContainer } from "recharts";
 
 export type TabId = "triage" | "batch" | "evidence";
 
@@ -79,9 +78,6 @@ export function App() {
   };
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
-
-  // Keep Recharts 3 type compatibility verified within the scaffold build.
-  void ResponsiveContainer;
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)]">

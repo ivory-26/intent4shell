@@ -49,7 +49,10 @@ export interface RequestOptions {
 }
 
 export function getApiMode(): ApiMode {
-  return import.meta.env.VITE_API_MODE === "live" ? "live" : "mock";
+  const raw = import.meta.env.VITE_API_MODE;
+  if (raw === "live") return "live";
+  if (raw === "mock") return "mock";
+  return import.meta.env.PROD ? "live" : "mock";
 }
 
 export function getApiBaseUrl(): string {
@@ -326,7 +329,7 @@ export async function getPolicy(
     return {
       model,
       base_version: policy.model_version,
-      overlay_version: null,
+      overlay_version: "base",
       policy_overridden: false,
       policy,
     };

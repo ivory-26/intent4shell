@@ -15,17 +15,18 @@ function shortSha(value?: string | null): string {
 }
 
 export function Header({ apiMode, health, healthStatus }: HeaderProps) {
-  const showMockRibbon = import.meta.env.DEV && apiMode === "mock";
+  const isMock = apiMode === "mock";
+  const isDegraded = healthStatus === "ok" && health?.status === "degraded";
 
   return (
     <header className="border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]">
-      {showMockRibbon ? (
+      {isMock ? (
         <div
           role="status"
           className="flex items-center justify-center gap-2 border-b border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-4 py-1.5 text-xs font-medium text-[var(--verdict-assist-fg)]"
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Mock data mode (development build) — live API calls are disabled.</span>
+          <span>Mock mode (illustrative data) — live API calls are disabled.</span>
         </div>
       ) : null}
 
@@ -40,7 +41,17 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {healthStatus === "ok" ? (
+          {isMock ? (
+            <Badge variant="assist">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Mock (Illustrative)</span>
+            </Badge>
+          ) : isDegraded ? (
+            <Badge variant="assist">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>API degraded</span>
+            </Badge>
+          ) : healthStatus === "ok" ? (
             <Badge variant="auto">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>API {health?.status ?? "ok"}</span>

@@ -21,13 +21,30 @@ function makeTempWorkspace() {
 }
 
 describe("contracts sync and frozen enums", () => {
-  it("warns and exits 0 when ../contracts does not exist yet", () => {
+  it("fails fast when ../contracts does not exist by default", () => {
+    const { root, frontendDir, localScript } = makeTempWorkspace();
+    try {
+      expect(() =>
+        execFileSync(process.execPath, [localScript], {
+          cwd: frontendDir,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env, ALLOW_MISSING_CONTRACTS: "0" },
+        }),
+      ).toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("warns and exits 0 when ../contracts is missing and ALLOW_MISSING_CONTRACTS=1", () => {
     const { root, frontendDir, localScript } = makeTempWorkspace();
     try {
       const output = execFileSync(process.execPath, [localScript], {
         cwd: frontendDir,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, ALLOW_MISSING_CONTRACTS: "1" },
       });
       expect(typeof output).toBe("string");
       expect(fs.existsSync(path.join(frontendDir, "public", "contracts"))).toBe(
@@ -87,7 +104,29 @@ describe("contracts sync and frozen enums", () => {
     }
   });
 
-  it("matches the exact 9 ReasonCode and 9 ReportName contracts", () => {
+  it("matches the exact 9 ReasonCode and 9 ReportName values from openapi.yaml", () => {
+    const openapiPath = path.resolve(
+      import.meta.dirname,
+      "../../../contracts/openapi.yaml",
+    );
+    const yamlText = fs.readFileSync(openapiPath, "utf8");
+
+    const allowlistMatch = yamlText.match(/^x-report-allowlist:\s*\[([^\]]+)\]/m);
+    expect(allowlistMatch).toBeTruthy();
+    const specReports = allowlistMatch![1]
+      .split(",")
+      .map((s) => s.trim())
+      .sort();
+
+    const reasonMatch = yamlText.match(
+      /^\s{4}ReasonCode:\r?\n\s{6}type:\s*string\r?\n\s{6}enum:\s*\[([^\]]+)\]/m,
+    );
+    expect(reasonMatch).toBeTruthy();
+    const specReasons = reasonMatch![1]
+      .split(",")
+      .map((s) => s.trim())
+      .sort();
+
     const reasonCodes: ReasonCode[] = [
       "AUTO_ROUTE_GATES_PASSED",
       "AGENT_ASSIST_CROSS_QUEUE_CONFLICT",
@@ -112,5 +151,7 @@ describe("contracts sync and frozen enums", () => {
     ];
     expect(new Set(reasonCodes).size).toBe(9);
     expect(new Set(reportNames).size).toBe(9);
+    expect([...reasonCodes].sort()).toEqual(specReasons);
+    expect([...reportNames].sort()).toEqual(specReports);
   });
 });

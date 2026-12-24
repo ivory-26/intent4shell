@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, resolveMockContractUrl, routeMessage } from "./api";
+import { ApiError, getApiMode, resolveMockContractUrl, routeMessage } from "./api";
 
 describe("api client", () => {
   afterEach(() => {
@@ -62,6 +62,12 @@ describe("api client", () => {
     const res = await routeMessage({ text: "test" }, { baseDelayMs: 1 });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(res.request_id).toBe("req_ok");
+  });
+
+  it("defaults getApiMode to live in production when unset", () => {
+    vi.stubEnv("VITE_API_MODE", "");
+    vi.stubEnv("PROD", true);
+    expect(getApiMode()).toBe("live");
   });
 
   it("propagates AbortSignal cancellation", async () => {

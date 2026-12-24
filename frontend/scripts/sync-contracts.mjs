@@ -10,10 +10,16 @@ const requiredRootFiles = ["label_map.json", "queue_map.json"];
 fs.mkdirSync(outDir, { recursive: true });
 
 if (!fs.existsSync(contractsDir)) {
-  console.warn(
-    `[sync-contracts] ${contractsDir} not found yet (awaiting #1); created empty public/contracts/`,
+  if (process.env.ALLOW_MISSING_CONTRACTS === "1") {
+    console.warn(
+      `[sync-contracts] ${contractsDir} not found (ALLOW_MISSING_CONTRACTS=1); created empty public/contracts/`,
+    );
+    process.exit(0);
+  }
+  console.error(
+    `[sync-contracts] Missing contracts directory: ${contractsDir}`,
   );
-  process.exit(0);
+  process.exit(1);
 }
 
 for (const filename of requiredRootFiles) {
