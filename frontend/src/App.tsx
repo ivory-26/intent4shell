@@ -4,6 +4,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
 import { LandingView } from "@/components/landing/LandingView";
+import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
@@ -209,6 +210,8 @@ export function App() {
               <LandingView onNavigate={(tab) => selectTab(tab)} />
             ) : activeTab === "triage" ? (
               <TriageWorkspace />
+            ) : activeTab === "batch" ? (
+              <BatchWorkspace />
             ) : (
               <>
                 <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">

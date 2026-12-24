@@ -47,14 +47,18 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Batch" }));
     expect(window.location.hash).toBe("#batch");
-    expect(screen.getByText("Scheduled for Issue #17")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
+    ).toBeTruthy();
 
     // Non-tab hash (#main-content) must preserve Batch.
     act(() => {
       window.location.hash = "#main-content";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(screen.getByText("Scheduled for Issue #17")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("tab", { name: "Batch" }).getAttribute("aria-selected"),
     ).toBe("true");
