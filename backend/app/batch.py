@@ -204,7 +204,7 @@ def rows_from_json_items(items: Sequence[object], *, max_items: int) -> list[Par
         if not isinstance(item, dict):
             parsed.append(
                 ParsedBatchRow(
-                    id=f"row_{idx}",
+                    id=f"row_{idx:04d}",
                     text=None,
                     label=None,
                     error=ErrorDetail(code="VALIDATION_ERROR", message="Item must be an object."),
@@ -212,7 +212,7 @@ def rows_from_json_items(items: Sequence[object], *, max_items: int) -> list[Par
             )
             continue
         item_id = item.get("id")
-        row_id = item_id if isinstance(item_id, str) and item_id.strip() else f"row_{idx}"
+        row_id = item_id if isinstance(item_id, str) and item_id.strip() else f"row_{idx:04d}"
         unknown_keys = set(item.keys()) - {"id", "text", "label"}
         if unknown_keys:
             parsed.append(

@@ -60,6 +60,7 @@ class Settings(BaseModel):
     sqlite_path: Path = Field(default_factory=lambda: _repo_root() / "data" / "feedback.db")
     store_text: bool = False
     store_feedback_note: bool = True
+    text_hash_salt: str | None = None
     micro_batch_enabled: bool = False
     micro_batch_window_ms: int = Field(default=15, ge=1, le=500)
     micro_batch_max_size: int = Field(default=24, ge=1, le=256)
@@ -82,9 +83,9 @@ class Settings(BaseModel):
             return _parse_cors_origins(value)
         raise ValueError("cors_origins must be a comma-separated string or sequence of origins")
 
-    @field_validator("admin_token", mode="before")
+    @field_validator("admin_token", "text_hash_salt", mode="before")
     @classmethod
-    def _normalize_admin_token(cls, value: object) -> str | None:
+    def _normalize_optional_secret(cls, value: object) -> str | None:
         if value is None:
             return None
         token = str(value).strip()
@@ -114,6 +115,7 @@ class Settings(BaseModel):
             ("FEEDBACK_STORAGE", "feedback_storage"),
             ("CORS_ORIGINS", "cors_origins"),
             ("ADMIN_TOKEN", "admin_token"),
+            ("TEXT_HASH_SALT", "text_hash_salt"),
             ("COMMIT_SHA", "commit_sha"),
             ("BASE_MODEL_ID", "base_model"),
             ("DATASET_ID", "dataset"),

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import math
 import re
 import sqlite3
@@ -30,7 +32,9 @@ def test_route_single_judged_fields_and_recorder_fail_open(stub_settings: Settin
     recorded: list[tuple[RouteResponse, int]] = []
 
     with TestClient(app) as client:
-        app.state.prediction_recorder = lambda resp, *, text_len: recorded.append((resp, text_len))
+        app.state.prediction_recorder = (
+            lambda resp, *, text_len, text_sha256=None: recorded.append((resp, text_len))
+        )
         r = client.post("/v1/route", json={"text": "My card was swallowed by the ATM"})
         assert r.status_code == 200
         parsed = RouteResponse.model_validate(r.json())
@@ -49,8 +53,8 @@ def test_route_single_judged_fields_and_recorder_fail_open(stub_settings: Settin
         assert recorded[0][1] == len("My card was swallowed by the ATM")
 
         # Recorder failure must fail open without breaking routing.
-        def _boom(_resp: RouteResponse, *, text_len: int) -> None:
-            del text_len
+        def _boom(_resp: RouteResponse, *, text_len: int, text_sha256: str | None = None) -> None:
+            del text_len, text_sha256
             raise RuntimeError("sqlite unavailable")
 
         app.state.prediction_recorder = _boom
@@ -91,7 +95,9 @@ def test_compare_runs_both_models_and_persists_only_tuned(stub_settings: Setting
     app = create_app(stub_settings)
     recorded: list[RouteResponse] = []
     with TestClient(app) as client:
-        app.state.prediction_recorder = lambda resp, *, text_len: recorded.append(resp)
+        app.state.prediction_recorder = (
+            lambda resp, *, text_len, text_sha256=None: recorded.append(resp)
+        )
         r = client.post("/v1/compare", json={"text": "I lost my card yesterday"})
         assert r.status_code == 200
         parsed = CompareResponse.model_validate(r.json())
@@ -130,10 +136,39 @@ def test_sqlite_store_persists_anonymized_route_and_tuned_only_compare(
         conn.close()
 
     ids = {row[0] for row in rows}
+    hashes_by_id = {row[0]: row[3] for row in rows}
     assert ids == {route_id, tuned_id}
     assert baseline_id not in ids
+    # Without TEXT_HASH_SALT, text_sha256 must stay NULL (no unsalted digest stored).
+    assert hashes_by_id[route_id] is None
+    assert hashes_by_id[tuned_id] is None
     assert "text" not in cols and "raw_text" not in cols
     assert private_msg.encode("utf-8") not in db_path.read_bytes()
+
+    # With TEXT_HASH_SALT configured, store a keyed HMAC-SHA256 distinct from plain SHA-256.
+    salted_db = db_path.with_name("salted.db")
+    salt_val = "unit-test-hmac-salt"
+    salted_settings = stub_settings.model_copy(
+        update={"feedback_storage": "sqlite", "sqlite_path": salted_db, "text_hash_salt": salt_val}
+    )
+    with TestClient(create_app(salted_settings)) as client:
+        r_salted = client.post("/v1/route", json={"text": private_msg})
+        assert r_salted.status_code == 200
+        salted_id = r_salted.json()["request_id"]
+    sconn = sqlite3.connect(str(salted_db))
+    try:
+        stored_hash = sconn.execute(
+            "SELECT text_sha256 FROM feedback_predictions WHERE request_id = ?",
+            (salted_id,),
+        ).fetchone()[0]
+    finally:
+        sconn.close()
+    expected_hmac = hmac.new(
+        salt_val.encode("utf-8"), private_msg.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    plain_sha = hashlib.sha256(private_msg.encode("utf-8")).hexdigest()
+    assert stored_hash == expected_hmac
+    assert stored_hash != plain_sha
 
 
 def test_batch_json_labeled_unlabeled_unknown_label_and_per_item_errors(

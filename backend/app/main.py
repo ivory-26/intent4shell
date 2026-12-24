@@ -106,16 +106,6 @@ def _record_prediction_safe(
         return
     try:
         recorder(response, text_len=text_len, text_sha256=text_sha256)
-    except TypeError:
-        try:
-            recorder(response, text_len=text_len)
-        except Exception as exc:
-            log_event(
-                logger,
-                "prediction_recorder.failed",
-                request_id=response.request_id,
-                exc_type=type(exc).__name__,
-            )
     except Exception as exc:
         log_event(
             logger,
@@ -399,7 +389,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application,
             resp,
             text_len=len(body.text),
-            text_sha256=hash_text(body.text),
+            text_sha256=hash_text(body.text, cfg.text_hash_salt),
             logger=logger,
         )
         log_event(
@@ -479,7 +469,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application,
             tuned_resp,
             text_len=len(body.text),
-            text_sha256=hash_text(body.text),
+            text_sha256=hash_text(body.text, cfg.text_hash_salt),
             logger=logger,
         )
         delta_flags = compute_delta_flags(baseline_resp, tuned_resp)
@@ -527,34 +517,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                 request._body = raw_body  # type: ignore[attr-defined]
                 form = await request.form()
-                upload = form.get("file")
-                if upload is None or not hasattr(upload, "read"):
-                    return _error_response(
-                        status_code=422,
-                        code="VALIDATION_ERROR",
-                        message="Multipart request must include a 'file' upload.",
+                try:
+                    upload = form.get("file")
+                    if upload is None or not hasattr(upload, "read"):
+                        return _error_response(
+                            status_code=422,
+                            code="VALIDATION_ERROR",
+                            message="Multipart request must include a 'file' upload.",
+                        )
+                    raw_model = str(form.get("model") or "tuned").strip()
+                    if raw_model not in {"tuned", "baseline"}:
+                        return _error_response(
+                            status_code=422,
+                            code="VALIDATION_ERROR",
+                            message="Model must be 'tuned' or 'baseline'.",
+                        )
+                    model_name: ModelName = raw_model  # type: ignore[assignment]
+                    file_bytes = await upload.read()  # type: ignore[union-attr]
+                    if len(file_bytes) > cfg.max_csv_bytes:
+                        return _error_response(
+                            status_code=413,
+                            code="PAYLOAD_TOO_LARGE",
+                            message=f"File exceeds MAX_CSV_BYTES={cfg.max_csv_bytes}.",
+                        )
+                    rows = parse_csv_or_tsv_batch(
+                        file_bytes,
+                        filename=getattr(upload, "filename", None),
+                        content_type=getattr(upload, "content_type", None),
+                        max_items=cfg.max_batch_items,
                     )
-                raw_model = str(form.get("model") or "tuned").strip()
-                if raw_model not in {"tuned", "baseline"}:
-                    return _error_response(
-                        status_code=422,
-                        code="VALIDATION_ERROR",
-                        message="Model must be 'tuned' or 'baseline'.",
-                    )
-                model_name: ModelName = raw_model  # type: ignore[assignment]
-                file_bytes = await upload.read()  # type: ignore[union-attr]
-                if len(file_bytes) > cfg.max_csv_bytes:
-                    return _error_response(
-                        status_code=413,
-                        code="PAYLOAD_TOO_LARGE",
-                        message=f"File exceeds MAX_CSV_BYTES={cfg.max_csv_bytes}.",
-                    )
-                rows = parse_csv_or_tsv_batch(
-                    file_bytes,
-                    filename=getattr(upload, "filename", None),
-                    content_type=getattr(upload, "content_type", None),
-                    max_items=cfg.max_batch_items,
-                )
+                finally:
+                    await form.close()
             else:
                 raw_body = await _read_body_capped(request, cfg.max_body_bytes)
                 if raw_body is None:

@@ -7,6 +7,7 @@ Matches the ``feedback_predictions`` schema and privacy defaults from
 from __future__ import annotations
 
 import hashlib
+import hmac
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -40,9 +41,19 @@ CREATE TABLE IF NOT EXISTS feedback_predictions (
 """
 
 
-def hash_text(text: str) -> str:
-    """Return a SHA-256 hex digest so raw message text is never persisted."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def hash_text(text: str, salt: str | None = None) -> str | None:
+    """Return a keyed HMAC-SHA256 digest when ``salt`` is configured, else ``None``.
+
+    Unsalted digests of short customer messages are dictionary-reversible, so
+    ``text_sha256`` stays NULL unless ``TEXT_HASH_SALT`` is explicitly provided.
+    """
+    if not salt:
+        return None
+    return hmac.new(
+        salt.encode("utf-8"),
+        text.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 class PredictionStore:
