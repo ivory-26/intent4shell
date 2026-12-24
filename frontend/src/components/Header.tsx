@@ -1,6 +1,8 @@
-import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Info, Moon, Sun, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { ApiMode } from "@/lib/api";
+import { applyTheme, readInitialTheme, type ThemeMode } from "@/lib/theme";
 import type { HealthzResponse } from "@/lib/types";
 
 export interface HeaderProps {
@@ -15,11 +17,18 @@ function shortSha(value?: string | null): string {
 }
 
 export function Header({ apiMode, health, healthStatus }: HeaderProps) {
+  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const isMock = apiMode === "mock";
   const isDegraded = healthStatus === "ok" && health?.status === "degraded";
 
+  const toggleTheme = () => {
+    const next: ThemeMode = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    applyTheme(next);
+  };
+
   return (
-    <header className="border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+    <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       {isMock ? (
         <div
           role="status"
@@ -30,14 +39,14 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
         </div>
       ) : null}
 
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold tracking-tight text-[var(--ink-primary)]">
+          <span className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
             IntentFit
-          </h1>
-          <p className="text-xs text-[var(--ink-secondary)]">
+          </span>
+          <span className="text-xs text-[var(--ink-secondary)]">
             Uncertainty-aware fintech support routing console
-          </p>
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -82,10 +91,26 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
               </dd>
             </div>
           </dl>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+            aria-pressed={theme === "dark"}
+            className="inline-flex h-[44px] w-[44px] items-center justify-center border border-[var(--border-control)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
       </div>
 
-      <div className="border-t border-[var(--border-hairline)] bg-[var(--surface-muted)]">
+      <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-1.5 text-xs text-[var(--ink-secondary)] sm:px-6">
           <Info className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>Demo only — do not paste real personal data.</span>

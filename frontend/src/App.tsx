@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import * as m from "motion/react-m";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
 import { getApiMode, getHealthz } from "@/lib/api";
@@ -105,7 +107,7 @@ export function App() {
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -116,7 +118,7 @@ export function App() {
         <OfflineBanner
           message={
             apiMode === "mock"
-              ? "Mock contract files are not synced yet (awaiting #1)."
+              ? "Mock contract files are missing from public/contracts/ (run npm run sync:contracts)."
               : "Backend API is unreachable. Verify the server URL and CORS settings."
           }
           onRetry={() => void checkHealth()}
@@ -125,12 +127,12 @@ export function App() {
 
       <nav
         aria-label="Primary views"
-        className="border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]"
+        className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]"
       >
         <div
           role="tablist"
           aria-label="Console tabs"
-          className="mx-auto flex max-w-6xl items-stretch px-4 sm:px-6"
+          className="mx-auto flex max-w-6xl items-stretch overflow-x-auto px-4 sm:px-6"
         >
           {TABS.map((tab, index) => {
             const isActive = tab.id === activeTab;
@@ -146,41 +148,60 @@ export function App() {
                 onClick={() => selectTab(tab.id)}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 className={[
-                  "min-h-[44px] border-b-2 px-4 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
+                  "relative min-h-[44px] px-4 text-sm font-medium cursor-pointer whitespace-nowrap",
                   isActive
-                    ? "border-[var(--ink-primary)] text-[var(--ink-primary)]"
-                    : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
+                    ? "text-[var(--ink-primary)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                 ].join(" ")}
               >
                 {tab.label}
+                {isActive ? (
+                  <m.span
+                    layoutId="console-tab-rule"
+                    aria-hidden="true"
+                    transition={{
+                      type: "spring",
+                      stiffness: 480,
+                      damping: 38,
+                      mass: 0.8,
+                    }}
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--ink-primary)]"
+                  />
+                ) : null}
               </button>
             );
           })}
         </div>
       </nav>
 
+      <div aria-live="polite" className="sr-only">
+        {`Active view: ${currentTab.label}`}
+      </div>
+
       <main
         id="main-content"
         tabIndex={-1}
         className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6"
       >
-        <section
-          role="tabpanel"
-          id={`panel-${currentTab.id}`}
-          aria-labelledby={`tab-${currentTab.id}`}
-          className="flex flex-col gap-4"
-        >
-          <h2 className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
-            {currentTab.label}
-          </h2>
-          <EmptyState
-            title={`Scheduled for ${currentTab.issueRef}`}
-            description={currentTab.description}
-          />
-        </section>
+        <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
+          <section
+            role="tabpanel"
+            id={`panel-${currentTab.id}`}
+            aria-labelledby={`tab-${currentTab.id}`}
+            className="flex flex-col gap-4"
+          >
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+              {currentTab.label}
+            </h1>
+            <EmptyState
+              title={`Scheduled for ${currentTab.issueRef}`}
+              description={currentTab.description}
+            />
+          </section>
+        </ErrorBoundary>
       </main>
 
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
           <span>IntentFit · BANKING77 77-intent routing prototype</span>
           <span className="font-mono-code">

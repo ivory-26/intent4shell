@@ -54,4 +54,26 @@ describe("frontend static hygiene", () => {
     expect(appText).not.toMatch(/\b\d{2}\.\d+%/);
     expect(appText).not.toMatch(/\b0\.\d{3,}\b/);
   });
+
+  it("uses LazyMotion-strict m.* instead of direct motion.* imports in src/", () => {
+    const hits = sourceFiles.filter((file) => {
+      if (file.endsWith("features.ts")) return false;
+      const text = fs.readFileSync(file, "utf8");
+      return /import\s*\{[^}]*\bmotion\b[^}]*\}\s*from\s*["']motion\/react["']/.test(
+        text,
+      );
+    });
+    expect(hits).toEqual([]);
+  });
+
+  it("contains zero inline executable script tags in index.html", () => {
+    const html = fs.readFileSync(path.join(frontendDir, "index.html"), "utf8");
+    const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)];
+    for (const match of scriptTags) {
+      const attrs = match[1];
+      const isExternal = /\bsrc\s*=/i.test(attrs);
+      const isJsonLd = /type\s*=\s*["']application\/ld\+json["']/i.test(attrs);
+      expect(isExternal || isJsonLd).toBe(true);
+    }
+  });
 });

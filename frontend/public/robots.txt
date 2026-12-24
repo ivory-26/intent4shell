@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://intent4shell.vercel.app/sitemap.xml
