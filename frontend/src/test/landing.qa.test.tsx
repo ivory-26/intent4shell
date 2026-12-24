@@ -182,4 +182,81 @@ describe("LandingView & Overview routing QA", () => {
     expect(window.location.hash).toBe("#overview");
     await waitFor(() => expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy());
   });
+
+  it("updates ribbon counts and schematic detail dynamically for alternate contract inputs", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "ok", contract_version: "2.0.0" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("label_map.json")) {
+        return new Response(
+          JSON.stringify({ num_labels: 42, id2label: { "0": "card_arrival" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("queue_map.json")) {
+        return new Response(
+          JSON.stringify({
+            queues: [
+              { id: "q_high", name: "High Q", risk_tier: "HIGH" },
+              { id: "q_low_a", name: "Low A", risk_tier: "LOW" },
+              { id: "q_low_b", name: "Low B", risk_tier: "LOW" },
+              { id: "q_med", name: "Med Q", risk_tier: "MEDIUM" },
+            ],
+            intent_to_queue: { card_arrival: "q_low_a" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("routing_policy.json")) {
+        return new Response(
+          JSON.stringify({
+            ...POLICY,
+            contract_version: "2.0.0",
+            oos_guardrail: {
+              ...POLICY.oos_guardrail,
+              enabled: false,
+              energy_temperature: 2.5,
+              energy_threshold: -4.2,
+            },
+            cross_queue_check: {
+              ...POLICY.cross_queue_check,
+              max_margin_for_dual_intent_flag: 0.25,
+            },
+            tier_thresholds: {
+              ...POLICY.tier_thresholds,
+              HIGH: { ...POLICY.tier_thresholds.HIGH, auto_min_p1: 0.94 },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    renderApp();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("spec-intent-count").textContent).toBe("42");
+      expect(screen.getByTestId("spec-queue-count").textContent).toBe("4");
+      expect(screen.getByTestId("spec-gate-count").textContent).toBe("3");
+      expect(screen.getByTestId("spec-tier-count").textContent).toBe("3 risk tiers · v2.0.0");
+      expect(screen.getByTestId("spec-energy-threshold").textContent).toBe("> -4.2");
+    });
+
+    expect(screen.getByText("Tiers: 1H / 1M / 2L")).toBeTruthy();
+    expect(screen.getByTestId("schematic-detail").textContent).toContain("E > -4.2");
+    expect(screen.getByText("enabled=false · E > -4.2")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /G2.*Cross-Queue Conflict/i }));
+    expect(screen.getByTestId("schematic-detail").textContent).toContain("margin (p1 - p2) <= 0.25");
+
+    fireEvent.click(screen.getByRole("button", { name: /G3.*Risk-Tier Thresholds/i }));
+    expect(screen.getByTestId("schematic-detail").textContent).toContain("HIGH: >= 94%");
+  });
 });
