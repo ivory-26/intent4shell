@@ -171,13 +171,13 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();
 
-    // Let's Start -> #triage (reveals full console shell)
+    // Let's Start -> #triage (console shell without Overview tab / Commit / Demo only notice)
     fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
-    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
+    expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
 
     // Brand link returns to #overview (standalone landing shell)
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
@@ -194,8 +194,8 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
     ).toBeTruthy();
 
-    // Overview tab returns -> #overview
-    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    // Brand link returns -> #overview
+    fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
     expect(window.location.hash).toBe("#overview");
     await waitFor(() =>
       expect(

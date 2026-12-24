@@ -169,7 +169,11 @@ describe("TriageWorkspace QA", () => {
         <App />
       </LazyMotion>,
     );
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Support Intent Triage" }),
+      ).toBeTruthy(),
+    );
     expect(document.querySelectorAll("h1").length).toBe(1);
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
   });

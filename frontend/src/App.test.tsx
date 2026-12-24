@@ -38,9 +38,10 @@ describe("App shell", () => {
 
     renderApp();
 
-    // Landing shell shows minimal bar (no console tab strip / Commit-Artifact bar / Demo only notice)
+    // Landing shell shows minimal bar (no console tab strip / mock sign / Commit-Artifact / Demo only)
     expect(screen.getByRole("link", { name: /skip to main content/i })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
+    expect(screen.queryByTestId("landing-mock-indicator")).toBeNull();
     expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
 
@@ -48,11 +49,9 @@ describe("App shell", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
-    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
-
-    await waitFor(() => {
-      expect(screen.getByText("API ok")).toBeTruthy();
-    });
+    expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(screen.queryByText("Commit")).toBeNull();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "Batch" }));
     expect(window.location.hash).toBe("#batch");
@@ -103,15 +102,14 @@ describe("App shell", () => {
 
     renderApp();
     await waitFor(() => {
-      expect(screen.getByText("API ok")).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Triage" })).toBeTruthy();
     });
-    const overview = screen.getByRole("tab", { name: "Overview" });
     const triage = screen.getByRole("tab", { name: "Triage" });
     const batch = screen.getByRole("tab", { name: "Batch" });
     const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
 
     expect(triage.getAttribute("tabindex")).toBe("0");
-    expect(overview.getAttribute("tabindex")).toBe("-1");
+    expect(batch.getAttribute("tabindex")).toBe("-1");
 
     fireEvent.keyDown(triage, { key: "ArrowRight" });
     expect(batch.getAttribute("aria-selected")).toBe("true");
@@ -121,33 +119,10 @@ describe("App shell", () => {
     expect(evidence.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(evidence, { key: "Home" });
-    expect(window.location.hash).toBe("#overview");
-    // Returning to #overview enters the standalone landing shell
-    expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
+    expect(triage.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("shows degraded badge when healthz reports degraded", async () => {
-    window.location.hash = "#triage";
-    vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes("/healthz")) {
-        return new Response(JSON.stringify({ status: "degraded" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return new Response(JSON.stringify({}), { status: 404 });
-    });
-
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByText("API degraded")).toBeTruthy();
-    });
-  });
-
-  it("shows subtle mock indicator on landing and full mock ribbon in console mode", async () => {
+  it("hides mock sign on landing and shows mock banner inside console mode", async () => {
     vi.stubEnv("VITE_API_MODE", "mock");
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ status: "ok" }), {
@@ -158,23 +133,24 @@ describe("App shell", () => {
 
     renderApp();
 
-    // Landing shows understated inline mock indicator, not full amber console banner
-    expect(screen.getByTestId("landing-mock-indicator")).toBeTruthy();
+    // Landing hides mock sign completely
+    expect(screen.queryByTestId("landing-mock-indicator")).toBeNull();
     expect(
       screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
     ).toBeNull();
 
-    // Entering console reveals full mock badge and banner
+    // Entering console shows top mock banner without redundant badge/commit row
     fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
     await waitFor(() => {
-      expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
+      expect(
+        screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
+      ).toBeTruthy();
     });
-    expect(
-      screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
-    ).toBeTruthy();
+    expect(screen.queryByText("Mock (Illustrative)")).toBeNull();
+    expect(screen.queryByText("Commit")).toBeNull();
   });
 
-  it("shows unavailable state when healthz fails", async () => {
+  it("shows offline banner when healthz fails in console mode", async () => {
     window.location.hash = "#triage";
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
@@ -182,8 +158,7 @@ describe("App shell", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("API unavailable")).toBeTruthy();
+      expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
   });
 });

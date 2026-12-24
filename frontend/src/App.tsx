@@ -13,14 +13,7 @@ import type { HealthzResponse } from "@/lib/types";
 
 export type TabId = "overview" | "triage" | "batch" | "evidence";
 
-const TABS: { id: TabId; label: string; issueRef: string; description: string }[] = [
-  {
-    id: "overview",
-    label: "Overview",
-    issueRef: "Issue #33",
-    description:
-      "Architecture overview and live contract specifications for the 3-gate BANKING77 routing engine.",
-  },
+const TABS: { id: Exclude<TabId, "overview">; label: string; issueRef: string; description: string }[] = [
   {
     id: "triage",
     label: "Triage",
@@ -134,30 +127,15 @@ export function App() {
           Skip to main content
         </a>
 
-        <header className="sticky top-0 z-50 h-[56px] w-full border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-sm">
-          <div className="mx-auto flex h-full w-full max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                className="min-h-[44px] cursor-pointer text-base font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80"
-              >
-                IntentFit
-              </button>
-              {apiMode === "mock" ? (
-                <span
-                  data-testid="landing-mock-indicator"
-                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-2 py-0.5 font-mono-code text-[10px] font-medium text-[var(--verdict-assist-fg)]"
-                  title="Running with illustrative mock contract data"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--verdict-assist-border)]"
-                  />
-                  Mock
-                </span>
-              ) : null}
-            </div>
+        <header className="sticky top-0 z-50 h-[56px] w-full border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm">
+          <div className="flex h-full w-full items-center justify-between px-5 sm:px-8">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="min-h-[44px] cursor-pointer font-mono-code text-xs font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80 sm:text-sm"
+            >
+              IntentFit
+            </button>
 
             <div className="flex items-center gap-2">
               <button
