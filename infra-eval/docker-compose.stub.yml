@@ -6,6 +6,8 @@
 # /healthz reports runtime_mode=stub and predictions come from the deterministic
 # dev stub. Never use this override for measured evidence, the judged demo, or a
 # deployed build; the core compose file pins INFERENCE_STUB=false.
+# The core artifacts bind mount still applies: run `mkdir -p artifacts` first so
+# Docker does not auto-create a root-owned directory on a fresh Linux clone.
 services:
   backend:
     environment:

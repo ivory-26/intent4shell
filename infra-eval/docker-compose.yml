@@ -9,6 +9,7 @@
 #   - Docker Engine/Desktop (Linux containers) + Docker Compose v2.24+ (BuildKit)
 #   - cp .env.example .env (optional; env_file below is loaded into the backend)
 #   - exported artifacts in ../artifacts/ (models/ + policy/; see docs/RUNBOOK.md §5/§7).
+#     Run `mkdir -p artifacts` first so Compose never auto-creates a root-owned bind source.
 #     For a dev/UI-only smoke before artifacts exist, merge docker-compose.stub.yml
 #     (never for measured evidence, the judged demo, or a deployed build).
 # Bench image override: infra-eval/docker-compose.bench.yml (sequential use only).

@@ -117,12 +117,14 @@ Windows use Docker Desktop with Git Bash or PowerShell; LF line endings are enfo
 compose `environment` — host-relative `.env.example` values never leak into containers, and the
 core stack cannot be left in stub mode by a stale `.env`. Core live runs need exported artifacts
 in `./artifacts/` — `models/{baseline,tuned}/...` and
-`policy/routing_policy.{tuned,baseline}.json` (see §2/§7); ensure the directory exists and, on
-Linux, is readable by container UID 999 (`app`). Before ML export artifacts exist, use the
-explicit dev-only stub override below (`/healthz` reports `stub`; never for measured evidence, the
-judged demo, or deployed builds).
+`policy/routing_policy.{tuned,baseline}.json` (see §2/§7). Create the bind-source directory up
+front (`mkdir -p artifacts`; the stub override still mounts it) so Compose does not auto-create a
+root-owned directory on a fresh Linux clone, and keep its files readable by container UID 999
+(`app`). Before ML export artifacts exist, use the explicit dev-only stub override below
+(`/healthz` reports `stub`; never for measured evidence, the judged demo, or deployed builds).
 
 ```sh
+mkdir -p artifacts                                              # bind source (stub override too)
 docker compose -f infra-eval/docker-compose.yml config --quiet  # validate
 docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up (live ONNX)
 docker compose -f infra-eval/docker-compose.yml ps
@@ -205,8 +207,11 @@ docker compose -f infra-eval/docker-compose.yml \
 **Optional Cloudflare Quick Tunnel** (not required; backup only): gives a temporary public HTTPS
 URL for the single-origin stack (SPA + `/v1/*` + `/healthz` via the Nginx proxy; no rebuild or
 CORS change needed). It is public and short-lived: use only during the demo, stop afterwards,
-never paste real customer data. If `cloudflared` is unavailable, the local Compose stack is the
-primary stage anyway.
+never paste real customer data. Because `cloudflared` connects to `:3000` from loopback, the
+backend's rightmost `X-Forwarded-For` hop is `127.0.0.1`, so all tunnelled clients share one
+per-IP rate-limit bucket — fine for a single demo user; the primary local path and LAN binding
+keep distinct client IPs. If `cloudflared` is unavailable, the local Compose stack is the primary
+stage anyway.
 
 ```sh
 cloudflared tunnel --url http://localhost:3000
