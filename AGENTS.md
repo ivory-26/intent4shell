@@ -46,8 +46,10 @@ split, or baseline score. Full documentation lives in [`docs/`](docs/README.md).
 - Synthetic stress/OOS data must carry a `source` column and must never be
   presented as field evidence or used for training/calibration. Event-day
   organiser data is evaluation-only: never train or tune on it.
-- Follow D2, ADR-0003 and the split contract. Use `val` only for validation-based
-  selection (including epoch and recipe comparisons) and approved verification.
+- Follow D2 and ADR-0003. Limit `val` to the purposes listed in
+  `contracts/splits.json` under `roles.val.allowed_uses` (`fold_selection`,
+  `soup_selection`, `epoch_choice`, `int8_parity_gate`, `preset_verification`
+  and `optimism_check`).
   Never use it for training, augmentation, calibration fitting, threshold fitting
   or headline reporting. Fit calibration and thresholds on out-of-fold predictions
   from `train_fit` only.
