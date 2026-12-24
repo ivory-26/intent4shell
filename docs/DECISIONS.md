@@ -11,7 +11,7 @@ the user's confirmed answers unless marked "recommended accepted".
 | D1 | Starting assets | Public `distilbert/distilbert-base-uncased` + `PolyAI/banking77`; no organiser checkpoint/splits/scores; we fine-tune ourselves | Organiser clarification supersedes earlier "supplied checkpoint" wording; baseline becomes our Rung 0 vanilla fine-tune | [0002](adr/0002-public-base-and-own-baseline.md) |
 | D2 | Split protocol | Stratified 90/10 from BANKING77 train (seed 42): `val` ≈1,000 selection only; `train_fit` ≈9,003 with 5-fold OOF for calibration/thresholds/gallery; **official test 3,080 sealed**, scored once post-freeze | Max training data with clean selection + leak-free reporting; tests enforce | [0003](adr/0003-three-role-split-protocol.md) |
 | D3 | Baseline recipe | Rung 0 vanilla fine-tune: AdamW 2e-5, linear no warmup, 3 epochs, batch 32, max_length 128, seed 42, no LLRD/LS/R-Drop/weights/aug; each rung trains from pretrained base | Fair, reproducible comparator; max_length 128 covers 100% of train tokens (max 98) | [0002](adr/0002-public-base-and-own-baseline.md) |
-| D4 | Soup policy | Benchmark best single fold, Uniform Soup, Greedy Soup on `val`; ship single unless soup wins by paired-bootstrap-significant margin without ECE regression; LOFO-OOF calibration if soup ships | Avoid overfitting small val; calibration matches shipped logits | [0004](adr/0004-single-model-tie-rule-and-lofo-calibration.md) |
+| D4 | Soup policy | Benchmark best single fold, Uniform Soup and Greedy Soup on `val`; ship single unless soup wins by a paired-bootstrap-significant margin without ECE regression; require leakage-free nested cross-fitting for ensemble calibration, otherwise retain the eligible single-model path | Avoid validation overfitting and calibration leakage while preserving reproducible model selection | [0004](adr/0004-single-model-tie-rule-and-lofo-calibration.md), [0016](adr/0016-leakage-free-ensemble-calibration.md) |
 | D5 | Policy form | Explainable 3-gate router (p1/margin/entropy) + Energy OOS guardrail + cross-queue check, thresholds cost-optimized on OOF (CM-TO) with nested CV; Bayes expected-cost diagnostic (not shipped) | Keeps contract/UI explainability while adding cost optimization evidence | [0005](adr/0005-three-gate-cost-optimized-router.md) |
 | D6 | OOS protocol | Energy threshold = 95th percentile OOF energy (raw logits, T=1; sweep 0.90–0.99); ≥200-row source-tagged synthetic probe (far + near), split calib/eval; bake-off Energy/MaxLogit/MSP/entropy/margin; no Mahalanobis | No external OOS data; honest directional evidence; avoids magic threshold | [0006](adr/0006-oof-quantile-energy-oos-guardrail.md) |
 | D7 | NL-DW | Gated, human-inspected exploratory ablation: inspect top 1–3% OOF-loss rows, downweight 0.3–0.5 never delete, control run, evaluate on val; report even if neutral | Prevents silently hurting tail classes; renames "Option B" | [0007](adr/0007-nl-dw-gated-ablation.md) |
@@ -26,7 +26,8 @@ the user's confirmed answers unless marked "recommended accepted".
 | D16 | ML toolchain | Stack A pinned primary (`transformers==4.57.6`, `optimum==2.1.0`, `optimum-onnx==0.1.0`, `onnx==1.24.0`, `tokenizers==0.22.2`, `torch==2.10.0` CPU); Stack B fallback (native transformers 5.x + `torch.onnx.export` + ORT `quantize_dynamic`) | Verified dependency incompatibilities; documented in ADR | [0008](adr/0008-onnx-export-gate-and-contract-v1.md) |
 | D17 | Commit-size hook | Agent-agnostic guard versioned at `.githooks/pre-commit` + `scripts/install-hooks.sh`; <600 lines and <20 files; pushed to origin; no AI-tool collaborator attribution anywhere | Works for every contributor/agent; no attribution to specific agents | [0012](adr/0012-agent-agnostic-commit-guard.md) |
 | D18 | Repo metadata | MIT LICENSE + NOTICE (DistilBERT Apache-2.0; BANKING77 CC-BY-4.0 + Casanueva 2020); `.gitignore`/`.gitattributes`/`.env.example`; pre-existing local config files left untouched and untracked | Clean public repo without touching local config | — |
-
+| D19 | Quantisation routing stability | Preserve the existing INT8 parity gate, verify FP32 classification head, runtime-specific OOF calibration and matched routing-decision diagnostics | Detect operational routing changes hidden by aggregate classification metrics | [0015](adr/0015-quantisation-routing-stability.md) |
+| D20 | Leakage-free ensemble calibration | Nested cross-fitting for eligible ensembles, single-model fallback when unavailable, disjoint training and calibration manifests | Prevent calibration leakage while retaining the existing model-selection rule | [0016](adr/0016-leakage-free-ensemble-calibration.md) |
 ## 2. Grilling record (rounds)
 
 **Round 1 — Foundations**
@@ -83,7 +84,8 @@ hard to reverse, surprising without context, and chosen among real alternatives.
 | [0012](adr/0012-agent-agnostic-commit-guard.md) | Agent-agnostic versioned commit-size guard |
 | [0013](adr/0013-core-first-skip-heavy-stretch.md) | Core-first delivery and skipped heavy stretch items |
 | [0014](adr/0014-docs-without-prd-spec.md) | Docs in docs/ without committing PRD/SPEC drafts |
-
+| [0015](adr/0015-quantisation-routing-stability.md) | Quantisation routing stability and runtime-specific calibration |
+| [0016](adr/0016-leakage-free-ensemble-calibration.md) | Leakage-free ensemble calibration |
 ## 4. Change control
 
 A locked decision changes only by adding a new ADR (or superseding an existing one) and updating
