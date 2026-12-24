@@ -14,6 +14,7 @@ import yaml
 CONTRACT_VERSION = "1.1.0"
 EXPECTED_DATASET_ID = "PolyAI/banking77"
 EXPECTED_DATASET_REVISION = "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
+EXPECTED_MODEL_ID = "distilbert/distilbert-base-uncased"
 EXPECTED_NUM_LABELS = 77
 EXPECTED_NUM_QUEUES = 8
 EXPECTED_RISK_TIERS = ("HIGH", "MEDIUM", "LOW")
@@ -162,8 +163,10 @@ def validate_banking77_config(cfg: dict[str, Any]) -> None:
         block = cfg[sec]
         if not isinstance(block, dict):
             raise ContractValidationError(f"{sec} section must be a mapping.")
-        if not isinstance(block.get("id"), str) or not block["id"].strip():
-            raise ContractValidationError(f"{sec}.id must be a non-empty string.")
+        if block.get("id") != EXPECTED_MODEL_ID:
+            raise ContractValidationError(
+                f"{sec}.id must be {EXPECTED_MODEL_ID!r}, got {block.get('id')!r}."
+            )
         _require_hex40(block.get("revision"), f"{sec}.revision")
 
     sp = cfg["splits"]

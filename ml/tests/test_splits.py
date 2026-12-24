@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from ml.src.contracts_io import (
+    EXPECTED_MODEL_ID,
     ContractValidationError,
     atomic_write_json,
     load_json,
@@ -184,6 +185,84 @@ def test_configs_validate_and_reject_invalid_values() -> None:
     bad_alt_overwrite["paths"]["splits_out"] = "/tmp/contracts/splits.json"
     with pytest.raises(ContractValidationError, match="never point to tracked"):
         validate_banking77_config(bad_alt_overwrite)
+
+
+@pytest.mark.parametrize(
+    ("section", "value", "omit"),
+    [
+        ("model", "bert-base-uncased", False),
+        ("tokenizer", "bert-base-uncased", False),
+        ("both", "bert-base-uncased", False),
+        ("model", None, True),
+        ("tokenizer", None, True),
+        ("model", "", False),
+        ("tokenizer", "   ", False),
+        ("model", None, False),
+        ("tokenizer", 123, False),
+        ("model", True, False),
+        ("tokenizer", [EXPECTED_MODEL_ID], False),
+        ("model", "DistilBERT/distilbert-base-uncased", False),
+        ("tokenizer", f" {EXPECTED_MODEL_ID}", False),
+        ("model", f"{EXPECTED_MODEL_ID} ", False),
+    ],
+)
+def test_banking77_config_rejects_unpinned_model_and_tokenizer_ids(
+    section: str, value: Any, omit: bool
+) -> None:
+    cfg = load_yaml_config(BANKING77_CFG_PATH)
+    assert cfg["model"]["id"] == EXPECTED_MODEL_ID
+    assert cfg["tokenizer"]["id"] == EXPECTED_MODEL_ID
+
+    mutated = copy.deepcopy(cfg)
+    targets = ("model", "tokenizer") if section == "both" else (section,)
+    for target in targets:
+        if omit:
+            mutated[target].pop("id")
+        else:
+            mutated[target]["id"] = value
+
+    expected_sec = "model" if section == "both" else section
+    with pytest.raises(
+        ContractValidationError,
+        match=rf"{expected_sec}\.id must be '{EXPECTED_MODEL_ID}'",
+    ):
+        validate_banking77_config(mutated)
+
+
+@pytest.mark.parametrize("section", ["model", "tokenizer"])
+def test_banking77_config_preserves_revision_check_with_pinned_ids(section: str) -> None:
+    cfg = load_yaml_config(BANKING77_CFG_PATH)
+    mutated = copy.deepcopy(cfg)
+    mutated[section]["revision"] = "main"
+    with pytest.raises(ContractValidationError, match=rf"{section}\.revision must be a 40-char"):
+        validate_banking77_config(mutated)
+
+
+def test_data_audit_rejects_unpinned_model_id_before_fetch(tmp_path: Path) -> None:
+    import yaml
+
+    from ml.src.data_audit import run_audit
+
+    cfg = load_yaml_config(BANKING77_CFG_PATH)
+    cfg["model"]["id"] = "bert-base-uncased"
+    bad_cfg_path = tmp_path / "bad_banking77.yaml"
+    bad_cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    out_splits = tmp_path / "splits.json"
+    out_report = tmp_path / "data_audit.json"
+
+    def unexpected_fetch(*_args: Any) -> None:
+        pytest.fail("Unpinned model.id reached metadata fetcher")
+
+    with pytest.raises(ContractValidationError, match=rf"model\.id must be '{EXPECTED_MODEL_ID}'"):
+        run_audit(
+            bad_cfg_path,
+            splits_out=out_splits,
+            report_out=out_report,
+            base_dir=REPO_ROOT,
+            metadata_fetcher=unexpected_fetch,
+        )
+    assert not out_splits.exists()
+    assert not out_report.exists()
 
 
 def test_pending_compact_contract_passes_only_without_require_complete() -> None:
