@@ -52,6 +52,9 @@ export function FlowFieldCanvas({
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
+    if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+      return;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 

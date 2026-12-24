@@ -12,16 +12,16 @@ export function SlideReveal({
   className?: string;
 }) {
   const reduced = Boolean(useReducedMotion());
+  const canObserve = typeof IntersectionObserver !== "undefined";
+  if (!canObserve || reduced) {
+    return <div className={className}>{children}</div>;
+  }
   return (
     <m.div
-      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
+      initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
-      transition={
-        reduced
-          ? { duration: 0.1 }
-          : { duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] }
-      }
+      transition={{ duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] }}
       className={className}
     >
       {children}
