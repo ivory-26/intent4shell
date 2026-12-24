@@ -1,7 +1,16 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { fireEvent } from "@testing-library/dom";
+import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+
+function renderApp() {
+  return render(
+    <LazyMotion features={domMax} strict>
+      <App />
+    </LazyMotion>,
+  );
+}
 
 describe("App shell", () => {
   afterEach(() => {
@@ -23,7 +32,7 @@ describe("App shell", () => {
       ),
     );
 
-    render(<App />);
+    renderApp();
 
     expect(screen.getByRole("link", { name: /skip to main content/i })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
@@ -70,7 +79,7 @@ describe("App shell", () => {
       }),
     );
 
-    render(<App />);
+    renderApp();
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
     });
@@ -101,7 +110,7 @@ describe("App shell", () => {
       }),
     );
 
-    render(<App />);
+    renderApp();
 
     await waitFor(() => {
       expect(screen.getByText("API degraded")).toBeTruthy();
@@ -117,7 +126,7 @@ describe("App shell", () => {
       }),
     );
 
-    render(<App />);
+    renderApp();
 
     await waitFor(() => {
       expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
@@ -128,7 +137,7 @@ describe("App shell", () => {
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
 
-    render(<App />);
+    renderApp();
 
     await waitFor(() => {
       expect(screen.getByText("API unavailable")).toBeTruthy();
