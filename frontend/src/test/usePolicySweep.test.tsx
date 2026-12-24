@@ -37,7 +37,7 @@ const dummyQueueMap: QueueMapData = {
   intent_to_queue: { a: "q1" },
 };
 const dummyPolicy = {
-  contract_version: "1.0.0",
+  contract_version: "1.1.0",
   model_version: "v1",
   calibration: { method: "temperature", temperature: 1, fit_source: "oof", fit_split: "train_fit" },
   oos_guardrail: { enabled: false, method: "energy", energy_temperature: 1, energy_threshold: 0, threshold_quantile: 0.95, fit_split: "train_fit" },

@@ -65,7 +65,7 @@ function mergeCasePolicy(
 
 describe("policyMath golden parity against contracts/mocks/precedence_cases.json", () => {
   it(`loads all ${fixture.cases.length} golden precedence cases`, () => {
-    expect(fixture.contract_version).toBe("1.0.0");
+    expect(fixture.contract_version).toBe("1.1.0");
     expect(fixture.cases.length).toBeGreaterThanOrEqual(25);
   });
 
