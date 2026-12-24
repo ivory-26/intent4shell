@@ -104,16 +104,124 @@ npm run typecheck && npm run build && npm test
 
 ## 5. Local Docker Compose (primary live stage)
 
+Compose files: [`infra-eval/docker-compose.yml`](../infra-eval/docker-compose.yml) (project
+`intent4shell`), [`docker-compose.bench.yml`](../infra-eval/docker-compose.bench.yml) (bench image
+override), [`docker-compose.stub.yml`](../infra-eval/docker-compose.stub.yml) (dev-only stub
+override), [`nginx-compose.conf`](../infra-eval/nginx-compose.conf) (mounted over the frontend
+image default; serves the SPA and proxies the API same-origin).
+
+**Prerequisites:** Docker Engine/Desktop with Linux containers + Compose v2.24+ / BuildKit (on
+Windows use Docker Desktop with Git Bash or PowerShell; LF line endings are enforced by
+`.gitattributes`). Run `cp .env.example .env`: root `.env` is injected via compose `env_file`
+(`../.env`, optional), while container-internal paths and safety invariants (`ARTIFACTS_DIR`,
+`CONTRACTS_DIR`, `SQLITE_PATH`, `INFERENCE_STUB=false`, `STORE_TEXT=false`,
+`FEEDBACK_STORAGE=sqlite`, `RATE_LIMIT_ENABLED=true`, `TRUST_PROXY_HEADERS=true`) are forced in
+compose `environment` — host-relative `.env.example` values never leak into containers, and the
+core stack cannot be left in stub mode by a stale `.env`. Core live runs need exported artifacts
+in `./artifacts/` — `models/{baseline,tuned}/...` and
+`policy/routing_policy.{tuned,baseline}.json` (see §2/§7). Create the bind-source directory up
+front (`mkdir -p artifacts`; the stub override still mounts it) so Compose does not auto-create a
+root-owned directory on a fresh Linux clone, and keep its files readable by container UID 999
+(`app`). Before ML export artifacts exist, use the explicit dev-only stub override below
+(`/healthz` reports `stub`; never for measured evidence, the judged demo, or deployed builds).
+
 ```sh
-docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up
-curl localhost:8000/healthz && curl -I localhost:3000
-docker compose -f infra-eval/docker-compose.yml down
+mkdir -p artifacts                                              # bind source (stub override too)
+docker compose -f infra-eval/docker-compose.yml config --quiet  # validate
+docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up (live ONNX)
+docker compose -f infra-eval/docker-compose.yml ps
+docker compose -f infra-eval/docker-compose.yml logs -f backend
+docker compose -f infra-eval/docker-compose.yml down            # keeps sqlite_data volume
+docker compose -f infra-eval/docker-compose.yml down -v         # deletes sqlite_data volume
+BACKEND_PORT=8001 FRONTEND_PORT=3001 docker compose -f infra-eval/docker-compose.yml up -d
+docker compose -f infra-eval/docker-compose.yml \
+  -f infra-eval/docker-compose.stub.yml up -d --build            # dev/UI smoke only, no artifacts
 ```
 
-Topology: `backend` (slim ONNX image, non-root, `/artifacts:ro`, SQLite named volume
-`sqlite_data`, healthcheck), `frontend` (unprivileged Nginx serving Vite `dist/` on `:3000`),
-project name `intent4shell`. Bench image (`Dockerfile.bench`, includes CPU torch) is only used
-under the bench profile. LGTM/Alloy is **not run**.
+**Topology** (project `intent4shell`, single-origin):
+
+- `backend`: builds `../backend` [`Dockerfile`](../backend/Dockerfile) — prod `python:3.11-slim`
+  with ONNX Runtime + Rust tokenizers, non-root user `app`, **no torch/transformers**. Mounts
+  `../artifacts:/artifacts:ro`, `../contracts:/contracts:ro`, named volume `sqlite_data` at
+  `/app/data` with `SQLITE_PATH=/app/data/feedback.db`. Root `.env` via compose `env_file`;
+  `environment` forces container paths plus `INFERENCE_STUB=false`, `STORE_TEXT=false`,
+  `FEEDBACK_STORAGE=sqlite`, `RATE_LIMIT_ENABLED=true`, and `TRUST_PROXY_HEADERS=true` (Nginx is
+  the only external edge; proxied per-IP limits use the rightmost `X-Forwarded-For` hop).
+  Published loopback-only on `127.0.0.1:${BACKEND_PORT:-8000}:8000`; healthcheck `/readyz` via
+  Python `urllib`; `mem_limit` 1g (`BACKEND_MEM_LIMIT`), `restart: unless-stopped`,
+  `stop_grace_period: 15s`, json-file logs 10m × 3.
+- `frontend`: builds repo root `..` via [`frontend/Dockerfile`](../frontend/Dockerfile)
+  (`nginxinc/nginx-unprivileged:1.27-alpine`, listens on `:8080`); published loopback-only on
+  `${BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3000}:8080` (`BIND_HOST=0.0.0.0` only for a trusted
+  LAN/phone demo; the backend port stays loopback either way); `depends_on` backend
+  `condition: service_healthy`. Mounts `infra-eval/nginx-compose.conf` over
+  `/etc/nginx/conf.d/default.conf:ro`: serves the SPA at `/`, static `/assets` and `/contracts`,
+  and proxies `/v1/`, `/healthz`, `/readyz`, `/metrics`, `/docs`, `/openapi.json` to
+  `backend:8000` so the stack is single-origin (prod/live build with default empty
+  `VITE_API_BASE_URL` makes API calls relative; Docker DNS re-resolves a recreated backend).
+  Healthcheck hits `/` via `wget`; `mem_limit` 128m (`FRONTEND_MEM_LIMIT`),
+  `restart: unless-stopped`, same log rotation.
+- `.dockerignore`: `backend/.dockerignore` and `frontend/Dockerfile.dockerignore` keep `.env*`
+  (including nested `frontend/.env*`), `node_modules`, tests, DBs, weights, and artifacts out of
+  build contexts.
+
+**Smoke checks** (host ports; same API works through the `:3000` same-origin proxy):
+
+```sh
+curl -fsS http://localhost:8000/healthz && curl -fsS http://localhost:8000/readyz
+curl -fsS http://localhost:3000/healthz         # proxied backend JSON
+curl -fsSI http://localhost:3000/ | grep -iE '^(HTTP/|content-security-policy)'  # SPA + headers
+curl -fsS http://localhost:3000/contracts/label_map.json >/dev/null && echo contracts-ok
+curl -fsS -X POST http://localhost:3000/v1/route \
+  -H 'Content-Type: application/json' -d '{"text":"my card was swallowed by an ATM"}'
+curl -fsS http://localhost:3000/metrics | head
+```
+
+**SQLite persistence across restart** (`sqlite_data` named volume; `total_feedback` survives):
+
+```sh
+RID=$(curl -fsS -X POST http://localhost:3000/v1/route \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"my card was swallowed by an ATM"}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["request_id"])')
+curl -fsS -X POST http://localhost:3000/v1/feedback \
+  -H 'Content-Type: application/json' \
+  -d "{\"request_id\":\"$RID\",\"feedback_type\":\"confirm\"}"
+docker compose -f infra-eval/docker-compose.yml restart backend
+curl -fsS http://localhost:3000/v1/feedback/stats   # total_feedback persists
+```
+
+**Bench override** (`docker-compose.bench.yml`): builds `backend/Dockerfile.bench` (CPU torch from
+`download.pytorch.org/whl/cpu` + transformers) for the #21 FP32 parity/benchmark path (the backend
+app itself still serves ONNX; `RUNTIME_MODE` stays `auto`), with `FEEDBACK_STORAGE=disabled`,
+`RATE_LIMIT_ENABLED=false`, `OTEL_ENABLED=false`, `mem_limit` 2g (`BENCH_MEM_LIMIT`), and
+micro-batching off by default. Sequential use only — one k6 mode at a time (see §6 and
+[`EVALUATION.md`](EVALUATION.md) §10). Never deploy the bench image; rebuild/rerun the core stack
+(`make up`) afterwards.
+
+```sh
+docker compose -f infra-eval/docker-compose.yml \
+  -f infra-eval/docker-compose.bench.yml build backend
+docker compose -f infra-eval/docker-compose.yml \
+  -f infra-eval/docker-compose.bench.yml up -d backend
+```
+
+**Optional Cloudflare Quick Tunnel** (not required; backup only): gives a temporary public HTTPS
+URL for the single-origin stack (SPA + `/v1/*` + `/healthz` via the Nginx proxy; no rebuild or
+CORS change needed). It is public and short-lived: use only during the demo, stop afterwards,
+never paste real customer data. Because `cloudflared` connects to `:3000` from loopback, the
+backend's rightmost `X-Forwarded-For` hop is `127.0.0.1`, so all tunnelled clients share one
+per-IP rate-limit bucket — fine for a single demo user; the primary local path and LAN binding
+keep distinct client IPs. While the tunnel is open, the same-origin proxy also exposes `/metrics`,
+`/docs`, and `/openapi.json` publicly (`/docs` is intentionally public; `/metrics` is not), so
+close the tunnel right after the demo. If `cloudflared` is unavailable, the local Compose stack is
+the primary stage anyway.
+
+```sh
+cloudflared tunnel --url http://localhost:3000
+```
+
+LGTM/Alloy is **not run** (stretch observability skipped).
 
 ## 6. k6 benchmarks (`infra-eval/k6/`)
 

@@ -1,0 +1,28 @@
+# Bench override for infra-eval/docker-compose.yml (issues #19 and #21).
+#
+# Builds the CPU-PyTorch bench image (backend/Dockerfile.bench: torch from
+# download.pytorch.org/whl/cpu + transformers) for the #21 FP32 parity and
+# benchmark path. Never deploy this image. The backend app still serves ONNX;
+# RUNTIME_MODE=auto is kept because backend/app rejects RUNTIME_MODE=pytorch.
+# Benchmarks run sequentially, one mode at a time (docs/EVALUATION.md §10).
+#
+# Usage:
+#   docker compose -f infra-eval/docker-compose.yml \
+#     -f infra-eval/docker-compose.bench.yml build backend
+#   docker compose -f infra-eval/docker-compose.yml \
+#     -f infra-eval/docker-compose.bench.yml up -d backend
+services:
+  backend:
+    image: intent4shell-backend-bench:local
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.bench
+    mem_limit: ${BENCH_MEM_LIMIT:-2g}
+    environment:
+      # Environment entries here take precedence over ../.env (env_file).
+      INFERENCE_STUB: "false"
+      RUNTIME_MODE: ${RUNTIME_MODE:-auto}
+      FEEDBACK_STORAGE: disabled
+      MICRO_BATCH_ENABLED: ${MICRO_BATCH_ENABLED:-false}
+      RATE_LIMIT_ENABLED: "false"
+      OTEL_ENABLED: "false"
