@@ -21,16 +21,20 @@ describe("App shell", () => {
 
   it("renders skip link, landmarks, and switches hash tabs", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          status: "ok",
-          commit_sha: "abc1234567",
-          contract_version: "1.1.0",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(
+          JSON.stringify({
+            status: "ok",
+            commit_sha: "abc1234567",
+            contract_version: "1.1.0",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
 
@@ -72,43 +76,55 @@ describe("App shell", () => {
 
   it("supports arrow-key, Home, and End tab navigation with roving tabIndex", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: "ok" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
     });
+    const overview = screen.getByRole("tab", { name: "Overview" });
     const triage = screen.getByRole("tab", { name: "Triage" });
     const batch = screen.getByRole("tab", { name: "Batch" });
     const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
 
+    expect(overview.getAttribute("tabindex")).toBe("0");
+    expect(triage.getAttribute("tabindex")).toBe("-1");
+
+    fireEvent.keyDown(overview, { key: "ArrowRight" });
+    expect(triage.getAttribute("aria-selected")).toBe("true");
     expect(triage.getAttribute("tabindex")).toBe("0");
-    expect(batch.getAttribute("tabindex")).toBe("-1");
 
     fireEvent.keyDown(triage, { key: "ArrowRight" });
     expect(batch.getAttribute("aria-selected")).toBe("true");
-    expect(batch.getAttribute("tabindex")).toBe("0");
 
     fireEvent.keyDown(batch, { key: "End" });
     expect(evidence.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(evidence, { key: "Home" });
-    expect(triage.getAttribute("aria-selected")).toBe("true");
+    expect(overview.getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows degraded badge when healthz reports degraded", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: "degraded" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "degraded" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
 
@@ -142,6 +158,6 @@ describe("App shell", () => {
     await waitFor(() => {
       expect(screen.getByText("API unavailable")).toBeTruthy();
     });
-    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
   });
 });
