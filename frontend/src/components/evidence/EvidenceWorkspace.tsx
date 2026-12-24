@@ -1,0 +1,294 @@
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, FileCheck2 } from "lucide-react";
+import { AblationTrainingPanel } from "@/components/evidence/AblationTrainingPanel";
+import { CalibrationOodPanel } from "@/components/evidence/CalibrationOodPanel";
+import { ErrorGalleryPanel } from "@/components/evidence/ErrorGalleryPanel";
+import { PolicyWorkbenchPanel } from "@/components/evidence/PolicyWorkbenchPanel";
+import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
+import { EmptyState } from "@/components/States";
+import {
+  getApiMode,
+  getEventInputSummary,
+  getLabelMap,
+  getPolicy,
+  getReport,
+  type EventInputSummary,
+} from "@/lib/api";
+import { fmtIsoDate, fmtNum, fmtPct, provenanceBadgeLabel } from "@/lib/evidenceMath";
+import type {
+  AblationTableReport,
+  AugmentationReport,
+  ErrorTaxonomyReport,
+  EvalSummaryReport,
+  K6SummaryReport,
+  TrainingLogReport,
+} from "@/lib/evidenceTypes";
+import {
+  adaptValidationLogitsRecord,
+  type LabelMapData,
+  type QueueMapData,
+  type SweepRecord,
+  type ValidationLogitsRecord,
+} from "@/lib/policyMath";
+import type { PolicyConfig } from "@/lib/types";
+
+interface LoadedReports {
+  evalSummary: EvalSummaryReport | null;
+  ablation: AblationTableReport | null;
+  trainingLog: TrainingLogReport | null;
+  augmentation: AugmentationReport | null;
+  errorTaxonomy: ErrorTaxonomyReport | null;
+  k6: K6SummaryReport | null;
+  eventSummary: EventInputSummary | null;
+  policy: PolicyConfig | null;
+  labelMap: LabelMapData | null;
+  queueMap: QueueMapData | null;
+  sweepRecords: SweepRecord[];
+}
+
+const EMPTY_REPORTS: LoadedReports = {
+  evalSummary: null,
+  ablation: null,
+  trainingLog: null,
+  augmentation: null,
+  errorTaxonomy: null,
+  k6: null,
+  eventSummary: null,
+  policy: null,
+  labelMap: null,
+  queueMap: null,
+  sweepRecords: [],
+};
+
+async function safeFetch<T>(promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return null;
+  }
+}
+
+export function EvidenceWorkspace() {
+  const apiMode = getApiMode();
+  const [reports, setReports] = useState<LoadedReports>(EMPTY_REPORTS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [
+        evalSummary,
+        ablation,
+        trainingLog,
+        augmentation,
+        errorTaxonomy,
+        k6,
+        eventSummary,
+        policyRes,
+        labelMap,
+        queueMap,
+        logitsReport,
+      ] = await Promise.all([
+        safeFetch(getReport<EvalSummaryReport>("eval_summary", { signal })),
+        safeFetch(getReport<AblationTableReport>("ablation_table", { signal })),
+        safeFetch(getReport<TrainingLogReport>("training_log", { signal })),
+        safeFetch(getReport<AugmentationReport>("augmentation_report", { signal })),
+        safeFetch(getReport<ErrorTaxonomyReport>("error_taxonomy", { signal })),
+        safeFetch(getReport<K6SummaryReport>("k6_summary", { signal })),
+        safeFetch(getEventInputSummary({ signal })),
+        safeFetch(getPolicy("tuned", { signal })),
+        safeFetch(getLabelMap({ signal })),
+        safeFetch(
+          fetch("/contracts/queue_map.json", { signal }).then((r) =>
+            r.ok ? (r.json() as Promise<QueueMapData>) : null,
+          ),
+        ),
+        safeFetch(
+          getReport<{ records?: ValidationLogitsRecord[] }>("validation_logits", {
+            signal,
+          }),
+        ),
+      ]);
+
+      const rawRecords = logitsReport?.records ?? [];
+      const sweepRecords = rawRecords.map((rec) =>
+        adaptValidationLogitsRecord(rec, "tuned"),
+      );
+
+      setReports({
+        evalSummary,
+        ablation,
+        trainingLog,
+        augmentation,
+        errorTaxonomy,
+        k6,
+        eventSummary,
+        policy: policyRes?.policy ?? null,
+        labelMap,
+        queueMap,
+        sweepRecords,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Failed to load evidence reports.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAll(controller.signal);
+    return () => controller.abort();
+  }, [loadAll]);
+
+  const hasAnyReport = Boolean(
+    reports.evalSummary ||
+      reports.ablation ||
+      reports.trainingLog ||
+      reports.augmentation ||
+      reports.errorTaxonomy ||
+      reports.k6,
+  );
+
+  const primaryProvenance = provenanceBadgeLabel(
+    reports.evalSummary?.provenance ?? reports.k6?.provenance ?? (apiMode === "mock" ? "illustrative" : null),
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+            Evidence & Scale
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            Evaluation reports, calibration curves, Policy Workbench, failure gallery, and CPU capacity projections.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 font-mono-code text-[11px]">
+          <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[var(--ink-secondary)]">
+            {primaryProvenance}
+          </span>
+          {reports.evalSummary?.generated_at ? (
+            <span className="text-[var(--ink-muted)]">
+              generated={fmtIsoDate(reports.evalSummary.generated_at)}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] px-4 py-3 text-xs text-[var(--verdict-escalate-fg)]"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="min-h-[44px] cursor-pointer rounded-[2px] border border-[var(--verdict-escalate-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-primary)]"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-xs text-[var(--ink-secondary)]"
+        >
+          Loading evaluation and benchmark reports…
+        </div>
+      ) : !hasAnyReport ? (
+        <EmptyState
+          title="No evidence reports available"
+          description="No /v1/reports/* JSON artifacts could be loaded. Sync mock contracts or verify backend report generation."
+        />
+      ) : (
+        <div className="flex flex-col gap-5">
+          {reports.eventSummary ? (
+            <aside
+              aria-label="Event-day evidence summary"
+              className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
+            >
+              <span className="flex items-center gap-2 text-[var(--ink-primary)]">
+                <FileCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Event-day input ({reports.eventSummary.file_name ?? reports.eventSummary.source}) ·
+                  evaluation-only, never trained on
+                </span>
+              </span>
+              <span className="font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                N={reports.eventSummary.n} · Top-1 {fmtPct(reports.eventSummary.scored?.accuracy_top1)} ·
+                Macro-F1 {fmtNum(reports.eventSummary.scored?.macro_f1, 3)}
+              </span>
+            </aside>
+          ) : null}
+
+          {reports.evalSummary ? (
+            <CalibrationOodPanel report={reports.evalSummary} />
+          ) : null}
+
+          <AblationTrainingPanel
+            ablation={reports.ablation}
+            trainingLog={reports.trainingLog}
+            augmentation={reports.augmentation}
+          />
+
+          {reports.policy ? (
+            <PolicyWorkbenchPanel
+              basePolicy={reports.policy}
+              records={reports.sweepRecords}
+              labelMap={reports.labelMap}
+              queueMap={reports.queueMap}
+            />
+          ) : null}
+
+          <ScaleWorkbenchPanel
+            k6={reports.k6}
+            defaultReviewRate={reports.eventSummary?.review_rate ?? null}
+            defaultCostPerMsg={
+              reports.evalSummary?.cost?.expected_cost_per_message?.tuned?.value ??
+              reports.evalSummary?.headline?.expected_cost_per_message ??
+              null
+            }
+          />
+
+          {reports.errorTaxonomy ? (
+            <ErrorGalleryPanel taxonomy={reports.errorTaxonomy} />
+          ) : null}
+
+          <details className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 text-xs">
+            <summary className="cursor-pointer font-medium text-[var(--ink-primary)]">
+              Inspect Raw Report JSON
+            </summary>
+            <pre className="mt-3 max-h-[320px] overflow-auto rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 font-mono-code text-[11px] text-[var(--ink-secondary)]">
+              {JSON.stringify(
+                {
+                  eval_summary: reports.evalSummary?.headline ?? null,
+                  ablation_rows: reports.ablation?.rows.length ?? 0,
+                  training_entries: reports.trainingLog?.entries.length ?? 0,
+                  error_records: reports.errorTaxonomy?.records.length ?? 0,
+                  k6_modes: reports.k6?.modes.map((m) => m.mode) ?? [],
+                },
+                null,
+                2,
+              )}
+            </pre>
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default EvidenceWorkspace;
