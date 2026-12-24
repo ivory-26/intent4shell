@@ -178,6 +178,34 @@ def run_audit(
             "Refusing to write complete split manifest to tracked contracts/splits.json."
         )
 
+    # Resolve aliases before any network request or write, including bootstrap mode.
+    splits_target = out_splits_path.resolve()
+    report_target = out_report_path.resolve()
+    contract_target = (
+        verify_contract or _resolve_path(cfg["paths"]["splits_contract"], root)
+    ).resolve()
+    if splits_target == report_target:
+        raise ValueError("--out and --report-out must be distinct files.")
+    inputs = {
+        config_path.resolve(),
+        label_map_path.resolve(),
+        queue_map_path.resolve(),
+        schema_path.resolve(),
+    }
+    protected = inputs | {tracked_default_contract, contract_target}
+    contracts_dir = tracked_default_contract.parent
+    for option, target in (("--out", splits_target), ("--report-out", report_target)):
+        if target in protected or target.is_relative_to(contracts_dir):
+            raise ValueError(f"{option} cannot overwrite an input or a tracked contract: {target}")
+    if write_compact_contract is not None:
+        bootstrap = write_compact_contract.resolve()
+        if bootstrap in inputs or (
+            bootstrap.is_relative_to(contracts_dir) and bootstrap != tracked_default_contract
+        ):
+            raise ValueError(
+                "--write-compact-contract cannot replace an unrelated contract or input."
+            )
+
     contract_path: Path | None = None
     contract_manifest: dict[str, Any] | None = None
     if write_compact_contract is not None:
@@ -188,10 +216,6 @@ def run_audit(
             raise ValueError("--write-compact-contract must differ from --out and --report-out.")
     else:
         contract_path = verify_contract or _resolve_path(cfg["paths"]["splits_contract"], root)
-        if out_splits_path.resolve() == contract_path.resolve():
-            raise ValueError(
-                "Refusing to overwrite the --verify-contract path with populated split IDs."
-            )
         contract_manifest = load_json(contract_path)
         validate_splits_manifest(
             contract_manifest,

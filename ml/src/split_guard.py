@@ -13,7 +13,7 @@ if __package__ in (None, ""):
         DEFAULT_ID_PREFIX,
         ROLE_POLICIES,
         parse_source_id,
-        validate_splits_manifest,
+        verify_manifest_against_contract,
     )
 else:
     from .contracts_io import EXPECTED_DATASET_REVISION, load_json
@@ -21,7 +21,7 @@ else:
         DEFAULT_ID_PREFIX,
         ROLE_POLICIES,
         parse_source_id,
-        validate_splits_manifest,
+        verify_manifest_against_contract,
     )
 
 # Explicit purpose allowlist for model-facing loaders. Sealed test is never reachable here.
@@ -67,16 +67,17 @@ class GuardedSplitLoader:
         manifest: dict[str, Any] | Path | str,
         *,
         schema_path: Path | str | None = None,
+        contract_path: Path | str | None = None,
         id_prefix: str = DEFAULT_ID_PREFIX,
         expected_revision: str = EXPECTED_DATASET_REVISION,
     ) -> None:
         raw = load_json(manifest) if isinstance(manifest, (Path, str)) else manifest
-        validate_splits_manifest(
+        # A stale manifest can be internally consistent but belong to a different run.
+        anchor = contract_path or Path(__file__).resolve().parents[2] / "contracts" / "splits.json"
+        verify_manifest_against_contract(
             raw,
+            load_json(anchor),
             schema_path=schema_path,
-            require_complete=True,
-            enforce_role_policies=True,
-            manifest_form="complete",
             id_prefix=id_prefix,
             expected_revision=expected_revision,
         )

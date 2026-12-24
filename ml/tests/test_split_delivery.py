@@ -374,3 +374,24 @@ def test_cli_flag_validation_and_git_sha_provenance(tmp_path: Path) -> None:
     assert _resolve_git_sha(tmp_path, None) == ("unknown", "unavailable")
     with pytest.raises(ValueError, match="40-char"):
         _resolve_git_sha(tmp_path, "not-a-sha")
+
+
+@pytest.mark.parametrize("case", ["same", "tracked", "verify", "schema", "bootstrap", "config"])
+def test_output_collisions_fail_before_download(tmp_path: Path, case: str) -> None:
+    output = tmp_path / "splits.json"
+    output.write_text("preserved", encoding="utf-8")
+    args = {
+        "same": {"splits_out": output, "report_out": tmp_path / "sub" / ".." / output.name},
+        "tracked": {"report_out": REPO_ROOT / "contracts" / "splits.json"},
+        "verify": {"report_out": output, "verify_contract": output},
+        "schema": {"splits_out": SPLITS_SCHEMA_PATH},
+        "bootstrap": {"write_compact_contract": LABEL_MAP_PATH},
+        "config": {"report_out": BANKING77_CFG_PATH},
+    }[case]
+
+    def unexpected_fetch(*_args: Any) -> None:
+        pytest.fail("A colliding output reached the data reader")
+
+    with pytest.raises(ValueError, match=r"distinct files|cannot overwrite|cannot replace"):
+        run_audit(BANKING77_CFG_PATH, metadata_fetcher=unexpected_fetch, **args)
+    assert output.read_text(encoding="utf-8") == "preserved"

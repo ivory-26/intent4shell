@@ -10,6 +10,7 @@ import pytest
 
 from ml.src.contracts_io import (
     ContractValidationError,
+    atomic_write_json,
     load_json,
     load_yaml_config,
     sha256_json,
@@ -29,6 +30,7 @@ from ml.src.splits import (
     EXPECTED_TRAIN_COUNT,
     ROLE_POLICIES,
     SplitValidationError,
+    build_compact_splits_contract,
     build_splits_manifest,
     compute_fold_assignment_sha256,
     compute_semantic_manifest_digest,
@@ -67,6 +69,31 @@ def synthetic_manifest() -> dict[str, Any]:
         schema_path=SPLITS_SCHEMA_PATH,
     )
     return manifest
+
+
+@pytest.fixture(scope="module")
+def synthetic_contract(
+    synthetic_manifest: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
+) -> Path:
+    path = tmp_path_factory.mktemp("fixture") / "splits.json"
+    atomic_write_json(path, build_compact_splits_contract(synthetic_manifest))
+    return path
+
+
+def test_loader_rejects_stale_but_internally_consistent_fold_data(
+    synthetic_manifest: dict[str, Any], synthetic_contract: Path
+) -> None:
+    stale = copy.deepcopy(synthetic_manifest)
+    folds = stale["folds"]["folds"]
+    left, right = folds[:2]
+    left["ids"], right["ids"] = right["ids"], left["ids"]
+    for fold in (left, right):
+        fold["ids_sha256"] = sha256_json(fold["ids"])
+    stale["folds"]["fold_assignment_sha256"] = compute_fold_assignment_sha256(folds)
+    stale["split_manifest_sha256"] = compute_semantic_manifest_digest(stale)
+    validate_splits_manifest(stale)
+    with pytest.raises(SplitValidationError, match="fold_assignment_sha256"):
+        GuardedSplitLoader(stale, contract_path=synthetic_contract)
 
 
 def test_real_contract_maps_and_quirky_labels() -> None:
@@ -315,9 +342,9 @@ def test_validator_rejects_corrupt_hashes_overlaps_and_tampered_roles(
 
 
 def test_guarded_loader_blocks_val_train_fit_cross_leak(
-    synthetic_manifest: dict[str, Any],
+    synthetic_manifest: dict[str, Any], synthetic_contract: Path
 ) -> None:
-    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    loader = GuardedSplitLoader(synthetic_manifest, contract_path=synthetic_contract)
     val_leak_id = synthetic_manifest["roles"]["val"]["ids"][0]
     fit_leak_id = synthetic_manifest["roles"]["train_fit"]["ids"][0]
 
@@ -342,9 +369,9 @@ def test_guarded_loader_blocks_val_train_fit_cross_leak(
 
 
 def test_guarded_loader_blocks_forbidden_access_before_reader(
-    synthetic_manifest: dict[str, Any],
+    synthetic_manifest: dict[str, Any], synthetic_contract: Path
 ) -> None:
-    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    loader = GuardedSplitLoader(synthetic_manifest, contract_path=synthetic_contract)
     called = False
 
     def spy_reader(ids: tuple[str, ...]) -> list[dict[str, str]]:
@@ -399,9 +426,10 @@ def test_guarded_loader_blocks_forbidden_access_before_reader(
 
 def test_fold_partition_policy_across_all_folds_and_purposes(
     synthetic_manifest: dict[str, Any],
+    synthetic_contract: Path,
 ) -> None:
     assert set(PURPOSE_TO_FOLD_PART) == set(ROLE_POLICIES["train_fit"]["allowed_uses"])
-    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    loader = GuardedSplitLoader(synthetic_manifest, contract_path=synthetic_contract)
     val_set = frozenset(synthetic_manifest["roles"]["val"]["ids"])
     test_set = frozenset(synthetic_manifest["roles"]["test"]["ids"])
     train_fit_set = frozenset(synthetic_manifest["roles"]["train_fit"]["ids"])
@@ -474,9 +502,9 @@ def test_fold_partition_policy_across_all_folds_and_purposes(
 
 
 def test_fold_part_edge_cases_and_full_train_fit_workflows(
-    synthetic_manifest: dict[str, Any],
+    synthetic_manifest: dict[str, Any], synthetic_contract: Path
 ) -> None:
-    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    loader = GuardedSplitLoader(synthetic_manifest, contract_path=synthetic_contract)
     called = False
 
     def spy_reader(ids: tuple[str, ...]) -> list[dict[str, str]]:
@@ -513,8 +541,10 @@ def test_fold_part_edge_cases_and_full_train_fit_workflows(
         assert len(recs) == 9003
 
 
-def test_verify_oof_prediction_provenance(synthetic_manifest: dict[str, Any]) -> None:
-    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+def test_verify_oof_prediction_provenance(
+    synthetic_manifest: dict[str, Any], synthetic_contract: Path
+) -> None:
+    loader = GuardedSplitLoader(synthetic_manifest, contract_path=synthetic_contract)
     valid_oof = {fold: loader.get_fold_ids(fold)[1] for fold in range(5)}
     loader.verify_oof_prediction_provenance(valid_oof)
 
