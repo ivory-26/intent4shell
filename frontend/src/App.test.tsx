@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { fireEvent } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -36,20 +36,32 @@ describe("App shell", () => {
     expect(window.location.hash).toBe("#batch");
     expect(screen.getByText("Scheduled for Issue #17")).toBeTruthy();
 
+    // Non-tab hash (#main-content) must preserve Batch.
+    act(() => {
+      window.location.hash = "#main-content";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(screen.getByText("Scheduled for Issue #17")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Batch" }).getAttribute("aria-selected"),
+    ).toBe("true");
+
     fireEvent.click(screen.getByRole("tab", { name: "Evidence & Scale" }));
     expect(window.location.hash).toBe("#evidence");
     expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
 
     // Non-tab hashes (such as the skip link #main-content) must preserve active tab.
-    window.location.hash = "#main-content";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    act(() => {
+      window.location.hash = "#main-content";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
     expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
     expect(
       screen.getByRole("tab", { name: "Evidence & Scale" }).getAttribute("aria-selected"),
     ).toBe("true");
   });
 
-  it("supports arrow-key, Home, and End tab navigation with roving tabIndex", () => {
+  it("supports arrow-key, Home, and End tab navigation with roving tabIndex", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ status: "ok" }), {
@@ -59,6 +71,9 @@ describe("App shell", () => {
     );
 
     render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("API ok")).toBeTruthy();
+    });
     const triage = screen.getByRole("tab", { name: "Triage" });
     const batch = screen.getByRole("tab", { name: "Batch" });
     const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
