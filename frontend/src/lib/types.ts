@@ -104,9 +104,11 @@ export interface BatchRouteRequest {
 export interface BatchRouteResultRow {
   id: string;
   ok: boolean;
+  label?: string;
   label_valid?: boolean;
+  label_match?: string | null;
   prediction?: RouteResponse;
-  error?: ApiErrorBody;
+  error?: Omit<ApiErrorBody, "details"> & { details?: Record<string, unknown> };
 }
 
 export interface BatchRouteSummary {
@@ -128,6 +130,9 @@ export interface BatchRouteSummary {
 export interface BatchRouteResponse {
   results: BatchRouteResultRow[];
   summary: BatchRouteSummary;
+  request_id?: string;
+  model?: ModelKey;
+  contract_version?: string;
 }
 
 export interface FeedbackRequest {
@@ -207,7 +212,7 @@ export interface HealthzResponse {
   active_precision?: string;
   base_model?: string;
   dataset?: string;
-  training_rung?: string;
+  training_rung?: number | string;
   commit_sha?: string;
   artifact_sha256?: string;
   contract_version?: string;
