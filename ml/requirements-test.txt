@@ -1,0 +1,8 @@
+# Lightweight offline CPU test dependencies for ml/tests/ (no torch/transformers/network).
+# Verified compatible with Python 3.11 (GitHub CI) and Python 3.12 (local dev).
+pytest==9.0.2
+PyYAML==6.0.5
+jsonschema==4.26.0
+numpy==2.4.6
+scikit-learn==1.9.1
+scipy==1.17.1

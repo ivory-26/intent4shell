@@ -3,13 +3,21 @@ import * as m from "motion/react-m";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
+import { LandingView } from "@/components/landing/LandingView";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
 
-export type TabId = "triage" | "batch" | "evidence";
+export type TabId = "overview" | "triage" | "batch" | "evidence";
 
 const TABS: { id: TabId; label: string; issueRef: string; description: string }[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    issueRef: "Issue #33",
+    description:
+      "Architecture overview and live contract specifications for the 3-gate BANKING77 routing engine.",
+  },
   {
     id: "triage",
     label: "Triage",
@@ -35,6 +43,7 @@ const TABS: { id: TabId; label: string; issueRef: string; description: string }[
 
 function parseHashTab(hash: string): TabId | null {
   const normalized = hash.replace(/^#\/?/, "").toLowerCase();
+  if (normalized === "" || normalized === "overview") return "overview";
   if (normalized === "triage") return "triage";
   if (normalized === "batch") return "batch";
   if (normalized === "evidence") return "evidence";
@@ -44,7 +53,7 @@ function parseHashTab(hash: string): TabId | null {
 export function App() {
   const apiMode = getApiMode();
   const [activeTab, setActiveTab] = useState<TabId>(
-    () => parseHashTab(window.location.hash) ?? "triage",
+    () => parseHashTab(window.location.hash) ?? "overview",
   );
   const [health, setHealth] = useState<HealthzResponse | null>(null);
   const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">(
@@ -113,7 +122,12 @@ export function App() {
         Skip to main content
       </a>
 
-      <Header apiMode={apiMode} health={health} healthStatus={healthStatus} />
+      <Header
+        apiMode={apiMode}
+        health={health}
+        healthStatus={healthStatus}
+        onNavigateHome={() => selectTab("overview")}
+      />
 
       {healthStatus === "offline" ? (
         <OfflineBanner
@@ -191,7 +205,9 @@ export function App() {
             aria-labelledby={`tab-${currentTab.id}`}
             className="flex flex-col gap-4"
           >
-            {activeTab === "triage" ? (
+            {activeTab === "overview" ? (
+              <LandingView onNavigate={(tab) => selectTab(tab)} />
+            ) : activeTab === "triage" ? (
               <TriageWorkspace />
             ) : (
               <>

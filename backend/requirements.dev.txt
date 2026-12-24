@@ -1,0 +1,3 @@
+# Development and test dependencies for backend/tests/.
+pytest==9.0.2
+httpx==0.28.1

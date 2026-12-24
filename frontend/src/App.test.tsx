@@ -91,22 +91,26 @@ describe("App shell", () => {
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
     });
+    const overview = screen.getByRole("tab", { name: "Overview" });
     const triage = screen.getByRole("tab", { name: "Triage" });
     const batch = screen.getByRole("tab", { name: "Batch" });
     const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
 
+    expect(overview.getAttribute("tabindex")).toBe("0");
+    expect(triage.getAttribute("tabindex")).toBe("-1");
+
+    fireEvent.keyDown(overview, { key: "ArrowRight" });
+    expect(triage.getAttribute("aria-selected")).toBe("true");
     expect(triage.getAttribute("tabindex")).toBe("0");
-    expect(batch.getAttribute("tabindex")).toBe("-1");
 
     fireEvent.keyDown(triage, { key: "ArrowRight" });
     expect(batch.getAttribute("aria-selected")).toBe("true");
-    expect(batch.getAttribute("tabindex")).toBe("0");
 
     fireEvent.keyDown(batch, { key: "End" });
     expect(evidence.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(evidence, { key: "Home" });
-    expect(triage.getAttribute("aria-selected")).toBe("true");
+    expect(overview.getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows degraded badge when healthz reports degraded", async () => {
@@ -154,6 +158,6 @@ describe("App shell", () => {
     await waitFor(() => {
       expect(screen.getByText("API unavailable")).toBeTruthy();
     });
-    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
   });
 });

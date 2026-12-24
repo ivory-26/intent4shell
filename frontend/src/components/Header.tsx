@@ -9,6 +9,7 @@ export interface HeaderProps {
   apiMode: ApiMode;
   health: HealthzResponse | null;
   healthStatus: "loading" | "ok" | "offline";
+  onNavigateHome?: () => void;
 }
 
 function shortSha(value?: string | null): string {
@@ -16,7 +17,12 @@ function shortSha(value?: string | null): string {
   return value.length > 10 ? value.slice(0, 10) : value;
 }
 
-export function Header({ apiMode, health, healthStatus }: HeaderProps) {
+export function Header({
+  apiMode,
+  health,
+  healthStatus,
+  onNavigateHome,
+}: HeaderProps) {
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const isMock = apiMode === "mock";
   const isDegraded = healthStatus === "ok" && health?.status === "degraded";
@@ -41,9 +47,19 @@ export function Header({ apiMode, health, healthStatus }: HeaderProps) {
 
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-0.5">
-          <span className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
-            IntentFit
-          </span>
+          {onNavigateHome ? (
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="self-start text-base font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80 cursor-pointer"
+            >
+              IntentFit
+            </button>
+          ) : (
+            <span className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
+              IntentFit
+            </span>
+          )}
           <span className="text-xs text-[var(--ink-secondary)]">
             Uncertainty-aware fintech support routing console
           </span>

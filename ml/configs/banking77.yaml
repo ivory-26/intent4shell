@@ -1,0 +1,68 @@
+# BANKING77 ML data audit and reproducible split configuration (Issue #2).
+# Frozen contract reference: contracts v1.1.0 (ADR-0018 deterministic regeneration).
+
+contract_version: "1.1.0"
+schema_version: "1.1.0"
+seed: 42
+max_length: 128
+
+dataset:
+  id: "PolyAI/banking77"
+  revision: "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
+  license: "CC-BY-4.0"
+  num_labels: 77
+  source_splits:
+    train: 10003
+    test: 3080
+  # Train-only parquet file downloaded explicitly so sealed test rows are never read.
+  train_file: "data/train-00000-of-00001.parquet"
+  id_prefix: "banking77"
+  expected_train_class_count_min: 35
+  expected_train_class_count_max: 187
+  expected_token_length_p99: 53
+  expected_token_length_max: 98
+
+model:
+  id: "distilbert/distilbert-base-uncased"
+  revision: "12040accade4e8a0f71eabdb258fecc2e7e948be"
+  license: "apache-2.0"
+  required_files:
+    - "config.json"
+    - "model.safetensors"
+
+tokenizer:
+  id: "distilbert/distilbert-base-uncased"
+  revision: "12040accade4e8a0f71eabdb258fecc2e7e948be"
+  add_special_tokens: true
+  truncation: false
+  required_files:
+    - "tokenizer.json"
+    - "tokenizer_config.json"
+    - "vocab.txt"
+
+splits:
+  method: "stratified_holdout"
+  source_split: "train"
+  stratify_column: "label"
+  shuffle: true
+  train_fraction: 0.9
+  val_fraction: 0.1
+  val_size: 1000
+  train_fit_size: 9003
+  test_size: 3080
+  n_folds: 5
+  fold_method: "StratifiedKFold"
+  fold_seed: 42
+  order_before_folds: "sorted_by_source_index"
+
+paths:
+  contracts_dir: "contracts"
+  label_map: "contracts/label_map.json"
+  queue_map: "contracts/queue_map.json"
+  splits_schema: "contracts/splits.schema.json"
+  # Compact tracked contract holding recipe + expected SHA-256 hashes (IDs null).
+  splits_contract: "contracts/splits.json"
+  # Complete regenerated manifest with full IDs (gitignored, never committed).
+  splits_out: "artifacts/splits.json"
+  audit_report_out: "artifacts/reports/data_audit.json"
+  cache_dir: "ml/.cache"
