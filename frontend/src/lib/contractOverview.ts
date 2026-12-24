@@ -2,10 +2,6 @@ import { resolveMockContractUrl } from "./api";
 import type { LabelMapData, QueueMapData, QueueMapEntry } from "./policyMath";
 import type { PolicyConfig, RiskTier, TierThreshold } from "./types";
 
-export const CONTRACT_ACTION_COUNT = 3;
-export const CONTRACT_GATE_COUNT = 3;
-export const CONTRACT_REASON_CODE_COUNT = 9;
-
 export interface TierQueueSummary {
   tier: RiskTier;
   count: number;
@@ -20,8 +16,7 @@ export interface ContractOverview {
   intentCount: number;
   queueCount: number;
   gateCount: number;
-  actionCount: number;
-  reasonCodeCount: number;
+  tierCount: number;
   energyTemperature: number;
   energyThreshold: number;
   oosEnabled: boolean;
@@ -56,15 +51,21 @@ export function deriveContractOverview(params: {
     byTier[queue.risk_tier].push(queue);
   }
 
+  const gateCount = [
+    policy.oos_guardrail,
+    policy.cross_queue_check,
+    policy.tier_thresholds,
+  ].filter(Boolean).length;
+  const tierCount = Object.keys(policy.tier_thresholds).length;
+
   return {
     contractVersion: policy.contract_version,
     modelVersion: policy.model_version,
     provenance: policy.provenance ?? "illustrative",
     intentCount: labelMap.num_labels,
     queueCount: queues.length,
-    gateCount: CONTRACT_GATE_COUNT,
-    actionCount: CONTRACT_ACTION_COUNT,
-    reasonCodeCount: CONTRACT_REASON_CODE_COUNT,
+    gateCount,
+    tierCount,
     energyTemperature: policy.oos_guardrail.energy_temperature,
     energyThreshold: policy.oos_guardrail.energy_threshold,
     oosEnabled: policy.oos_guardrail.enabled,

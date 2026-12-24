@@ -77,7 +77,7 @@ function buildStages(overview: ContractOverview | null): StageSpec[] {
       accentClass: "border-l-[var(--verdict-assist-border)]",
       stroke: "var(--verdict-assist-border)",
       icon: GitBranch,
-      ruleLabel: `Triggers when Top-1 and Top-2 queues differ and margin (p1 - p2) <= ${marginCap}. HIGH risk on either queue escalates.`,
+      ruleLabel: `Triggers when Top-1 and Top-2 queues differ and margin (p1 - p2) <= ${marginCap}. HIGH risk on either queue or p1 < assist_min_p1 escalates.`,
       outcomeLabel: "AGENT_ASSIST / HUMAN_ESCALATE",
       outcomeTone: "assist",
     },

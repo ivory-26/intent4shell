@@ -192,14 +192,20 @@ export function LandingView({ onNavigate }: LandingViewProps) {
 
         <div className="flex min-w-0 flex-col gap-1 border-r border-[var(--border-hairline)] p-4 lg:border-r-0">
           <span className="text-[12px] text-[var(--ink-muted)]">
-            Governance Gates
+            Policy Gates
           </span>
-          <span className="font-mono-code text-2xl font-semibold tabular-nums text-[var(--ink-primary)]">
+          <span
+            data-testid="spec-gate-count"
+            className="font-mono-code text-2xl font-semibold tabular-nums text-[var(--ink-primary)]"
+          >
             {overview ? overview.gateCount : "—"}
           </span>
-          <span className="font-mono-code text-[12px] text-[var(--ink-secondary)]">
+          <span
+            data-testid="spec-tier-count"
+            className="font-mono-code text-[12px] text-[var(--ink-secondary)]"
+          >
             {overview
-              ? `${overview.actionCount} actions · ${overview.reasonCodeCount} codes`
+              ? `${overview.tierCount} risk tiers · v${overview.contractVersion}`
               : "routing_policy.json"}
           </span>
         </div>

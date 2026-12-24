@@ -120,6 +120,8 @@ describe("LandingView & Overview routing QA", () => {
     await waitFor(() => {
       expect(screen.getByTestId("spec-intent-count").textContent).toBe("77");
       expect(screen.getByTestId("spec-queue-count").textContent).toBe("8");
+      expect(screen.getByTestId("spec-gate-count").textContent).toBe("3");
+      expect(screen.getByTestId("spec-tier-count").textContent).toBe("3 risk tiers · v1.1.0");
       expect(screen.getByTestId("spec-energy-threshold").textContent).toBe("> -6.0");
     });
 
