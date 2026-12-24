@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import sqlite3
 import time
 from typing import Any
 
@@ -103,6 +104,38 @@ def test_compare_runs_both_models_and_persists_only_tuned(stub_settings: Setting
         assert recorded[0].request_id == parsed.tuned.request_id
 
 
+def test_sqlite_store_persists_anonymized_route_and_tuned_only_compare(
+    stub_settings: Settings,
+) -> None:
+    db_path = stub_settings.sqlite_path
+    sqlite_settings = stub_settings.model_copy(update={"feedback_storage": "sqlite"})
+    app = create_app(sqlite_settings)
+    private_msg = "my unique private banking query 8844"
+    with TestClient(app) as client:
+        r_route = client.post("/v1/route", json={"text": private_msg})
+        assert r_route.status_code == 200
+        route_id = r_route.json()["request_id"]
+
+        r_cmp = client.post("/v1/compare", json={"text": "compare both models now"})
+        assert r_cmp.status_code == 200
+        cmp_data = r_cmp.json()
+        tuned_id = cmp_data["tuned"]["request_id"]
+        baseline_id = cmp_data["baseline"]["request_id"]
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        rows = conn.execute("SELECT request_id, model, text_len, text_sha256 FROM feedback_predictions").fetchall()
+        cols = [col[1] for col in conn.execute("PRAGMA table_info(feedback_predictions)").fetchall()]
+    finally:
+        conn.close()
+
+    ids = {row[0] for row in rows}
+    assert ids == {route_id, tuned_id}
+    assert baseline_id not in ids
+    assert "text" not in cols and "raw_text" not in cols
+    assert private_msg.encode("utf-8") not in db_path.read_bytes()
+
+
 def test_batch_json_labeled_unlabeled_unknown_label_and_per_item_errors(
     stub_settings: Settings,
 ) -> None:
@@ -124,6 +157,7 @@ def test_batch_json_labeled_unlabeled_unknown_label_and_per_item_errors(
         assert b1.summary.ok == 2
         assert b1.summary.errors == 0
         assert b1.summary.scored is None
+        assert "label_valid" not in r_unlabeled.json()["results"][0]
         assert b1.results[0].label_valid is None
 
         # Mixed valid, unknown label, normalized quirky label, and per-item errors.
@@ -141,6 +175,11 @@ def test_batch_json_labeled_unlabeled_unknown_label_and_per_item_errors(
             },
         )
         assert r_mixed.status_code == 200
+        raw_by_id = {item["id"]: item for item in r_mixed.json()["results"]}
+        assert "label_valid" not in raw_by_id["bad_empty"]
+        assert "label_valid" not in raw_by_id["bad_extra"]
+        assert raw_by_id["ok1"]["label_match"] == "Refund_not_showing_up"
+        assert raw_by_id["ok2"]["label_match"] == "reverted_card_payment?"
         b2 = BatchResponse.model_validate(r_mixed.json())
         by_id = {item.id: item for item in b2.results}
         assert by_id["ok1"].ok is True and by_id["ok1"].label_valid is True
@@ -187,6 +226,19 @@ def test_batch_csv_aliases_rfc4180_bom_tsv_and_error_cases(stub_settings: Settin
         )
         assert r_tsv.status_code == 200
         assert BatchResponse.model_validate(r_tsv.json()).summary.ok == 1
+
+        # Semicolon-delimited CSV with documented ingest aliases and auto-padded row ID.
+        for alias in ("intent_name", "label_name", "true_intent"):
+            semi_body = f"query;{alias}\nmy card expired;card_about_to_expire\n".encode("utf-8")
+            r_semi = client.post(
+                "/v1/route/batch",
+                files={"file": ("semi.csv", semi_body, "text/csv")},
+            )
+            assert r_semi.status_code == 200
+            semi_parsed = BatchResponse.model_validate(r_semi.json())
+            assert semi_parsed.results[0].id == "row_0001"
+            assert semi_parsed.results[0].label_valid is True
+            assert semi_parsed.results[0].label_match == "card_about_to_expire"
 
         # Missing text column -> 422.
         r_no_col = client.post(
@@ -305,6 +357,20 @@ def test_scored_metrics_math_and_chunked_cpu_timing(stub_settings: Settings) -> 
         assert scored.macro_f1 == 1.0
         assert scored.weighted_f1 == 1.0
         assert scored.ece15 == 0.0
+
+        # Macro-F1 must include false-positive classes appearing only in y_pred (sklearn parity).
+        pred_a = sample_resp.model_copy(update={"predicted_intent": "card_swallowed", "confidence": 0.9})
+        pred_b = sample_resp.model_copy(update={"predicted_intent": "exchange_rate", "confidence": 0.8})
+        # True: [card_swallowed, card_swallowed]; Pred: [card_swallowed, exchange_rate]
+        # F1(card_swallowed) = 2*1/(2+0+1) = 2/3; F1(exchange_rate) = 0.0
+        # macro_f1 = (2/3 + 0) / 2 = 1/3; weighted_f1 = 2/3
+        fp_scored = _compute_scored_metrics(
+            [("card_swallowed", pred_a), ("card_swallowed", pred_b)]
+        )
+        assert fp_scored is not None
+        assert math.isclose(fp_scored.macro_f1, 1.0 / 3.0, rel_tol=1e-9)
+        assert math.isclose(fp_scored.weighted_f1, 2.0 / 3.0, rel_tol=1e-9)
+        assert math.isclose(fp_scored.accuracy_top1, 0.5, rel_tol=1e-9)
     finally:
         engine.close()
 

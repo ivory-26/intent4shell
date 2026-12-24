@@ -54,6 +54,9 @@ ID_COLUMN_ALIASES: tuple[str, ...] = (
 LABEL_COLUMN_ALIASES: tuple[str, ...] = (
     "label",
     "intent",
+    "intent_name",
+    "label_name",
+    "true_intent",
     "true_label",
     "ground_truth",
     "category",
@@ -98,8 +101,13 @@ def _detect_delimiter(text: str, filename: str | None, content_type: str | None)
     if fname.endswith(".tsv") or "tab-separated-values" in ctype:
         return "\t"
     first_line = text.splitlines()[0] if text.splitlines() else ""
-    if "\t" in first_line and "," not in first_line:
+    comma_count = first_line.count(",")
+    semi_count = first_line.count(";")
+    tab_count = first_line.count("\t")
+    if tab_count > 0 and comma_count == 0 and semi_count == 0:
         return "\t"
+    if semi_count > comma_count and semi_count > 0:
+        return ";"
     return ","
 
 
@@ -154,7 +162,7 @@ def parse_csv_or_tsv_batch(
 
     parsed: list[ParsedBatchRow] = []
     for row_num, row in enumerate(data_rows, start=1):
-        row_id = f"row_{row_num}"
+        row_id = f"row_{row_num:04d}"
         if id_idx is not None and id_idx < len(row) and row[id_idx].strip():
             row_id = row[id_idx].strip()
 
@@ -311,7 +319,9 @@ def _compute_scored_metrics(
             tp_by_class[t] += 1
 
     f1_scores: dict[str, float] = {}
-    for cls in support_by_class:
+    # Match sklearn macro-F1: evaluate over the union of y_true and y_pred.
+    all_classes = set(support_by_class.keys()) | set(pred_by_class.keys())
+    for cls in all_classes:
         tp = tp_by_class[cls]
         fp = pred_by_class[cls] - tp
         fn = support_by_class[cls] - tp
@@ -319,7 +329,7 @@ def _compute_scored_metrics(
         f1_scores[cls] = (2 * tp) / denom if denom > 0 else 0.0
 
     macro_f1 = sum(f1_scores.values()) / len(f1_scores)
-    weighted_f1 = sum(f1_scores[cls] * support_by_class[cls] for cls in f1_scores) / n
+    weighted_f1 = sum(f1_scores[cls] * support_by_class[cls] for cls in support_by_class) / n
     ece15 = _compute_ece15(confidences, correct_flags)
 
     return BatchScored(
@@ -405,7 +415,8 @@ def run_batch(
             if row.label is not None and row.label != "":
                 if row.label in contracts.label2id:
                     label_valid = True
-                    label_match = "exact" if pred.predicted_intent == row.label else "mismatch"
+                    # Match contracts/mocks/batch_response.sample.json: canonical label string.
+                    label_match = row.label
                     labeled_pairs.append((row.label, pred))
                 else:
                     label_valid = False

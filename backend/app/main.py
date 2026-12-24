@@ -24,6 +24,7 @@ from backend.app.batch import (
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
 from backend.app.router import PolicyManager, compute_delta_flags, route_logits
+from backend.app.store import PredictionStore, hash_text
 from backend.app.schemas import (
     BatchResponse,
     CompareRequest,
@@ -96,14 +97,25 @@ def _record_prediction_safe(
     response: RouteResponse,
     *,
     text_len: int,
+    text_sha256: str | None = None,
     logger: Any,
 ) -> None:
-    """Invoke the optional anonymized prediction recorder hook; fail open on errors."""
+    """Invoke the anonymized prediction recorder hook; fail open on errors."""
     recorder = getattr(application.state, "prediction_recorder", None)
     if recorder is None:
         return
     try:
-        recorder(response, text_len=text_len)
+        recorder(response, text_len=text_len, text_sha256=text_sha256)
+    except TypeError:
+        try:
+            recorder(response, text_len=text_len)
+        except Exception as exc:
+            log_event(
+                logger,
+                "prediction_recorder.failed",
+                request_id=response.request_id,
+                exc_type=type(exc).__name__,
+            )
     except Exception as exc:
         log_event(
             logger,
@@ -111,6 +123,25 @@ def _record_prediction_safe(
             request_id=response.request_id,
             exc_type=type(exc).__name__,
         )
+
+
+async def _read_body_capped(request: Request, max_bytes: int) -> bytes | None:
+    """Stream request body up to ``max_bytes``; return ``None`` if exceeded."""
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > max_bytes:
+                return None
+        except ValueError:
+            pass
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > max_bytes:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _require_ready(application: FastAPI) -> JSONResponse | None:
@@ -174,6 +205,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
 
         application.state.policy_manager = PolicyManager(engine.policies)
+        store: PredictionStore | None = None
+        if cfg.feedback_storage == "sqlite":
+            store = PredictionStore(cfg.sqlite_path)
+            try:
+                store.initialize()
+                application.state.prediction_store = store
+                application.state.prediction_recorder = store.record_prediction
+            except Exception as exc:
+                # Fail open for inference routing if SQLite is temporarily unavailable.
+                log_event(logger, "store.init_failed", exc_type=type(exc).__name__)
+                application.state.prediction_store = None
+                application.state.prediction_recorder = None
+        else:
+            application.state.prediction_store = None
+            application.state.prediction_recorder = None
         application.state.ready = True
         application.state.readiness_reasons = []
         metrics.service_ready.set(1)
@@ -190,6 +236,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application.state.ready = False
             application.state.readiness_reasons = ["shutting_down"]
             metrics.service_ready.set(0)
+            if store is not None:
+                store.close()
             engine.close()
             log_event(logger, "shutdown.complete")
 
@@ -205,6 +253,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = cfg
     application.state.engine = engine
     application.state.policy_manager = None
+    application.state.prediction_store = None
     application.state.prediction_recorder = None
     application.state.metrics = metrics
     application.state.ready = False
@@ -346,7 +395,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             contracts=engine.contracts,
             snapshot=snapshot,
         )
-        _record_prediction_safe(application, resp, text_len=len(body.text), logger=logger)
+        _record_prediction_safe(
+            application,
+            resp,
+            text_len=len(body.text),
+            text_sha256=hash_text(body.text),
+            logger=logger,
+        )
         log_event(
             logger,
             "route.ok",
@@ -420,7 +475,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
         # Per docs/CONTRACTS.md §3.2, persist only the tuned prediction for feedback.
-        _record_prediction_safe(application, tuned_resp, text_len=len(body.text), logger=logger)
+        _record_prediction_safe(
+            application,
+            tuned_resp,
+            text_len=len(body.text),
+            text_sha256=hash_text(body.text),
+            logger=logger,
+        )
         delta_flags = compute_delta_flags(baseline_resp, tuned_resp)
         log_event(
             logger,
@@ -457,13 +518,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             if content_type.startswith("multipart/form-data"):
-                raw_body = await request.body()
-                if len(raw_body) > cfg.max_csv_bytes:
+                raw_body = await _read_body_capped(request, cfg.max_csv_bytes)
+                if raw_body is None:
                     return _error_response(
                         status_code=413,
                         code="PAYLOAD_TOO_LARGE",
                         message=f"Upload exceeds MAX_CSV_BYTES={cfg.max_csv_bytes}.",
                     )
+                request._body = raw_body  # type: ignore[attr-defined]
                 form = await request.form()
                 upload = form.get("file")
                 if upload is None or not hasattr(upload, "read"):
@@ -494,8 +556,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     max_items=cfg.max_batch_items,
                 )
             else:
-                raw_body = await request.body()
-                if len(raw_body) > cfg.max_body_bytes:
+                raw_body = await _read_body_capped(request, cfg.max_body_bytes)
+                if raw_body is None:
                     return _error_response(
                         status_code=413,
                         code="PAYLOAD_TOO_LARGE",
