@@ -1,7 +1,7 @@
 # Build context: repository root so prebuild can read ./contracts if present.
 # Example: docker build -f frontend/Dockerfile -t intentfit-frontend .
 
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./frontend/
@@ -13,6 +13,7 @@ RUN --mount=type=bind,source=.,target=/src \
 RUN cd frontend && npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+COPY frontend/nginx-security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/frontend/dist /usr/share/nginx/html
 
