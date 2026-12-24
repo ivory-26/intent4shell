@@ -228,8 +228,10 @@ export function EvidenceWorkspace() {
                 </span>
               </span>
               <span className="font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
-                N={reports.eventSummary.n} · Top-1 {fmtPct(reports.eventSummary.scored?.accuracy_top1)} ·
-                Macro-F1 {fmtNum(reports.eventSummary.scored?.macro_f1, 3)}
+                N={reports.eventSummary.n} · received={fmtIsoDate(reports.eventSummary.received_at)} ·
+                Top-1 {fmtPct(reports.eventSummary.scored?.accuracy_top1)} ·
+                Macro-F1 {fmtNum(reports.eventSummary.scored?.macro_f1, 3)} ·
+                ECE {fmtNum(reports.eventSummary.scored?.ece15, 4)}
               </span>
             </aside>
           ) : null}
