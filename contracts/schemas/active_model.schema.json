@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ActiveModel",
+  "description": "Per-model runtime manifest at artifacts/models/{baseline,tuned}/active_model.json for contract v1.0.0. selected_runtime names the candidate served at runtime; INT8 is selected only when the val parity gate passes (macro_f1_drop <= 0.005 and ece_increase <= 0.015), otherwise onnx_fp32. Startup invariants that the selected_runtime file exists and tokenizer files match the manifest are enforced at runtime, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_version",
+    "model_name",
+    "model_version",
+    "training_rung",
+    "selected_runtime",
+    "candidates",
+    "parity_gate",
+    "tokenization",
+    "base_model",
+    "base_model_revision",
+    "dataset",
+    "dataset_revision",
+    "split_manifest_sha256",
+    "config_sha256",
+    "git_sha",
+    "calibration_source",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "provenance": {
+      "type": "string",
+      "enum": ["illustrative", "measured", "projected"],
+      "description": "Optional provenance marker; mocks use illustrative, real artifacts use measured."
+    },
+    "model_name": {
+      "type": "string",
+      "enum": ["tuned", "baseline"],
+      "description": "baseline = Vanilla fine-tune (Rung 0, raw softmax); tuned = shipped fine-tuned model."
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Model version string reported in route responses and healthz (for example tuned-rung4)."
+    },
+    "training_rung": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "Training ladder rung 0..5; baseline is rung 0, rung 5 (SupCon) is not run."
+    },
+    "selected_runtime": {
+      "type": "string",
+      "enum": ["onnx_int8", "onnx_fp32"],
+      "description": "Runtime chosen for serving; selects the matching candidates entry."
+    },
+    "candidates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fp32", "int8"],
+      "properties": {
+        "fp32": {"$ref": "#/$defs/candidate"},
+        "int8": {"$ref": "#/$defs/candidate"}
+      },
+      "description": "Exported ONNX candidate artifacts: fp32 (model_fp32.onnx) and int8 (model_int8.onnx)."
+    },
+    "parity_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["macro_f1_drop_max", "ece_increase_max", "passed", "macro_f1_drop", "ece_increase", "gate_split"],
+      "properties": {
+        "macro_f1_drop_max": {
+          "type": "number",
+          "const": 0.005
+        },
+        "ece_increase_max": {
+          "type": "number",
+          "const": 0.015
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "macro_f1_drop": {
+          "type": ["number", "null"],
+          "description": "FP32 macro-F1 minus INT8 macro-F1 on val; null before measurement."
+        },
+        "ece_increase": {
+          "type": ["number", "null"],
+          "description": "INT8 ECE minus FP32 ECE on val; null before measurement."
+        },
+        "gate_split": {
+          "type": "string",
+          "const": "val"
+        }
+      },
+      "description": "INT8 vs FP32 parity gate evaluated on val: pass when macro_f1_drop <= 0.005 and ece_increase <= 0.015; otherwise the runtime falls back to onnx_fp32."
+    },
+    "tokenization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_length", "truncation", "padding", "tokenizer_files_sha256"],
+      "properties": {
+        "max_length": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 512,
+          "description": "Tokenizer max_length; the frozen recipe uses 128 (observed train max is 98 tokens including specials)."
+        },
+        "truncation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Truncation strategy; the frozen value is longest_first."
+        },
+        "padding": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Padding strategy; dynamic padding to the longest sequence in the batch."
+        },
+        "tokenizer_files_sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"],
+          "properties": {
+            "tokenizer.json": {"$ref": "#/$defs/sha256Hex"},
+            "tokenizer_config.json": {"$ref": "#/$defs/sha256Hex"},
+            "special_tokens_map.json": {"$ref": "#/$defs/sha256Hex"}
+          },
+          "description": "SHA-256 digests of the three tokenizer files under tokenizer/; startup verifies they match the manifest."
+        }
+      },
+      "description": "Tokenization settings consumed by the serving runtime."
+    },
+    "base_model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Base model identifier, e.g. distilbert/distilbert-base-uncased."
+    },
+    "base_model_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Dataset identifier, e.g. PolyAI/banking77."
+    },
+    "dataset_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split_manifest_sha256": {"$ref": "#/$defs/sha256Hex"},
+    "config_sha256": {"$ref": "#/$defs/sha256Hex"},
+    "git_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$",
+      "description": "Git commit SHA (7-40 lowercase hex characters)."
+    },
+    "calibration_source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference to the calibration or policy source used for this model (for example the per-model routing policy path or the OOF fit description)."
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "Creation timestamp in RFC 3339 date-time format."
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "$defs": {
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "metrics", "gate_result"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path to the ONNX file relative to the model directory (for example onnx/model_int8.onnx)."
+        },
+        "exists": {
+          "type": "boolean",
+          "description": "Whether the candidate file was present at export time."
+        },
+        "metrics": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/candidateMetrics"}
+          ],
+          "description": "Val-split metrics for this candidate; null before measurement."
+        },
+        "gate_result": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/gateResult"}
+          ],
+          "description": "Per-candidate parity gate result; explicit null before measurement."
+        }
+      },
+      "description": "Single exported ONNX candidate (fp32 or int8)."
+    },
+    "candidateMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["macro_f1", "ece15", "accuracy_top1"],
+      "properties": {
+        "macro_f1": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "ece15": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "accuracy_top1": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "description": "Candidate metrics on val; each metric may be a number or null."
+    },
+    "gateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "macro_f1_drop", "ece_increase"],
+      "properties": {
+        "passed": {"type": "boolean"},
+        "macro_f1_drop": {"type": ["number", "null"]},
+        "ece_increase": {"type": ["number", "null"]}
+      },
+      "description": "Parity gate result for a candidate; deltas are FP32 - INT8 for macro_f1_drop and INT8 - FP32 for ece_increase."
+    }
+  }
+}
