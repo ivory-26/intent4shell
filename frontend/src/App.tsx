@@ -329,11 +329,38 @@ export function App() {
       </main>
 
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
-          <span>IntentFit · BANKING77 77-intent routing prototype</span>
-          <span className="font-mono-code">
-            mode={apiMode} · contract={health?.contract_version ?? "—"}
-          </span>
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
+          <span>Demo only — do not paste real personal data.</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              {apiMode === "mock"
+                ? "Mock (Illustrative)"
+                : healthStatus === "ok" && health?.status === "degraded"
+                  ? "API degraded"
+                  : healthStatus === "ok"
+                    ? `API ${health?.status ?? "ok"}`
+                    : healthStatus === "offline"
+                      ? "API unavailable"
+                      : "Checking API"}
+            </span>
+            <dl className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
+                <dt>Commit</dt>
+                <dd className="font-mono-code text-[var(--ink-secondary)]">
+                  {health?.commit_sha ? health.commit_sha.slice(0, 10) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-center gap-1">
+                <dt>Artifact</dt>
+                <dd className="font-mono-code text-[var(--ink-secondary)]">
+                  {health?.artifact_sha256 ? health.artifact_sha256.slice(0, 10) : "—"}
+                </dd>
+              </div>
+            </dl>
+            <span className="font-mono-code">
+              {`mode=${apiMode} · contract=${health?.contract_version ?? "—"}`}
+            </span>
+          </div>
         </div>
       </footer>
     </div>
