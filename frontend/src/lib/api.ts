@@ -1,3 +1,8 @@
+import {
+  buildMockCompareResponse,
+  buildMockRouteResponse,
+} from "./mockTriage";
+import type { LabelMapData, QueueMapData } from "./policyMath";
 import type {
   ApiErrorEnvelope,
   BatchRouteRequest,
@@ -215,7 +220,20 @@ export async function routeMessage(
   options?: RequestOptions,
 ): Promise<RouteResponse> {
   if (getApiMode() === "mock") {
-    return fetchMockJson<RouteResponse>("route_response.sample.json", options);
+    const [sampleRoute, sampleCompare, policy, queueMap] = await Promise.all([
+      fetchMockJson<RouteResponse>("route_response.sample.json", options),
+      fetchMockJson<CompareResponse>("compare_response.sample.json", options),
+      fetchMockJson<PolicyResponse["policy"]>("routing_policy.json", options),
+      fetchMockJson<QueueMapData>("queue_map.json", options),
+    ]);
+    return buildMockRouteResponse({
+      text: body.text,
+      model: body.model ?? "tuned",
+      sampleRoute,
+      sampleCompare,
+      policy,
+      queueMap,
+    });
   }
   return fetchJsonWithBackoff<RouteResponse>(
     `${getApiBaseUrl()}/v1/route`,
@@ -233,7 +251,19 @@ export async function compareMessage(
   options?: RequestOptions,
 ): Promise<CompareResponse> {
   if (getApiMode() === "mock") {
-    return fetchMockJson<CompareResponse>("compare_response.sample.json", options);
+    const [sampleRoute, sampleCompare, policy, queueMap] = await Promise.all([
+      fetchMockJson<RouteResponse>("route_response.sample.json", options),
+      fetchMockJson<CompareResponse>("compare_response.sample.json", options),
+      fetchMockJson<PolicyResponse["policy"]>("routing_policy.json", options),
+      fetchMockJson<QueueMapData>("queue_map.json", options),
+    ]);
+    return buildMockCompareResponse({
+      text,
+      sampleRoute,
+      sampleCompare,
+      policy,
+      queueMap,
+    });
   }
   return fetchJsonWithBackoff<CompareResponse>(
     `${getApiBaseUrl()}/v1/compare`,
@@ -244,6 +274,12 @@ export async function compareMessage(
     },
     options,
   );
+}
+
+export async function getLabelMap(
+  options?: RequestOptions,
+): Promise<LabelMapData> {
+  return fetchMockJson<LabelMapData>("label_map.json", options);
 }
 
 export async function routeBatch(
