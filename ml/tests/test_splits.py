@@ -1,0 +1,346 @@
+"""Offline CPU unit tests for contracts I/O, split invariants, and GuardedSplitLoader."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ml.src.contracts_io import (
+    ContractValidationError,
+    load_json,
+    load_yaml_config,
+    sha256_json,
+    validate_banking77_config,
+    validate_ingest_config,
+    validate_label_map,
+    validate_queue_map,
+    verify_hf_class_label_names,
+)
+from ml.src.split_guard import GuardedSplitLoader, SplitAccessError
+from ml.src.splits import (
+    EXPECTED_TEST_COUNT,
+    EXPECTED_TRAIN_COUNT,
+    SplitValidationError,
+    build_splits_manifest,
+    compute_fold_assignment_sha256,
+    compute_semantic_manifest_digest,
+    compute_stratified_split_indices,
+    make_source_id,
+    parse_source_id,
+    validate_splits_manifest,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+LABEL_MAP_PATH = REPO_ROOT / "contracts" / "label_map.json"
+QUEUE_MAP_PATH = REPO_ROOT / "contracts" / "queue_map.json"
+SPLITS_TEMPLATE_PATH = REPO_ROOT / "contracts" / "splits.json"
+SPLITS_SCHEMA_PATH = REPO_ROOT / "contracts" / "splits.schema.json"
+BANKING77_CFG_PATH = REPO_ROOT / "ml" / "configs" / "banking77.yaml"
+INGEST_CFG_PATH = REPO_ROOT / "ml" / "configs" / "ingest.yaml"
+
+
+def _synthetic_train_labels() -> list[int]:
+    """Build deterministic 10,003-row imbalanced 77-class labels matching production counts."""
+    base, remainder = divmod(EXPECTED_TRAIN_COUNT, 77)
+    counts = [base + (1 if cls < remainder else 0) for cls in range(77)]
+    labels: list[int] = []
+    for cls, count in enumerate(counts):
+        labels.extend([cls] * count)
+    assert len(labels) == EXPECTED_TRAIN_COUNT
+    return labels
+
+
+@pytest.fixture(scope="module")
+def synthetic_manifest() -> dict[str, Any]:
+    manifest, _fit_idx, _val_idx = build_splits_manifest(
+        _synthetic_train_labels(),
+        EXPECTED_TEST_COUNT,
+        generated_at="2026-12-24T00:00:00Z",
+        schema_path=SPLITS_SCHEMA_PATH,
+    )
+    return manifest
+
+
+def test_real_contract_maps_and_quirky_labels() -> None:
+    label_map = load_json(LABEL_MAP_PATH)
+    queue_map = load_json(QUEUE_MAP_PATH)
+    id2label = validate_label_map(label_map)
+    itq = validate_queue_map(queue_map, label_map=label_map)
+    assert len(id2label) == 77
+    assert len(itq) == 77
+    assert id2label["51"] == "Refund_not_showing_up"
+    assert id2label["53"] == "reverted_card_payment?"
+    hf_names = [id2label[str(i)] for i in range(77)]
+    verify_hf_class_label_names(hf_names, label_map)
+
+
+def test_quirky_label_case_punctuation_and_order_rejected() -> None:
+    label_map = load_json(LABEL_MAP_PATH)
+    id2label = validate_label_map(label_map)
+    base_names = [id2label[str(i)] for i in range(77)]
+
+    lower_refund = list(base_names)
+    lower_refund[51] = "refund_not_showing_up"
+    with pytest.raises(ContractValidationError, match="Label mismatch"):
+        verify_hf_class_label_names(lower_refund, label_map)
+
+    no_qmark = list(base_names)
+    no_qmark[53] = "reverted_card_payment"
+    with pytest.raises(ContractValidationError, match="Label mismatch"):
+        verify_hf_class_label_names(no_qmark, label_map)
+
+    swapped = list(base_names)
+    swapped[0], swapped[1] = swapped[1], swapped[0]
+    with pytest.raises(ContractValidationError, match="Label mismatch"):
+        verify_hf_class_label_names(swapped, label_map)
+
+    tampered = copy.deepcopy(label_map)
+    tampered["id2label"]["51"] = "refund_not_showing_up"
+    tampered["label2id"].pop("Refund_not_showing_up")
+    tampered["label2id"]["refund_not_showing_up"] = 51
+    tampered["label_map_sha256"] = sha256_json(tampered["id2label"])
+    with pytest.raises(ContractValidationError, match="Quirky label mismatch"):
+        validate_label_map(tampered)
+
+
+def test_queue_map_rejects_unknown_label_or_bad_hash() -> None:
+    label_map = load_json(LABEL_MAP_PATH)
+    queue_map = load_json(QUEUE_MAP_PATH)
+
+    bad_label = copy.deepcopy(queue_map)
+    q = bad_label["intent_to_queue"].pop("Refund_not_showing_up")
+    bad_label["intent_to_queue"]["refund_not_showing_up"] = q
+    with pytest.raises(ContractValidationError, match="77/77"):
+        validate_queue_map(bad_label, label_map=label_map)
+
+    bad_hash = copy.deepcopy(queue_map)
+    bad_hash["queue_map_sha256"] = "0" * 64
+    with pytest.raises(ContractValidationError, match="queue_map_sha256 mismatch"):
+        validate_queue_map(bad_hash, label_map=label_map)
+
+
+def test_configs_validate_and_reject_invalid_values() -> None:
+    b_cfg = load_yaml_config(BANKING77_CFG_PATH)
+    i_cfg = load_yaml_config(INGEST_CFG_PATH)
+    validate_banking77_config(b_cfg)
+    validate_ingest_config(i_cfg)
+
+    bad_b = copy.deepcopy(b_cfg)
+    bad_b["dataset"]["train_file"] = "data/test-00000-of-00001.parquet"
+    with pytest.raises(ContractValidationError, match="training file"):
+        validate_banking77_config(bad_b)
+
+    bad_b2 = copy.deepcopy(b_cfg)
+    bad_b2["model"]["revision"] = "main"
+    with pytest.raises(ContractValidationError, match="40-char"):
+        validate_banking77_config(bad_b2)
+
+    bad_i = copy.deepcopy(i_cfg)
+    bad_i["used_for_training"] = True
+    with pytest.raises(ContractValidationError, match="evaluation_only"):
+        validate_ingest_config(bad_i)
+
+
+def test_splits_template_passes_pending_only_and_fails_complete() -> None:
+    template = load_json(SPLITS_TEMPLATE_PATH)
+    validate_splits_manifest(template, schema_path=SPLITS_SCHEMA_PATH, require_complete=False)
+    with pytest.raises(SplitValidationError, match="must be 'complete'"):
+        validate_splits_manifest(template, schema_path=SPLITS_SCHEMA_PATH, require_complete=True)
+
+
+def test_tiny_stratified_split_indices_deterministic() -> None:
+    labels = [cls for cls in range(5) for _ in range(12)]
+    fit1, val1, folds1 = compute_stratified_split_indices(labels, val_size=10, n_folds=5, seed=42)
+    fit2, val2, folds2 = compute_stratified_split_indices(labels, val_size=10, n_folds=5, seed=42)
+    assert (fit1, val1, folds1) == (fit2, val2, folds2)
+    assert len(fit1) == 50 and len(val1) == 10
+    assert not (set(fit1) & set(val1))
+    assert set(fit1) | set(val1) == set(range(60))
+    flat_folds = [i for f in folds1 for i in f]
+    assert len(flat_folds) == 50 and set(flat_folds) == set(fit1)
+
+
+def test_manifest_deterministic_across_timestamps(synthetic_manifest: dict[str, Any]) -> None:
+    labels = _synthetic_train_labels()
+    second, _fit2, _val2 = build_splits_manifest(
+        labels,
+        EXPECTED_TEST_COUNT,
+        generated_at="2026-12-25T12:34:56Z",
+        schema_path=SPLITS_SCHEMA_PATH,
+    )
+    assert second["roles"]["val"]["ids"] == synthetic_manifest["roles"]["val"]["ids"]
+    assert second["roles"]["train_fit"]["ids"] == synthetic_manifest["roles"]["train_fit"]["ids"]
+    assert second["roles"]["test"]["ids"] == synthetic_manifest["roles"]["test"]["ids"]
+    assert second["folds"] == synthetic_manifest["folds"]
+    assert second["split_manifest_sha256"] == synthetic_manifest["split_manifest_sha256"]
+    fold_sizes = [len(f["ids"]) for f in synthetic_manifest["folds"]["folds"]]
+    assert sorted(fold_sizes) == [1800, 1800, 1801, 1801, 1801]
+
+
+def test_source_id_format_and_validation() -> None:
+    sid = make_source_id("train", 7)
+    assert sid == "banking77:train:00007"
+    assert parse_source_id(sid) == ("train", 7)
+    with pytest.raises(SplitValidationError, match="Malformed split ID"):
+        parse_source_id("banking77:val:00007")
+    with pytest.raises(ValueError, match="Unsupported source split"):
+        make_source_id("val", 0)
+
+
+def _rehash_manifest(m: dict[str, Any]) -> dict[str, Any]:
+    for role in ("val", "train_fit", "test"):
+        m["roles"][role]["ids_sha256"] = sha256_json(m["roles"][role]["ids"])
+    for f in m["folds"]["folds"]:
+        f["ids_sha256"] = sha256_json(f["ids"])
+    m["folds"]["fold_assignment_sha256"] = compute_fold_assignment_sha256(m["folds"]["folds"])
+    m["split_manifest_sha256"] = compute_semantic_manifest_digest(m)
+    return m
+
+
+def test_validator_rejects_corrupt_hashes_overlaps_and_tampered_roles(
+    synthetic_manifest: dict[str, Any],
+) -> None:
+    # Corrupt role hash
+    bad_hash = copy.deepcopy(synthetic_manifest)
+    bad_hash["roles"]["val"]["ids_sha256"] = "a" * 64
+    with pytest.raises(SplitValidationError, match="ids_sha256 mismatch"):
+        validate_splits_manifest(bad_hash, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Duplicate ID in val (rehashed)
+    dup_val = copy.deepcopy(synthetic_manifest)
+    dup_val["roles"]["val"]["ids"][0] = dup_val["roles"]["val"]["ids"][1]
+    _rehash_manifest(dup_val)
+    with pytest.raises(SplitValidationError, match="duplicate IDs"):
+        validate_splits_manifest(dup_val, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Missing/foreign test ID sneaked into train_fit (even when rehashed!)
+    leaked = copy.deepcopy(synthetic_manifest)
+    leaked["roles"]["train_fit"]["ids"][0] = leaked["roles"]["test"]["ids"][0]
+    _rehash_manifest(leaked)
+    with pytest.raises(SplitValidationError, match="foreign source split"):
+        validate_splits_manifest(leaked, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Fold overlap (even when rehashed)
+    overlap = copy.deepcopy(synthetic_manifest)
+    overlap["folds"]["folds"][0]["ids"][0] = overlap["folds"]["folds"][1]["ids"][0]
+    _rehash_manifest(overlap)
+    with pytest.raises(SplitValidationError, match="overlaps"):
+        validate_splits_manifest(overlap, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Tampered role policy (even when rehashed)
+    tampered_policy = copy.deepcopy(synthetic_manifest)
+    tampered_policy["roles"]["test"]["allowed_uses"].append("model_training")
+    _rehash_manifest(tampered_policy)
+    with pytest.raises(SplitValidationError, match="Tampered role policy"):
+        validate_splits_manifest(tampered_policy, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Out-of-bounds train index (even when rehashed)
+    oob = copy.deepcopy(synthetic_manifest)
+    oob["roles"]["val"]["ids"][0] = make_source_id("train", EXPECTED_TRAIN_COUNT)
+    _rehash_manifest(oob)
+    with pytest.raises(SplitValidationError, match="out-of-bounds"):
+        validate_splits_manifest(oob, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Missing coverage (valid train ID swapped so one index vanishes, even when rehashed)
+    val_id_in_fold = copy.deepcopy(synthetic_manifest)
+    val_id_in_fold["folds"]["folds"][0]["ids"][0] = synthetic_manifest["roles"]["val"]["ids"][0]
+    _rehash_manifest(val_id_in_fold)
+    with pytest.raises(SplitValidationError, match="non-train_fit ID"):
+        validate_splits_manifest(val_id_in_fold, schema_path=SPLITS_SCHEMA_PATH)
+
+    # Corrupt fold_assignment_sha256 and split_manifest_sha256
+    bad_fa = copy.deepcopy(synthetic_manifest)
+    bad_fa["folds"]["fold_assignment_sha256"] = "c" * 64
+    with pytest.raises(SplitValidationError, match="fold_assignment_sha256 mismatch"):
+        validate_splits_manifest(bad_fa, schema_path=SPLITS_SCHEMA_PATH)
+
+    bad_root = copy.deepcopy(synthetic_manifest)
+    bad_root["split_manifest_sha256"] = "d" * 64
+    with pytest.raises(SplitValidationError, match="split_manifest_sha256 mismatch"):
+        validate_splits_manifest(bad_root, schema_path=SPLITS_SCHEMA_PATH)
+
+
+def test_guarded_loader_blocks_val_train_fit_cross_leak(
+    synthetic_manifest: dict[str, Any],
+) -> None:
+    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    val_leak_id = synthetic_manifest["roles"]["val"]["ids"][0]
+    fit_leak_id = synthetic_manifest["roles"]["train_fit"]["ids"][0]
+
+    with pytest.raises(SplitAccessError, match="leak val IDs into train_fit"):
+        loader.load_examples(
+            "model_training",
+            lambda ids: [{"id": val_leak_id}] + [{"id": sid} for sid in ids[1:]],
+        )
+
+    with pytest.raises(SplitAccessError, match="leak train_fit IDs into val"):
+        loader.load_examples(
+            "int8_parity_gate",
+            lambda ids: [{"id": fit_leak_id}] + [{"id": sid} for sid in ids[1:]],
+        )
+
+    # Unknown / missing ID substitution must also fail post-check.
+    with pytest.raises(SplitAccessError, match="do not exactly match"):
+        loader.load_examples(
+            "int8_parity_gate",
+            lambda ids: [{"id": sid} for sid in ids[:-1]],
+        )
+
+
+def test_guarded_loader_blocks_forbidden_access_before_reader(
+    synthetic_manifest: dict[str, Any],
+) -> None:
+    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    called = False
+
+    def spy_reader(ids: tuple[str, ...]) -> list[dict[str, str]]:
+        nonlocal called
+        called = True
+        return [{"id": sid} for sid in ids]
+
+    for bad_purpose in (
+        "single_reporting_pass_after_freeze",
+        "test",
+        "unknown_purpose",
+        "headline_reporting",
+    ):
+        with pytest.raises(SplitAccessError):
+            loader.load_examples(bad_purpose, spy_reader)
+        assert called is False
+
+    # Wrong role for purpose must fail BEFORE reader executes.
+    with pytest.raises(SplitAccessError):
+        loader.load_examples("model_training", spy_reader, role="val")
+    assert called is False
+    with pytest.raises(SplitAccessError):
+        loader.load_examples("int8_parity_gate", spy_reader, role="train_fit")
+    assert called is False
+    with pytest.raises(SplitAccessError):
+        loader.load_examples("model_training", spy_reader, role="test")
+    assert called is False
+    with pytest.raises(SplitAccessError):
+        loader.load_examples("int8_parity_gate", spy_reader, fold=0)
+    assert called is False
+
+    # Valid fold holdout call works and fit/holdout are disjoint.
+    fit_ids, holdout_ids = loader.get_fold_ids(2)
+    assert not (set(fit_ids) & set(holdout_ids))
+    records = loader.load_examples("oof_calibration", spy_reader, fold=2, fold_part="holdout")
+    assert called is True
+    assert len(records) == len(holdout_ids)
+
+    # Reader returning test or val leakage inside train_fit must fail post-check.
+    test_leak_id = synthetic_manifest["roles"]["test"]["ids"][0]
+    with pytest.raises(SplitAccessError, match="sealed test IDs"):
+        loader.load_examples(
+            "model_training",
+            lambda ids: [{"id": test_leak_id}] + [{"id": sid} for sid in ids[1:]],
+        )
+
+    # Metadata-only helper exposes no row IDs.
+    meta = loader.get_sealed_test_metadata()
+    assert meta["count"] == EXPECTED_TEST_COUNT
+    assert "ids" not in meta
