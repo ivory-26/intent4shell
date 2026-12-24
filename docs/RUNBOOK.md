@@ -74,7 +74,9 @@ only on OOF; augmentation only on training folds. Export gate: ΔMacro-F1 ≤ 0.
 pip install -r backend/requirements.prod.txt
 INFERENCE_STUB=true FEEDBACK_STORAGE=disabled uvicorn backend.app.main:app --port 8000
 # live: INFERENCE_STUB=false RUNTIME_MODE=auto ARTIFACTS_DIR=./artifacts CONTRACTS_DIR=./contracts
-pytest backend/tests -q        # stub-mode unit tests + router/precedence/caps/report/feedback tests
+INFERENCE_STUB=true FEEDBACK_STORAGE=disabled pytest backend/tests -q   # CI-ready stub suite (live parity skips if artifacts absent)
+sh scripts/curl_smoke.sh http://127.0.0.1:8000                          # quick endpoint smoke check
+python scripts/demo_reset.py                                            # clears SQLite DB; pass --api-url to reset live overlays
 ```
 
 Single worker only (in-memory overlay, micro-batcher, Prometheus registry, single SQLite writer).
