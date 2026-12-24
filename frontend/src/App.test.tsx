@@ -38,7 +38,7 @@ describe("App shell", () => {
 
     renderApp();
 
-    // Landing shell shows minimal bar (no console tab strip / mock sign / Commit-Artifact / Demo only)
+    // Landing shell shows minimal bar (no console tab strip / Commit-Artifact / Demo only / mock badge in live mode)
     expect(screen.getByRole("link", { name: /skip to main content/i })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
     expect(screen.queryByTestId("landing-mock-indicator")).toBeNull();
@@ -50,8 +50,12 @@ describe("App shell", () => {
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
-    expect(screen.queryByText("Commit")).toBeNull();
-    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+    expect(screen.getByText("Commit")).toBeTruthy();
+    expect(screen.getByText("Artifact")).toBeTruthy();
+    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("API ok")).toBeTruthy();
+    });
 
     fireEvent.click(screen.getByRole("tab", { name: "Batch" }));
     expect(window.location.hash).toBe("#batch");
@@ -122,7 +126,7 @@ describe("App shell", () => {
     expect(triage.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("hides mock sign on landing and shows mock banner inside console mode", async () => {
+  it("shows subtle mock indicator on landing and full mock chrome in console mode", async () => {
     vi.stubEnv("VITE_API_MODE", "mock");
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ status: "ok" }), {
@@ -133,24 +137,75 @@ describe("App shell", () => {
 
     renderApp();
 
-    // Landing hides mock sign completely
-    expect(screen.queryByTestId("landing-mock-indicator")).toBeNull();
+    // Landing shows understated inline mock indicator, not full amber console banner
+    expect(screen.getByTestId("landing-mock-indicator")).toBeTruthy();
     expect(
       screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
     ).toBeNull();
 
-    // Entering console shows top mock banner without redundant badge/commit row
+    // Entering console shows full mock banner, badge, provenance, and Demo only notice
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     await waitFor(() => {
       expect(
         screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
       ).toBeTruthy();
     });
-    expect(screen.queryByText("Mock (Illustrative)")).toBeNull();
-    expect(screen.queryByText("Commit")).toBeNull();
+    expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
+    expect(screen.getByText("Commit")).toBeTruthy();
+    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
   });
 
-  it("shows offline banner when healthz fails in console mode", async () => {
+  it("shows degraded badge when healthz reports degraded", async () => {
+    window.location.hash = "#triage";
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "degraded" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    renderApp();
+
+    await waitFor(() => {
+      expect(screen.getByText("API degraded")).toBeTruthy();
+    });
+  });
+
+  it("keeps theme state synced between console and landing shells", async () => {
+    window.location.hash = "#triage";
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
+
+    // Toggle to dark inside console
+    const consoleToggle = screen.getByRole("button", { name: /switch to dark mode/i });
+    fireEvent.click(consoleToggle);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    // Return to landing and verify toggle icon/label reflects dark mode
+    fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
+    expect(window.location.hash).toBe("#overview");
+    const landingToggle = screen.getByRole("button", { name: /switch to light mode/i });
+    expect(landingToggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows unavailable state when healthz fails in console mode", async () => {
     window.location.hash = "#triage";
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
@@ -158,7 +213,8 @@ describe("App shell", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("API unavailable")).toBeTruthy();
     });
+    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
   });
 });

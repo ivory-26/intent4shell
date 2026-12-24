@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { ArrowRight, Moon, Sun } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -56,6 +57,7 @@ export function App() {
     "loading",
   );
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
+  const reducedMotion = Boolean(useReducedMotion());
 
   const toggleTheme = () => {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
@@ -128,14 +130,39 @@ export function App() {
         </a>
 
         <header className="sticky top-0 z-50 h-[56px] w-full border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm">
-          <div className="flex h-full w-full items-center justify-between px-5 sm:px-8">
-            <button
-              type="button"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="min-h-[44px] cursor-pointer font-mono-code text-xs font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80 sm:text-sm"
-            >
-              IntentFit
-            </button>
+          <div className="flex h-full w-full items-center justify-between gap-2 px-4 sm:px-8">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const prefersReduced =
+                    reducedMotion ||
+                    (typeof window !== "undefined" &&
+                      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+                  window.scrollTo({
+                    top: 0,
+                    behavior: prefersReduced ? "auto" : "smooth",
+                  });
+                }}
+                className="min-h-[44px] cursor-pointer font-mono-code text-xs font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80 sm:text-sm"
+              >
+                IntentFit
+              </button>
+              {apiMode === "mock" ? (
+                <span
+                  data-testid="landing-mock-indicator"
+                  title="Mock mode — illustrative data"
+                  aria-label="Mock mode — illustrative data"
+                  className="inline-flex shrink-0 items-center gap-1 font-mono-code text-[10px] font-medium uppercase tracking-wider text-[var(--ink-muted)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--verdict-assist-border)]"
+                  />
+                  Mock
+                </span>
+              ) : null}
+            </div>
 
             <div className="inline-flex items-stretch gap-0">
               <a
@@ -201,6 +228,8 @@ export function App() {
         apiMode={apiMode}
         health={health}
         healthStatus={healthStatus}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigateHome={() => selectTab("overview")}
       />
 
