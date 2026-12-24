@@ -398,6 +398,21 @@ class PolicySnapshot:
     policy: RoutingPolicy
 
 
+def _prune_empty_mappings(patch: Mapping[str, Any]) -> dict[str, Any]:
+    """Recursively drop ``None`` values and mappings with no leaf overrides."""
+    cleaned: dict[str, Any] = {}
+    for key, value in patch.items():
+        if value is None:
+            continue
+        if isinstance(value, Mapping):
+            nested = _prune_empty_mappings(value)
+            if nested:
+                cleaned[key] = nested
+        else:
+            cleaned[key] = value
+    return cleaned
+
+
 def _deep_merge(base: dict[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
     merged = dict(base)
     for key, value in patch.items():
@@ -447,7 +462,8 @@ class PolicyManager:
         )
 
     def apply_overlay(self, request: PolicyOverlayRequest) -> PolicySnapshot:
-        patch = request.model_dump(exclude={"model"}, exclude_none=True)
+        raw_patch = request.model_dump(exclude={"model"}, exclude_none=True)
+        patch = _prune_empty_mappings(raw_patch)
         if not patch:
             raise PolicyValidationError("Policy overlay must specify at least one field to update.")
         model = request.model
@@ -484,4 +500,7 @@ def verify_admin_token(provided: str | None, expected: str | None) -> bool:
         return True
     if not provided:
         return False
-    return hmac.compare_digest(provided.strip(), expected.strip())
+    return hmac.compare_digest(
+        provided.strip().encode("utf-8"),
+        expected.strip().encode("utf-8"),
+    )

@@ -188,9 +188,17 @@ def test_policy_manager_overlay_isolation_bounds_versioning_and_reset() -> None:
     assert initial.policy_overridden is False
     assert initial.overlay_version == "none"
 
-    # Empty overlay rejected.
-    with pytest.raises(PolicyValidationError, match="at least one field"):
-        mgr.apply_overlay(PolicyOverlayRequest(model="tuned"))
+    # Empty overlay and empty nested sections must all be rejected without bumping version.
+    for empty_req in (
+        PolicyOverlayRequest(model="tuned"),
+        PolicyOverlayRequest(model="tuned", tier_thresholds={}),
+        PolicyOverlayRequest(model="tuned", tier_thresholds={"HIGH": {}}),
+        PolicyOverlayRequest(model="tuned", cost_matrix={"wrong_auto_route": {}}),
+    ):
+        with pytest.raises(PolicyValidationError, match="at least one field"):
+            mgr.apply_overlay(empty_req)
+    assert mgr.snapshot("tuned").policy_overridden is False
+    assert mgr.snapshot("tuned").overlay_version == "none"
 
     # Out-of-bounds value rejected by Pydantic.
     with pytest.raises(ValidationError):
@@ -282,4 +290,6 @@ def test_compute_delta_flags_and_admin_token_guard() -> None:
     assert verify_admin_token("", "") is True
     assert verify_admin_token(None, "secret-token") is False
     assert verify_admin_token("wrong", "secret-token") is False
+    assert verify_admin_token("tökén-✓", "secret-token") is False
+    assert verify_admin_token("tökén-✓", "tökén-✓") is True
     assert verify_admin_token("secret-token", "secret-token") is True
