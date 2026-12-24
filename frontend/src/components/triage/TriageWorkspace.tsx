@@ -260,28 +260,36 @@ export function TriageWorkspace() {
             <button
               type="button"
               aria-pressed={runMode === "tuned"}
+              aria-label="Tuned (calibrated, T fit on OOF)"
               onClick={() => handleModeChange("tuned")}
               className={cn(
-                "min-h-[44px] rounded-[var(--radius-xs)] px-3 text-xs font-medium cursor-pointer",
+                "min-h-[44px] rounded-[var(--radius-xs)] px-2.5 py-1 text-left text-xs font-medium cursor-pointer",
                 runMode === "tuned"
                   ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]"
                   : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent",
               )}
             >
-              Tuned
+              <span className="block leading-tight">Tuned</span>
+              <span className="block text-[11px] font-normal text-[var(--ink-muted)] leading-tight truncate">
+                calibrated, T fit on OOF
+              </span>
             </button>
             <button
               type="button"
               aria-pressed={runMode === "compare"}
+              aria-label="Compare vs Vanilla fine-tune (Rung 0, raw softmax)"
               onClick={() => handleModeChange("compare")}
               className={cn(
-                "min-h-[44px] rounded-[var(--radius-xs)] px-3 text-xs font-medium cursor-pointer",
+                "min-h-[44px] rounded-[var(--radius-xs)] px-2.5 py-1 text-left text-xs font-medium cursor-pointer",
                 runMode === "compare"
                   ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]"
                   : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent",
               )}
             >
-              Compare Baseline
+              <span className="block leading-tight">Compare Baseline</span>
+              <span className="block text-[11px] font-normal text-[var(--ink-muted)] leading-tight truncate">
+                Vanilla fine-tune (Rung 0)
+              </span>
             </button>
           </div>
 
@@ -365,6 +373,7 @@ export function TriageWorkspace() {
           <>
             <VerdictStrip
               response={routeResult}
+              requestText={text}
               intentLabels={availableLabels}
               feedback={feedback}
               onConfirm={() => void handleConfirm()}

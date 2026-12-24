@@ -1,5 +1,7 @@
+import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import * as m from "motion/react-m";
 import { TelemetryNumber } from "@/components/TelemetryNumber";
+import { cn } from "@/lib/utils";
 import type { RouteResponse } from "@/lib/types";
 
 export interface ProbabilityLedgerProps {
@@ -96,6 +98,38 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
                 format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
               />
             </dd>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 py-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-[var(--radius-xs)] border px-1.5 py-0.5 font-mono-code text-[12px]",
+                signals.oos_flagged
+                  ? "border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] text-[var(--verdict-escalate-fg)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+              )}
+            >
+              {signals.oos_flagged ? (
+                <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{`OOS: ${signals.oos_flagged ? "flagged" : "clear"}`}</span>
+            </span>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-[var(--radius-xs)] border px-1.5 py-0.5 font-mono-code text-[12px]",
+                signals.cross_queue_conflict
+                  ? "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+              )}
+            >
+              {signals.cross_queue_conflict ? (
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{`Cross-queue: ${signals.cross_queue_conflict ? "conflict" : "clear"}`}</span>
+            </span>
           </div>
           <div className="flex flex-col gap-1 py-1.5">
             <dt className="text-[var(--ink-secondary)]">Reason Codes</dt>

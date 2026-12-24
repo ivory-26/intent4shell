@@ -193,6 +193,9 @@ describe("TriageWorkspace QA", () => {
     expect(screen.getAllByText("93.0%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("18.4 ms").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Top-3 Calibrated Intents")).toBeTruthy();
+    expect(screen.getByText("needs_review: no")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy JSON" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy curl" })).toBeTruthy();
 
     const textarea = screen.getByLabelText("Customer message");
     fireEvent.change(textarea, { target: { value: "My card got stuck in an ATM" } });
@@ -240,7 +243,7 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: "Compare Baseline" }));
+    fireEvent.click(screen.getByRole("button", { name: /vanilla fine-tune/i }));
     fireEvent.click(screen.getByRole("button", { name: /borderline exchange/i }));
 
     await waitFor(() => {

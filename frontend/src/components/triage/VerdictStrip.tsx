@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Copy,
   Loader2,
   Pencil,
   ShieldAlert,
+  Terminal,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -23,6 +25,7 @@ export interface FeedbackState {
 
 export interface VerdictStripProps {
   response: RouteResponse;
+  requestText?: string;
   intentLabels: string[];
   feedback: FeedbackState;
   onConfirm: () => void;
@@ -69,6 +72,7 @@ function riskChipClass(tier: RiskTier): string {
 
 export function VerdictStrip({
   response,
+  requestText = "",
   intentLabels,
   feedback,
   onConfirm,
@@ -78,13 +82,29 @@ export function VerdictStrip({
   const [filter, setFilter] = useState("");
   const [selectedIntent, setSelectedIntent] = useState("");
   const [note, setNote] = useState("");
+  const [copied, setCopied] = useState<"json" | "curl" | null>(null);
 
   useEffect(() => {
     setOverrideOpen(false);
     setFilter("");
     setSelectedIntent("");
     setNote("");
+    setCopied(null);
   }, [response.request_id, response.model]);
+
+  const handleCopy = async (kind: "json" | "curl") => {
+    const content =
+      kind === "json"
+        ? JSON.stringify(response, null, 2)
+        : `curl -X POST http://localhost:8000/v1/route -H "Content-Type: application/json" -d '${JSON.stringify({ text: requestText || response.predicted_intent, model: response.model }).replace(/'/g, "'\\''")}'`;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 1600);
+    } catch {
+      // Clipboard API unavailable in restricted contexts
+    }
+  };
 
   const overrideOptions = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -141,7 +161,12 @@ export function VerdictStrip({
                   {`${response.risk_tier} RISK`}
                 </span>
                 <span className="font-mono-code text-[12px] text-[var(--ink-muted)]">
-                  {response.model === "tuned" ? "tuned" : "baseline"}
+                  {`needs_review: ${response.needs_review ? "yes" : "no"}`}
+                </span>
+                <span className="font-mono-code text-[12px] text-[var(--ink-muted)]">
+                  {response.model === "tuned"
+                    ? "Tuned (calibrated, T fit on OOF)"
+                    : "Vanilla fine-tune (Rung 0, raw softmax)"}
                 </span>
               </div>
 
@@ -213,6 +238,26 @@ export function VerdictStrip({
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Override</span>
               </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void handleCopy("json")}
+                className="min-h-[44px] px-2.5 text-xs"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copied === "json" ? "Copied JSON" : "Copy JSON"}</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void handleCopy("curl")}
+                className="min-h-[44px] px-2.5 text-xs"
+              >
+                <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copied === "curl" ? "Copied curl" : "Copy curl"}</span>
+              </Button>
             </div>
 
             <div className="text-[12px]">
@@ -266,7 +311,7 @@ export function VerdictStrip({
                 </label>
               </div>
               <label className="flex flex-col gap-1 text-[12px] text-[var(--ink-secondary)]">
-                <span>Operator note (optional, max 500 chars)</span>
+                <span>Operator note (optional, max 500 chars — do not include PII)</span>
                 <input
                   type="text"
                   maxLength={500}
