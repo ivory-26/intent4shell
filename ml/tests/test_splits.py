@@ -19,10 +19,15 @@ from ml.src.contracts_io import (
     validate_queue_map,
     verify_hf_class_label_names,
 )
-from ml.src.split_guard import GuardedSplitLoader, SplitAccessError
+from ml.src.split_guard import (
+    PURPOSE_TO_FOLD_PART,
+    GuardedSplitLoader,
+    SplitAccessError,
+)
 from ml.src.splits import (
     EXPECTED_TEST_COUNT,
     EXPECTED_TRAIN_COUNT,
+    ROLE_POLICIES,
     SplitValidationError,
     build_splits_manifest,
     compute_fold_assignment_sha256,
@@ -344,3 +349,155 @@ def test_guarded_loader_blocks_forbidden_access_before_reader(
     meta = loader.get_sealed_test_metadata()
     assert meta["count"] == EXPECTED_TEST_COUNT
     assert "ids" not in meta
+
+
+def test_fold_partition_policy_across_all_folds_and_purposes(
+    synthetic_manifest: dict[str, Any],
+) -> None:
+    assert set(PURPOSE_TO_FOLD_PART) == set(ROLE_POLICIES["train_fit"]["allowed_uses"])
+    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    val_set = frozenset(synthetic_manifest["roles"]["val"]["ids"])
+    test_set = frozenset(synthetic_manifest["roles"]["test"]["ids"])
+    train_fit_set = frozenset(synthetic_manifest["roles"]["train_fit"]["ids"])
+
+    fit_only_purposes = ("model_training", "augmentation")
+    holdout_only_purposes = (
+        "oof_calibration",
+        "oof_threshold_fitting",
+        "oof_energy_quantile",
+        "error_taxonomy",
+        "noisy_label_audit",
+    )
+
+    for fold in range(5):
+        fit_ids, holdout_ids = loader.get_fold_ids(fold)
+        fit_set = frozenset(fit_ids)
+        hold_set = frozenset(holdout_ids)
+        assert not (fit_set & hold_set)
+        assert (fit_set | hold_set) == train_fit_set
+        assert not (fit_set & val_set) and not (fit_set & test_set)
+        assert not (hold_set & val_set) and not (hold_set & test_set)
+        assert len(holdout_ids) in (1800, 1801)
+        assert len(fit_ids) + len(holdout_ids) == 9003
+
+        # Fit-only purposes: omitted fold_part resolves to FIT; explicit holdout fails pre-reader.
+        for purpose in fit_only_purposes:
+            recs_default = loader.load_examples(
+                purpose, lambda ids: [{"id": sid} for sid in ids], fold=fold
+            )
+            assert frozenset(r["id"] for r in recs_default) == fit_set
+
+            recs_explicit = loader.load_examples(
+                purpose, lambda ids: [{"id": sid} for sid in ids], fold=fold, fold_part="fit"
+            )
+            assert frozenset(r["id"] for r in recs_explicit) == fit_set
+
+            called = False
+
+            def spy_forbidden_holdout(ids: tuple[str, ...]) -> list[dict[str, str]]:
+                nonlocal called
+                called = True
+                return [{"id": sid} for sid in ids]
+
+            with pytest.raises(SplitAccessError, match="forbidden for purpose"):
+                loader.load_examples(purpose, spy_forbidden_holdout, fold=fold, fold_part="holdout")
+            assert called is False
+
+        # Holdout-only OOF purposes: omitted resolves to HOLDOUT; explicit fit fails pre-reader.
+        for purpose in holdout_only_purposes:
+            recs_default = loader.load_examples(
+                purpose, lambda ids: [{"id": sid} for sid in ids], fold=fold
+            )
+            assert frozenset(r["id"] for r in recs_default) == hold_set
+
+            recs_explicit = loader.load_examples(
+                purpose, lambda ids: [{"id": sid} for sid in ids], fold=fold, fold_part="holdout"
+            )
+            assert frozenset(r["id"] for r in recs_explicit) == hold_set
+
+            called = False
+
+            def spy_forbidden_fit(ids: tuple[str, ...]) -> list[dict[str, str]]:
+                nonlocal called
+                called = True
+                return [{"id": sid} for sid in ids]
+
+            with pytest.raises(SplitAccessError, match="forbidden for purpose"):
+                loader.load_examples(purpose, spy_forbidden_fit, fold=fold, fold_part="fit")
+            assert called is False
+
+
+def test_fold_part_edge_cases_and_full_train_fit_workflows(
+    synthetic_manifest: dict[str, Any],
+) -> None:
+    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    called = False
+
+    def spy_reader(ids: tuple[str, ...]) -> list[dict[str, str]]:
+        nonlocal called
+        called = True
+        return [{"id": sid} for sid in ids]
+
+    # fold_part without fold must always fail before reader.
+    for bad_part in ("fit", "holdout", "bogus", ""):
+        with pytest.raises(SplitAccessError, match="without an explicit fold"):
+            loader.load_examples("model_training", spy_reader, fold_part=bad_part)
+        assert called is False
+
+    # Invalid fold_part values with fold must fail before reader.
+    for bad_part in ("bogus", "", "train", 123):
+        with pytest.raises(SplitAccessError, match="Unknown fold_part"):
+            loader.load_examples("model_training", spy_reader, fold=0, fold_part=bad_part)  # type: ignore[arg-type]
+        assert called is False
+
+    # Selection (val) purposes reject fold and fold_part before reader.
+    for val_purpose in ROLE_POLICIES["val"]["allowed_uses"]:
+        with pytest.raises(SplitAccessError):
+            loader.load_examples(val_purpose, spy_reader, fold=0)
+        assert called is False
+        with pytest.raises(SplitAccessError):
+            loader.load_examples(val_purpose, spy_reader, fold_part="holdout")
+        assert called is False
+
+    # Full train_fit workflows (no fold) remain valid.
+    for purpose in ("model_training", "augmentation", "oof_calibration", "error_taxonomy"):
+        called = False
+        recs = loader.load_examples(purpose, spy_reader)
+        assert called is True
+        assert len(recs) == 9003
+
+
+def test_verify_oof_prediction_provenance(synthetic_manifest: dict[str, Any]) -> None:
+    loader = GuardedSplitLoader(synthetic_manifest, schema_path=SPLITS_SCHEMA_PATH)
+    valid_oof = {fold: loader.get_fold_ids(fold)[1] for fold in range(5)}
+    loader.verify_oof_prediction_provenance(valid_oof)
+
+    # Partial fold map allowed only when require_full_coverage=False.
+    partial = {0: valid_oof[0]}
+    loader.verify_oof_prediction_provenance(partial, require_full_coverage=False)
+    with pytest.raises(SplitAccessError, match="cover every train_fit row"):
+        loader.verify_oof_prediction_provenance(partial, require_full_coverage=True)
+
+    # In-fold fit row sneaked into holdout OOF predictions must fail.
+    fit_leak = dict(valid_oof)
+    fit_leak[0] = (loader.get_fold_ids(0)[0][0], *valid_oof[0][1:])
+    with pytest.raises(SplitAccessError, match="in-fold fit IDs"):
+        loader.verify_oof_prediction_provenance(fit_leak)
+
+    # Sealed test ID sneaked into OOF predictions must fail.
+    test_leak = dict(valid_oof)
+    test_leak[1] = (synthetic_manifest["roles"]["test"]["ids"][0], *valid_oof[1][1:])
+    with pytest.raises(SplitAccessError, match="sealed test IDs"):
+        loader.verify_oof_prediction_provenance(test_leak)
+
+    # Val ID sneaked into OOF predictions must fail.
+    val_leak = dict(valid_oof)
+    val_leak[2] = (synthetic_manifest["roles"]["val"]["ids"][0], *valid_oof[2][1:])
+    with pytest.raises(SplitAccessError, match="val IDs"):
+        loader.verify_oof_prediction_provenance(val_leak)
+
+    # Duplicate ID in a single fold must fail.
+    dup = dict(valid_oof)
+    dup[3] = (valid_oof[3][0], valid_oof[3][0], *valid_oof[3][2:])
+    with pytest.raises(SplitAccessError, match="duplicate IDs"):
+        loader.verify_oof_prediction_provenance(dup)

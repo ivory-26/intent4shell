@@ -30,6 +30,22 @@ PURPOSE_TO_ROLE: dict[str, str] = {
     **{use: "val" for use in ROLE_POLICIES["val"]["allowed_uses"]},
 }
 
+# Explicit fold-partition policy for every train_fit purpose when fold is specified.
+# Training and augmentation may read FIT rows only; OOF evaluation/fitting may read HOLDOUT only.
+PURPOSE_TO_FOLD_PART: dict[str, str] = {
+    "model_training": "fit",
+    "augmentation": "fit",
+    "oof_calibration": "holdout",
+    "oof_threshold_fitting": "holdout",
+    "oof_energy_quantile": "holdout",
+    "error_taxonomy": "holdout",
+    "noisy_label_audit": "holdout",
+}
+if set(PURPOSE_TO_FOLD_PART) != set(ROLE_POLICIES["train_fit"]["allowed_uses"]):
+    raise RuntimeError("PURPOSE_TO_FOLD_PART must cover every train_fit allowed_uses entry.")
+
+_VALID_FOLD_PARTS = frozenset({"fit", "holdout"})
+
 
 class SplitAccessError(PermissionError):
     """Raised before data access when a loader request violates split-role isolation."""
@@ -102,6 +118,42 @@ class GuardedSplitLoader:
             raise SplitAccessError("Fold partition invariant violated.")
         return fit_ids, holdout_ids
 
+    def verify_oof_prediction_provenance(
+        self,
+        fold_to_prediction_ids: dict[int, Sequence[str]],
+        *,
+        require_full_coverage: bool = True,
+    ) -> None:
+        """Verify each fold's OOF prediction IDs match that fold's holdout set strictly."""
+        if not isinstance(fold_to_prediction_ids, dict) or not fold_to_prediction_ids:
+            raise SplitAccessError("OOF provenance map must be a non-empty fold->ids mapping.")
+        seen: set[str] = set()
+        for fold, pred_ids in fold_to_prediction_ids.items():
+            fit_ids, holdout_ids = self.get_fold_ids(fold)
+            pred_list = list(pred_ids)
+            if len(pred_list) != len(set(pred_list)):
+                raise SplitAccessError(f"Fold {fold} OOF predictions contain duplicate IDs.")
+            pred_set = frozenset(pred_list)
+            if pred_set & self._test_set:
+                raise SplitAccessError(f"Fold {fold} OOF predictions contain sealed test IDs.")
+            if pred_set & self._val_set:
+                raise SplitAccessError(f"Fold {fold} OOF predictions contain val IDs.")
+            if pred_set & frozenset(fit_ids):
+                raise SplitAccessError(
+                    f"Fold {fold} OOF predictions contain in-fold fit IDs (leakage)."
+                )
+            if pred_set != frozenset(holdout_ids):
+                raise SplitAccessError(
+                    f"Fold {fold} OOF predictions do not exactly match fold holdout IDs."
+                )
+            if seen & pred_set:
+                raise SplitAccessError(f"Fold {fold} OOF predictions overlap another fold.")
+            seen |= set(pred_set)
+        if require_full_coverage and seen != self._train_fit_set:
+            raise SplitAccessError(
+                "Combined OOF predictions do not cover every train_fit row exactly once."
+            )
+
     def load_examples(
         self,
         purpose: str,
@@ -109,9 +161,9 @@ class GuardedSplitLoader:
         *,
         role: str | None = None,
         fold: int | None = None,
-        fold_part: str = "holdout",
+        fold_part: str | None = None,
     ) -> list[Any]:
-        """Validate purpose/role strictly BEFORE invoking reader, and verify returned records."""
+        """Validate purpose/role/fold_part strictly BEFORE invoking reader and verify records."""
         if not isinstance(purpose, str) or purpose not in PURPOSE_TO_ROLE:
             raise SplitAccessError(
                 f"Purpose {purpose!r} is forbidden or unknown for model-facing split loading."
@@ -121,18 +173,33 @@ class GuardedSplitLoader:
             raise SplitAccessError(
                 f"Role {role!r} is forbidden for purpose {purpose!r} (only {allowed_role!r} allowed)."
             )
+        if fold is None and fold_part is not None:
+            raise SplitAccessError(
+                f"fold_part={fold_part!r} cannot be specified without an explicit fold index."
+            )
         if fold is not None:
             if allowed_role != "train_fit":
                 raise SplitAccessError("Fold selection is only permitted for train_fit purposes.")
-            fit_ids, holdout_ids = self.get_fold_ids(fold)
-            if fold_part == "holdout":
-                target_ids = holdout_ids
-            elif fold_part == "fit":
-                target_ids = fit_ids
-            else:
+            if purpose not in PURPOSE_TO_FOLD_PART:
                 raise SplitAccessError(
-                    f"Unknown fold_part {fold_part!r}; expected 'fit' or 'holdout'."
+                    f"Purpose {purpose!r} has no approved fold partition policy."
                 )
+            required_part = PURPOSE_TO_FOLD_PART[purpose]
+            if fold_part is None:
+                effective_part = required_part
+            else:
+                if not isinstance(fold_part, str) or fold_part not in _VALID_FOLD_PARTS:
+                    raise SplitAccessError(
+                        f"Unknown fold_part {fold_part!r}; expected 'fit' or 'holdout'."
+                    )
+                if fold_part != required_part:
+                    raise SplitAccessError(
+                        f"fold_part={fold_part!r} is forbidden for purpose {purpose!r} "
+                        f"(only {required_part!r} is permitted)."
+                    )
+                effective_part = fold_part
+            fit_ids, holdout_ids = self.get_fold_ids(fold)
+            target_ids = fit_ids if effective_part == "fit" else holdout_ids
         elif allowed_role == "train_fit":
             target_ids = self._train_fit_ids
         else:
