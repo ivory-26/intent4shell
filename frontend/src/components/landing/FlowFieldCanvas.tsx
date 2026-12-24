@@ -74,7 +74,6 @@ export function FlowFieldCanvas({
           ink: "rgba(244, 245, 246, 0.16)",
           inkStrong: "rgba(244, 245, 246, 0.34)",
           plane: "rgba(244, 245, 246, 0.22)",
-          label: "rgba(244, 245, 246, 0.55)",
           auto: "rgba(52, 211, 153, 0.66)",
           assist: "rgba(251, 191, 36, 0.62)",
           escalate: "rgba(251, 113, 133, 0.66)",
@@ -83,7 +82,6 @@ export function FlowFieldCanvas({
           ink: "rgba(11, 12, 14, 0.20)",
           inkStrong: "rgba(11, 12, 14, 0.38)",
           plane: "rgba(11, 12, 14, 0.24)",
-          label: "rgba(11, 12, 14, 0.58)",
           auto: "rgba(4, 120, 87, 0.62)",
           assist: "rgba(180, 83, 9, 0.56)",
           escalate: "rgba(190, 18, 60, 0.58)",
@@ -113,33 +111,17 @@ export function FlowFieldCanvas({
       ctx.globalAlpha = alphaScale;
 
       if (variant === "hero") {
-        const gates = [
-          { x: g1x, label: "G1 · OOD" },
-          { x: g2x, label: "G2 · CONFLICT" },
-          { x: g3x, label: "G3 · TIER" },
-        ];
         ctx.save();
         ctx.setLineDash([3, 5]);
         ctx.strokeStyle = colors.plane;
         ctx.lineWidth = 1;
-        for (const g of gates) {
+        for (const gx of [g1x, g2x, g3x]) {
           ctx.beginPath();
-          ctx.moveTo(g.x, height * 0.14);
-          ctx.lineTo(g.x, height * 0.90);
+          ctx.moveTo(gx, height * 0.14);
+          ctx.lineTo(gx, height * 0.90);
           ctx.stroke();
         }
         ctx.restore();
-
-        if (!isMobile) {
-          ctx.save();
-          ctx.font = '500 10px "Geist Mono Variable", ui-monospace, monospace';
-          ctx.fillStyle = colors.label;
-          ctx.textAlign = "center";
-          for (const g of gates) {
-            ctx.fillText(g.label, g.x, height * 0.12);
-          }
-          ctx.restore();
-        }
       }
 
       const streamCount = variant === "hero" ? 30 : 18;

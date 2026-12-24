@@ -121,7 +121,6 @@ export function LandingView({ onNavigate }: LandingViewProps) {
       />
 
       <DeckSection01Cover
-        overview={overview}
         loadError={loadError}
         onLaunchTriage={() => onNavigate("triage")}
         onStartDeck={() => jumpTo(2)}

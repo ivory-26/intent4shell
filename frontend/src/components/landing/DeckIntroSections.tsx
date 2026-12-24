@@ -5,7 +5,6 @@ import { FlowFieldCanvas } from "@/components/landing/FlowFieldCanvas";
 import type { ContractOverview } from "@/lib/contractOverview";
 
 export interface DeckCoverProps {
-  overview: ContractOverview | null;
   loadError: string | null;
   onLaunchTriage: () => void;
   onStartDeck: () => void;
@@ -13,7 +12,6 @@ export interface DeckCoverProps {
 }
 
 export function DeckSection01Cover({
-  overview,
   loadError,
   onLaunchTriage,
   onStartDeck,
@@ -24,7 +22,7 @@ export function DeckSection01Cover({
       id="overview-01"
       data-slide-index={0}
       aria-labelledby="landing-hero-title"
-      className="relative flex min-h-[calc(100vh-140px)] flex-col justify-between overflow-hidden rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-12 sm:px-10 md:pr-24 lg:px-14 lg:pr-28"
+      className="relative flex min-h-[calc(100vh-140px)] flex-col justify-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-16 sm:px-10 md:pr-24 lg:px-14 lg:pr-28"
     >
       <FlowFieldCanvas variant="hero" />
       <div
@@ -32,15 +30,9 @@ export function DeckSection01Cover({
         className="pointer-events-none absolute inset-0 bg-[var(--bg-canvas)]/60 md:hidden"
       />
 
-      <div className="relative z-10 flex flex-1 flex-col justify-center py-6">
+      <div className="relative z-10 flex flex-col justify-center">
         <div className="flex max-w-[600px] flex-col gap-6 lg:max-w-[52%]">
           <SlideReveal>
-            <span className="inline-flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 px-3 py-1 font-mono-code text-xs text-[var(--ink-secondary)]">
-              {`INTENTFIT · v${overview?.contractVersion ?? "—"}`}
-            </span>
-          </SlideReveal>
-
-          <SlideReveal delay={0.06}>
             <h1
               id="landing-hero-title"
               className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-5xl lg:text-6xl"
@@ -49,13 +41,13 @@ export function DeckSection01Cover({
             </h1>
           </SlideReveal>
 
-          <SlideReveal delay={0.12}>
+          <SlideReveal delay={0.08}>
             <p className="max-w-[520px] text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
               IntentFit reads banking tickets with DistilBERT, checks whether the answer is safe to trust, and only automates the ones it is sure about.
             </p>
           </SlideReveal>
 
-          <SlideReveal delay={0.18}>
+          <SlideReveal delay={0.14}>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
@@ -92,27 +84,6 @@ export function DeckSection01Cover({
             </p>
           ) : null}
         </div>
-      </div>
-
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 font-mono-code text-xs text-[var(--ink-muted)]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="h-2 w-2 rounded-[1px] bg-[var(--verdict-auto-border)]" aria-hidden="true" />
-            <span className="text-[var(--verdict-auto-fg)]">AUTO_ROUTE</span>
-            <span>Automate</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="h-2 w-2 rounded-[1px] bg-[var(--verdict-assist-border)]" aria-hidden="true" />
-            <span className="text-[var(--verdict-assist-fg)]">AGENT_ASSIST</span>
-            <span>Agent review</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="h-2 w-2 rounded-[1px] bg-[var(--verdict-escalate-border)]" aria-hidden="true" />
-            <span className="text-[var(--verdict-escalate-fg)]">HUMAN_ESCALATE</span>
-            <span>Human team</span>
-          </span>
-        </div>
-        <span className="hidden md:inline">Use ArrowDown / ArrowUp / PageDown / PageUp</span>
       </div>
     </section>
   );
