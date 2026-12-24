@@ -4,8 +4,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EvidenceWorkspace } from "@/components/evidence/EvidenceWorkspace";
+import { PolicyWorkbenchPanel } from "@/components/evidence/PolicyWorkbenchPanel";
+import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
 import { applyPolicyPreset, fmtIsoDate, fmtNum, fmtPct } from "@/lib/evidenceMath";
-import type { EvalSummaryReport } from "@/lib/evidenceTypes";
+import type { EvalSummaryReport, K6SummaryReport } from "@/lib/evidenceTypes";
 import type { PolicyConfig } from "@/lib/types";
 
 const contractsDir = path.resolve(import.meta.dirname, "../../../contracts");
@@ -100,8 +102,14 @@ describe("EvidenceWorkspace QA", () => {
     expect(
       screen.getByText(/Tuned \(calibrated, T fit on OOF\) vs Vanilla fine-tune \(Rung 0, raw softmax\)/i),
     ).toBeTruthy();
+    expect(screen.getByRole("region", { name: /per-tier scorecard/i })).toBeTruthy();
+    expect(screen.getByRole("region", { name: /per-queue scorecard/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /ablation ladder/i })).toBeTruthy();
+    expect(screen.getByText("ml/configs/rung0_vanilla.yaml")).toBeTruthy();
+    expect(screen.getByText("Kaggle T4 x2 (placeholder)")).toBeTruthy();
     expect(screen.getByRole("region", { name: /policy workbench/i })).toBeTruthy();
+    expect(screen.getByLabelText("Nested-CV stability bands")).toBeTruthy();
+    expect(screen.getByText("No changes from active policy")).toBeTruthy();
     expect(screen.getByRole("region", { name: /volume scaling calculator/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /failure gallery/i })).toBeTruthy();
 
@@ -114,9 +122,11 @@ describe("EvidenceWorkspace QA", () => {
     fireEvent.change(slider, { target: { value: "250000" } });
     expect(screen.getByText("250,000 msgs/day")).toBeTruthy();
 
-    // Policy preset switch updates draft thresholds.
+    // Policy preset switch updates draft thresholds and diff view.
     fireEvent.click(screen.getByRole("button", { name: "conservative" }));
     expect(screen.getByRole("button", { name: "conservative" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("No changes from active policy")).toBeNull();
+    expect(screen.getByText("tier_thresholds.MEDIUM.auto_min_p1")).toBeTruthy();
   });
 
   it("proves zero hardcoded metrics by rendering alternate JSON and nullable guards", async () => {
@@ -163,5 +173,109 @@ describe("EvidenceWorkspace QA", () => {
     await waitFor(() => {
       expect(screen.getByText("No evidence reports available")).toBeTruthy();
     });
+  });
+
+  it("renders event-day card when only event_input_summary is available", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("event_input_summary")) {
+        return new Response(
+          JSON.stringify({
+            provenance: "measured_event_day_input",
+            source: "event_day_input",
+            used_for_training: false,
+            received_at: "2026-12-24T09:05:00Z",
+            file_name: "only_event.csv",
+            n: 12,
+            actions: { AUTO_ROUTE: 8, AGENT_ASSIST: 2, HUMAN_ESCALATE: 2 },
+            scored: { accuracy_top1: null, macro_f1: null, ece15: null },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404, headers: { "Content-Type": "application/json" } });
+    });
+
+    renderEvidence();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Event-day evidence summary")).toBeTruthy();
+    });
+    expect(screen.getAllByText(/only_event\.csv/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("sends full multi-tier overlay payload on PUT /v1/policy", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    let capturedBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/v1/policy") && init?.method === "PUT") {
+        capturedBody = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            model: "tuned",
+            base_version: "1.0.0",
+            overlay_version: "ov-1",
+            policy_overridden: true,
+            policy,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    render(
+      <PolicyWorkbenchPanel
+        basePolicy={policy}
+        evalSummary={evalSummary}
+        records={[]}
+        labelMap={null}
+        queueMap={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "conservative" }));
+    fireEvent.click(screen.getByRole("button", { name: /apply to live api/i }));
+
+    await waitFor(() => {
+      expect(capturedBody).not.toBeNull();
+    });
+    const body = capturedBody as unknown as {
+      tier_thresholds: Record<string, unknown>;
+      cost_matrix: Record<string, unknown>;
+    };
+    expect(Object.keys(body.tier_thresholds).sort()).toEqual(["HIGH", "LOW", "MEDIUM"]);
+    expect(body.cost_matrix).toBeTruthy();
+  });
+
+  it("syncs minutesPerReview when k6 loads asynchronously and displays dynamic stage names", () => {
+    const { rerender } = render(
+      <ScaleWorkbenchPanel k6={null} defaultReviewRate={0.2} defaultCostPerMsg={0.25} />,
+    );
+    expect(screen.getByText("6.0 min")).toBeTruthy();
+
+    const asyncK6: K6SummaryReport = {
+      ...k6Summary,
+      modes: [
+        {
+          mode: "custom_mode",
+          runtime: "onnx_int8",
+          stages: [
+            { label: "burst_25x", vus: 25, p50_ms: 21, p95_ms: 55, p99_ms: 88, rps: 190 },
+          ],
+        },
+      ],
+      capacity: {
+        measured_rps: { rps: 190, replicas_headroom_factor: 0.7 },
+        projection_assumptions: { escalation_rate: 0.2, aht_minutes: 9.5 },
+      },
+    };
+    rerender(
+      <ScaleWorkbenchPanel k6={asyncK6} defaultReviewRate={0.2} defaultCostPerMsg={0.25} />,
+    );
+    expect(screen.getByText("9.5 min")).toBeTruthy();
+    expect(screen.getByText(/burst_25x/)).toBeTruthy();
+    expect(screen.getByText("88 ms")).toBeTruthy();
   });
 });
