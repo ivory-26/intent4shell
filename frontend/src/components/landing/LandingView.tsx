@@ -212,11 +212,11 @@ export function LandingView({ onNavigate }: LandingViewProps) {
             data-testid="spec-energy-threshold"
             className="font-mono-code text-2xl font-semibold tabular-nums text-[var(--ink-primary)]"
           >
-            {overview ? `<= ${overview.energyThreshold.toFixed(1)}` : "—"}
+            {overview ? `> ${overview.energyThreshold.toFixed(1)}` : "—"}
           </span>
           <span className="font-mono-code text-[12px] text-[var(--ink-secondary)]">
             {overview
-              ? `T_e = ${overview.energyTemperature.toFixed(1)} · strict E > thr`
+              ? `T_e = ${overview.energyTemperature.toFixed(1)} · E > thr escalates`
               : "oos_guardrail"}
           </span>
         </div>

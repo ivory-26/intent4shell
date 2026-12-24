@@ -120,7 +120,7 @@ describe("LandingView & Overview routing QA", () => {
     await waitFor(() => {
       expect(screen.getByTestId("spec-intent-count").textContent).toBe("77");
       expect(screen.getByTestId("spec-queue-count").textContent).toBe("8");
-      expect(screen.getByTestId("spec-energy-threshold").textContent).toBe("<= -6.0");
+      expect(screen.getByTestId("spec-energy-threshold").textContent).toBe("> -6.0");
     });
 
     expect(document.querySelectorAll("h1").length).toBe(1);
