@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  adaptValidationLogitsRecord,
   computeEnergy,
   computeEntropyNorm,
   evaluateDatasetSweep,
@@ -128,5 +129,18 @@ describe("policyMath signal formulas and dataset sweep", () => {
     expect(sweep.total).toBe(2);
     expect(sweep.expectedCostTotal).toBeGreaterThanOrEqual(0);
     expect(sweep.autoRouteCoverage + sweep.agentAssistRate + sweep.humanEscalateRate).toBeCloseTo(1.0, 6);
+  });
+
+  it("adapts validation_logits rows into SweepRecord for tuned and baseline", () => {
+    const adaptedTuned = adaptValidationLogitsRecord(
+      { intent: "card_swallowed", logits_baseline: [1, 2], logits_tuned: [3, 4] },
+      "tuned",
+    );
+    const adaptedBase = adaptValidationLogitsRecord(
+      { intent: "card_swallowed", logits_baseline: [1, 2], logits_tuned: [3, 4] },
+      "baseline",
+    );
+    expect(adaptedTuned).toEqual({ logits: [3, 4], trueIntent: "card_swallowed" });
+    expect(adaptedBase).toEqual({ logits: [1, 2], trueIntent: "card_swallowed" });
   });
 });

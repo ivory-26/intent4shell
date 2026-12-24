@@ -65,6 +65,28 @@ export interface SweepRecord {
   trueIntent?: string;
 }
 
+/**
+ * Shape of a row in contracts/schemas/validation_logits.schema.json.
+ */
+export interface ValidationLogitsRecord {
+  intent: string;
+  logits_baseline: number[];
+  logits_tuned: number[];
+}
+
+/**
+ * Adapts a validation_logits report row into a SweepRecord for Policy Workbench sweeps.
+ */
+export function adaptValidationLogitsRecord(
+  record: ValidationLogitsRecord,
+  model: "tuned" | "baseline" = "tuned",
+): SweepRecord {
+  return {
+    logits: model === "tuned" ? record.logits_tuned : record.logits_baseline,
+    trueIntent: record.intent,
+  };
+}
+
 export interface DatasetSweepSummary {
   total: number;
   counts: Record<RoutingAction, number>;

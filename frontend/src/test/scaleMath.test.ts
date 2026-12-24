@@ -55,8 +55,25 @@ describe("scaleMath projections (EVALUATION.md §10)", () => {
       MEDIUM: 1200,
       LOW: 1600,
     });
+    expect(res.wrongAutoRouteBreakdown).toBe("per_tier");
     expect(res.wrongAutoRoutesPerDay).toBe(3200);
     expect(res.provenance).toBe("projected");
+  });
+
+  it("marks aggregate-only wrongAutoRouteRate without inventing tier counts", () => {
+    const res = computeScaleProjection({
+      messagesPerDay: 100_000,
+      measuredRpsPerReplica: 50,
+      autoRouteRate: 0.8,
+      agentAssistRate: 0.15,
+      humanEscalateRate: 0.05,
+      expectedCostPerMessage: 0.2,
+      wrongAutoRouteRate: 0.02,
+      minutesPerReview: 2.5,
+    });
+    expect(res.wrongAutoRouteBreakdown).toBe("aggregate_only");
+    expect(res.wrongAutoRoutesByTier).toBeNull();
+    expect(res.wrongAutoRoutesPerDay).toBeCloseTo(1_600, 3);
   });
 
   it("projects 1k, 50k, and 500k msgs/day monotonically and guards invalid inputs", () => {

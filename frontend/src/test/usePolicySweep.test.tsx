@@ -125,14 +125,17 @@ describe("usePolicySweep worker hardening", () => {
   });
 
   it("clears isComputing and exposes error on worker error and ok:false message", () => {
-    const records: SweepRecord[] = [{ logits: [5] }];
-    const { result } = renderHook(() =>
-      usePolicySweep({
-        records,
-        policy: dummyPolicy,
-        labelMap: dummyLabelMap,
-        queueMap: dummyQueueMap,
-      }),
+    const records1: SweepRecord[] = [{ logits: [5] }];
+    const records2: SweepRecord[] = [{ logits: [6] }];
+    const { result, rerender } = renderHook(
+      ({ recs }) =>
+        usePolicySweep({
+          records: recs,
+          policy: dummyPolicy,
+          labelMap: dummyLabelMap,
+          queueMap: dummyQueueMap,
+        }),
+      { initialProps: { recs: records1 } },
     );
 
     const worker = FakeWorker.latest!;
@@ -148,10 +151,39 @@ describe("usePolicySweep worker hardening", () => {
     expect(result.current.error).toBe("bad logits");
     expect(result.current.summary).toBeNull();
 
+    // Start a fresh in-flight request before firing worker.onerror
+    rerender({ recs: records2 });
+    expect(result.current.isComputing).toBe(true);
+
     act(() => {
       worker.onerror?.({ message: "worker crashed" } as ErrorEvent);
     });
     expect(result.current.isComputing).toBe(false);
     expect(result.current.error).toBe("worker crashed");
+    expect(result.current.summary).toBeNull();
+  });
+
+  it("ignores stale worker.onerror after state is cleared", () => {
+    const records: SweepRecord[] = [{ logits: [5] }];
+    const { result, rerender } = renderHook(
+      ({ recs }) =>
+        usePolicySweep({
+          records: recs,
+          policy: dummyPolicy,
+          labelMap: dummyLabelMap,
+          queueMap: dummyQueueMap,
+        }),
+      { initialProps: { recs: records } },
+    );
+
+    const worker = FakeWorker.latest!;
+    rerender({ recs: [] });
+    expect(result.current.error).toBeNull();
+
+    act(() => {
+      worker.onerror?.({ message: "late crash" } as ErrorEvent);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.isComputing).toBe(false);
   });
 });

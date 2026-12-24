@@ -25,6 +25,7 @@ export function usePolicySweep(params: {
   const [error, setError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
+  const activeWorkerReqIdRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export function usePolicySweep(params: {
 
     worker.onmessage = (event: MessageEvent<PolicySweepWorkerResponse>) => {
       if (event.data.requestId !== reqIdRef.current) return;
+      activeWorkerReqIdRef.current = null;
       if (event.data.ok) {
         setSummary(event.data.summary);
         setError(null);
@@ -48,7 +50,9 @@ export function usePolicySweep(params: {
     };
 
     worker.onerror = (event) => {
-      reqIdRef.current += 1;
+      if (activeWorkerReqIdRef.current !== reqIdRef.current) return;
+      activeWorkerReqIdRef.current = null;
+      setSummary(null);
       setIsComputing(false);
       setError(event.message || "Policy sweep worker encountered an error.");
     };
@@ -71,6 +75,7 @@ export function usePolicySweep(params: {
 
     if (!policy || !labelMap || !queueMap || records.length === 0) {
       reqIdRef.current += 1;
+      activeWorkerReqIdRef.current = null;
       setSummary(null);
       setError(null);
       setIsComputing(false);
@@ -81,6 +86,7 @@ export function usePolicySweep(params: {
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null;
       if (workerRef.current) {
+        activeWorkerReqIdRef.current = nextId;
         setIsComputing(true);
         setError(null);
         workerRef.current.postMessage({
@@ -91,6 +97,7 @@ export function usePolicySweep(params: {
           queueMap,
         });
       } else {
+        activeWorkerReqIdRef.current = null;
         try {
           setSummary(evaluateDatasetSweep(records, policy, labelMap, queueMap));
           setError(null);

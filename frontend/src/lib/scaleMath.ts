@@ -23,7 +23,8 @@ export interface ScaleProjectionOutput {
   agentAssistPerDay: number;
   humanEscalatedPerDay: number;
   reviewsPerDay: number;
-  wrongAutoRoutesByTier: Record<RiskTier, number>;
+  wrongAutoRoutesByTier: Record<RiskTier, number> | null;
+  wrongAutoRouteBreakdown: "per_tier" | "aggregate_only";
   wrongAutoRoutesPerDay: number;
   agentHoursPerDay: number;
   fteNeeded: number;
@@ -88,26 +89,27 @@ export function computeScaleProjection(
   const reviewsPerDay = agentAssistPerDay + humanEscalatedPerDay;
 
   const byTierRates = input.wrongAutoRouteRateByTier;
-  let wrongAutoRoutesByTier: Record<RiskTier, number>;
+  let wrongAutoRoutesByTier: Record<RiskTier, number> | null;
+  let wrongAutoRouteBreakdown: "per_tier" | "aggregate_only";
+  let wrongAutoRoutesPerDay: number;
+
   if (byTierRates) {
+    wrongAutoRouteBreakdown = "per_tier";
     wrongAutoRoutesByTier = {
       HIGH: autoRoutedPerDay * clampUnit(byTierRates.HIGH ?? 0),
       MEDIUM: autoRoutedPerDay * clampUnit(byTierRates.MEDIUM ?? 0),
       LOW: autoRoutedPerDay * clampUnit(byTierRates.LOW ?? 0),
     };
+    wrongAutoRoutesPerDay =
+      wrongAutoRoutesByTier.HIGH +
+      wrongAutoRoutesByTier.MEDIUM +
+      wrongAutoRoutesByTier.LOW;
   } else {
-    const fallbackRate = clampUnit(input.wrongAutoRouteRate ?? 0);
-    wrongAutoRoutesByTier = {
-      HIGH: 0,
-      MEDIUM: 0,
-      LOW: autoRoutedPerDay * fallbackRate,
-    };
+    wrongAutoRouteBreakdown = "aggregate_only";
+    wrongAutoRoutesByTier = null;
+    wrongAutoRoutesPerDay =
+      autoRoutedPerDay * clampUnit(input.wrongAutoRouteRate ?? 0);
   }
-
-  const wrongAutoRoutesPerDay =
-    wrongAutoRoutesByTier.HIGH +
-    wrongAutoRoutesByTier.MEDIUM +
-    wrongAutoRoutesByTier.LOW;
 
   const agentHoursPerDay = (reviewsPerDay * minutesPerReview) / 60;
   const fteNeeded = agentHoursPerDay / shiftHours;
@@ -126,6 +128,7 @@ export function computeScaleProjection(
     humanEscalatedPerDay,
     reviewsPerDay,
     wrongAutoRoutesByTier,
+    wrongAutoRouteBreakdown,
     wrongAutoRoutesPerDay,
     agentHoursPerDay,
     fteNeeded,
