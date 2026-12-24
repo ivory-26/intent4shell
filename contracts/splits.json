@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1.0",
   "contract_version": "1.1.0",
-  "status": "pending_data_audit",
+  "status": "complete",
   "dataset": {
     "id": "PolyAI/banking77",
     "revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
@@ -88,7 +88,7 @@
         "headline_reporting"
       ],
       "ids": null,
-      "ids_sha256": null
+      "ids_sha256": "3afa09cf0872b4dc5ec87d7733054d211b8fa30a7eeb36adb59e57bf398d8321"
     },
     "train_fit": {
       "role": "oof_fit",
@@ -108,7 +108,7 @@
         "headline_reporting"
       ],
       "ids": null,
-      "ids_sha256": null
+      "ids_sha256": "c5e4735d7fafc420482a13e0d4fd50680057a1dac84c97ebb72d514f12f76934"
     },
     "test": {
       "role": "sealed_test",
@@ -133,7 +133,7 @@
         "noisy_label_audit"
       ],
       "ids": null,
-      "ids_sha256": null
+      "ids_sha256": "7bb75e0b025aefe9730020218707b9684a48b0ee4840c1d18c7a5d4c6e3f40e8"
     }
   },
   "folds": {
@@ -142,36 +142,36 @@
     "seed": 42,
     "source_split": "train_fit",
     "stratify_column": "label",
-    "fold_assignment_sha256": null,
+    "fold_assignment_sha256": "5bddfc5b4bd9067e598ef9b404a07e156facf0c928df2ba479f2780a95d179a2",
     "folds": [
       {
         "fold": 0,
         "ids": null,
-        "ids_sha256": null
+        "ids_sha256": "235da3089b353f050713700dccdee69908b6fb9d6856d43a08fe186c646b8647"
       },
       {
         "fold": 1,
         "ids": null,
-        "ids_sha256": null
+        "ids_sha256": "71153ac872382298e52fd767cf2f6c04d8a2815b8040495cb2245d402bd815d0"
       },
       {
         "fold": 2,
         "ids": null,
-        "ids_sha256": null
+        "ids_sha256": "b4d050819c066d6226910bcf29e67f3050c7ff32862f1c4dd39116b946f707f3"
       },
       {
         "fold": 3,
         "ids": null,
-        "ids_sha256": null
+        "ids_sha256": "1491623315bbd1c7a6c85d4ad389e1168cc50b0d59cc81aba60b73ed0d22de25"
       },
       {
         "fold": 4,
         "ids": null,
-        "ids_sha256": null
+        "ids_sha256": "e4035e8634acbc00b12dd4ffa86673c751f96032f5eddd3300d656652d7220c5"
       }
     ]
   },
-  "split_manifest_sha256": null,
+  "split_manifest_sha256": "7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081",
   "generated_at": null,
-  "generated_by": "placeholder frozen by contracts v1.1.0; expected hashes are filled by the ML lane data-audit issue (#2); the complete ID manifest is regenerated at artifacts/splits.json (gitignored) and verified against these hashes"
+  "generated_by": "ml/src/data_audit.py (contract v1.1.0; expected hashes populated for ADR-0018 deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
 }
