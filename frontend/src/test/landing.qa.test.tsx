@@ -171,13 +171,15 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();
 
-    // Open Console -> #triage (console shell without Overview tab / Commit / Demo only notice)
+    // Open Console -> #triage (console shell restores privacy notice, Commit/Artifact, API badge)
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
-    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
+    expect(screen.getByText("Commit")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
 
     // Brand link returns to #overview (standalone landing shell)
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
@@ -279,5 +281,69 @@ describe("LandingView & Overview routing QA", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /G3.*Risk-Tier Thresholds/i }));
     expect(screen.getByTestId("schematic-detail").textContent).toContain("HIGH: >= 94%");
+  });
+
+  it("exposes accessible slide labels on progress rail and ignores modified/editable keydown events", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    mockContractsFetch();
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    renderApp();
+    await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+
+    // Both desktop and mobile rail buttons expose descriptive aria-labels
+    const slide1Buttons = screen.getAllByRole("button", { name: "Slide 01: Cover" });
+    expect(slide1Buttons.length).toBeGreaterThanOrEqual(2);
+
+    // Modified keys and defaultPrevented must NOT jump slides
+    fireEvent.keyDown(document.body, { key: "ArrowDown", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowDown", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowDown", altKey: true });
+    const prevented = new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true });
+    prevented.preventDefault();
+    window.dispatchEvent(prevented);
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // ContentEditable targets must NOT jump slides
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "ArrowDown" });
+    editable.remove();
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // Unmodified ArrowDown advances slide cleanly
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses behavior: 'auto' for scrollIntoView when prefers-reduced-motion is enabled", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    mockContractsFetch();
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      renderApp();
+      await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+      fireEvent.click(screen.getAllByRole("button", { name: "Slide 02: Why It Matters" })[0]);
+      expect(scrollSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ behavior: "auto" }),
+      );
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

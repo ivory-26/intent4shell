@@ -1,5 +1,5 @@
 import * as m from "motion/react-m";
-import { useScroll, useSpring } from "motion/react";
+import { useReducedMotion, useScroll, useSpring } from "motion/react";
 import { cn } from "@/lib/utils";
 
 export interface DeckSlideMeta {
@@ -19,12 +19,14 @@ export function DeckProgressRail({
   activeIndex,
   onJump,
 }: DeckProgressRailProps) {
+  const reducedMotion = Boolean(useReducedMotion());
   const { scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, {
     stiffness: 260,
     damping: 36,
     mass: 0.5,
   });
+  const progressScale = reducedMotion ? scrollYProgress : smoothProgress;
 
   return (
     <>
@@ -38,7 +40,7 @@ export function DeckProgressRail({
           className="relative mb-1 h-16 w-[2px] overflow-hidden bg-[var(--border-hairline)]"
         >
           <m.div
-            style={{ scaleY: smoothProgress }}
+            style={{ scaleY: progressScale }}
             className="h-full w-full origin-top bg-[var(--ink-primary)]"
           />
         </div>
@@ -50,9 +52,10 @@ export function DeckProgressRail({
               type="button"
               onClick={() => onJump(idx)}
               aria-current={isActive ? "step" : undefined}
+              aria-label={`Slide ${slide.num}: ${slide.label}`}
               title={`${slide.num} — ${slide.label}`}
               className={cn(
-                "flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-xs)] font-mono-code text-[11px] tabular-nums transition-colors",
+                "flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-xs)] font-mono-code text-[11px] tabular-nums transition-colors motion-reduce:transition-none",
                 isActive
                   ? "bg-[var(--ink-primary)] font-semibold text-[var(--ink-inverse)]"
                   : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]",
@@ -71,7 +74,7 @@ export function DeckProgressRail({
       >
         <div aria-hidden="true" className="h-[2px] w-full bg-[var(--border-hairline)]">
           <m.div
-            style={{ scaleX: smoothProgress }}
+            style={{ scaleX: progressScale }}
             className="h-full w-full origin-left bg-[var(--ink-primary)]"
           />
         </div>
@@ -84,6 +87,7 @@ export function DeckProgressRail({
                 type="button"
                 onClick={() => onJump(idx)}
                 aria-current={isActive ? "step" : undefined}
+                aria-label={`Slide ${slide.num}: ${slide.label}`}
                 className={cn(
                   "flex min-h-[44px] min-w-[44px] flex-1 cursor-pointer items-center justify-center font-mono-code text-[11px] tabular-nums",
                   isActive

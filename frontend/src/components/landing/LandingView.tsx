@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import {
   DeckSection01Cover,
   DeckSection02Problem,
@@ -39,6 +40,8 @@ export function LandingView({ onNavigate }: LandingViewProps) {
   const [overview, setOverview] = useState<ContractOverview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const ratiosRef = useRef<Map<number, number>>(new Map());
+  const reducedMotion = Boolean(useReducedMotion());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,30 +63,53 @@ export function LandingView({ onNavigate }: LandingViewProps) {
     return () => controller.abort();
   }, []);
 
-  const jumpTo = useCallback((index: number) => {
-    const clamped = Math.max(0, Math.min(DECK_SLIDES.length - 1, index));
-    const el = document.getElementById(DECK_SLIDES[clamped].id);
-    if (el) {
-      el.scrollIntoView?.({ behavior: "smooth", block: "start" });
-      setActiveIndex(clamped);
-    }
-  }, []);
+  const jumpTo = useCallback(
+    (index: number) => {
+      const clamped = Math.max(0, Math.min(DECK_SLIDES.length - 1, index));
+      const el = document.getElementById(DECK_SLIDES[clamped].id);
+      if (el) {
+        const prefersReduced =
+          reducedMotion ||
+          (typeof window !== "undefined" &&
+            window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+        el.scrollIntoView?.({
+          behavior: prefersReduced ? "auto" : "smooth",
+          block: "start",
+        });
+        setActiveIndex(clamped);
+      }
+    },
+    [reducedMotion],
+  );
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
+    const ratios = ratiosRef.current;
+    ratios.clear();
     const nodes = DECK_SLIDES.map((s) => document.getElementById(s.id)).filter(
       Boolean,
     ) as HTMLElement[];
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idx = Number(entry.target.getAttribute("data-slide-index"));
-            if (Number.isFinite(idx)) setActiveIndex(idx);
+          const idx = Number(entry.target.getAttribute("data-slide-index"));
+          if (Number.isFinite(idx)) {
+            ratios.set(idx, entry.intersectionRatio);
           }
         }
+        let bestIdx: number | null = null;
+        let bestRatio = 0;
+        for (const [idx, ratio] of ratios.entries()) {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestIdx = idx;
+          }
+        }
+        if (bestIdx !== null && bestRatio > 0) {
+          setActiveIndex(bestIdx);
+        }
       },
-      { threshold: 0.4 },
+      { threshold: [0, 0.25, 0.5, 0.75, 1] },
     );
     nodes.forEach((n) => observer.observe(n));
     return () => observer.disconnect();
@@ -91,12 +117,14 @@ export function LandingView({ onNavigate }: LandingViewProps) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
       if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target?.closest('[aria-label="3-gate routing architecture schematic"]')
+        target instanceof Element &&
+        target.closest(
+          "input, textarea, select, button, [role='slider'], [contenteditable='true'], [data-deck-ignore-keys], [aria-label='3-gate routing architecture schematic']",
+        )
       ) {
         return;
       }
