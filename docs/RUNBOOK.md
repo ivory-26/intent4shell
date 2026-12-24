@@ -168,7 +168,7 @@ docker compose -f infra-eval/docker-compose.yml \
 ```sh
 curl -fsS http://localhost:8000/healthz && curl -fsS http://localhost:8000/readyz
 curl -fsS http://localhost:3000/healthz         # proxied backend JSON
-curl -fsSI http://localhost:3000/ | head -n 1   # SPA + security headers
+curl -fsSI http://localhost:3000/ | grep -iE '^(HTTP/|content-security-policy)'  # SPA + headers
 curl -fsS http://localhost:3000/contracts/label_map.json >/dev/null && echo contracts-ok
 curl -fsS -X POST http://localhost:3000/v1/route \
   -H 'Content-Type: application/json' -d '{"text":"my card was swallowed by an ATM"}'
@@ -210,8 +210,10 @@ CORS change needed). It is public and short-lived: use only during the demo, sto
 never paste real customer data. Because `cloudflared` connects to `:3000` from loopback, the
 backend's rightmost `X-Forwarded-For` hop is `127.0.0.1`, so all tunnelled clients share one
 per-IP rate-limit bucket — fine for a single demo user; the primary local path and LAN binding
-keep distinct client IPs. If `cloudflared` is unavailable, the local Compose stack is the primary
-stage anyway.
+keep distinct client IPs. While the tunnel is open, the same-origin proxy also exposes `/metrics`,
+`/docs`, and `/openapi.json` publicly (`/docs` is intentionally public; `/metrics` is not), so
+close the tunnel right after the demo. If `cloudflared` is unavailable, the local Compose stack is
+the primary stage anyway.
 
 ```sh
 cloudflared tunnel --url http://localhost:3000
