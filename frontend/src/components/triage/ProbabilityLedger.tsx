@@ -23,7 +23,7 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
         <ol className="flex flex-col gap-2.5">
           {top3.map((item, idx) => (
             <li key={`${item.intent}-${idx}`} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <div className="flex min-w-0 items-baseline gap-2">
                   <span className="font-mono-code text-[12px] text-[var(--ink-muted)]">
                     {`#${idx + 1}`}
@@ -32,8 +32,8 @@ export function ProbabilityLedger({ response }: ProbabilityLedgerProps) {
                     {item.intent}
                   </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="hidden font-mono-code text-[12px] text-[var(--ink-muted)] sm:inline">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span className="font-mono-code text-[12px] text-[var(--ink-muted)]">
                     {item.queue_id}
                   </span>
                   <span className="rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1 font-mono-code text-[12px] text-[var(--ink-secondary)]">

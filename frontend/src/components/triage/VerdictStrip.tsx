@@ -14,6 +14,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { TelemetryNumber } from "@/components/TelemetryNumber";
 import { Button } from "@/components/ui/button";
+import { getApiBaseUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type {
   FeedbackStatsResponse,
@@ -110,10 +111,11 @@ export function VerdictStrip({
   }, [response.request_id, response.model]);
 
   const handleCopy = async (kind: "json" | "curl") => {
+    const apiBase = getApiBaseUrl() || "http://localhost:8000";
     const content =
       kind === "json"
         ? JSON.stringify(response, null, 2)
-        : `curl -X POST http://localhost:8000/v1/route -H "Content-Type: application/json" -d '${JSON.stringify({ text: requestText || response.predicted_intent, model: response.model }).replace(/'/g, "'\\''")}'`;
+        : `curl -X POST ${apiBase}/v1/route -H "Content-Type: application/json" -d '${JSON.stringify({ text: requestText || response.predicted_intent, model: response.model }).replace(/'/g, "'\\''")}'`;
     try {
       await navigator.clipboard.writeText(content);
       setCopied(kind);

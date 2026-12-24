@@ -155,6 +155,7 @@ describe("TriageWorkspace QA", () => {
 
   it("keeps exactly one h1 on the active Triage tab in App", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
+    window.location.hash = "#triage";
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/healthz")) return jsonResponse({ status: "ok" });
@@ -355,5 +356,50 @@ describe("TriageWorkspace QA", () => {
     await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
     expect(firstSignal?.aborted).toBe(true);
     expect(screen.queryByText("BLOCK · OOD")).toBeNull();
+  });
+
+  it("routes preset and compare requests cleanly in mock mode using synced contracts", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
+    const queueMap = {
+      queues: [
+        { id: "fraud_card_security", name: "Fraud & Card Security", risk_tier: "HIGH" },
+        { id: "transfers_delays", name: "Transfers & Delays", risk_tier: "MEDIUM" },
+        { id: "atm_cash", name: "ATM & Cash", risk_tier: "MEDIUM" },
+        { id: "fees_fx", name: "Fees & Currency", risk_tier: "LOW" },
+        { id: "card_payments", name: "Card Payments", risk_tier: "MEDIUM" },
+      ],
+      intent_to_queue: {
+        transfer_not_received_by_recipient: "transfers_delays",
+        pending_transfer: "transfers_delays",
+        transfer_timing: "transfers_delays",
+        card_payment_not_recognised: "fraud_card_security",
+        compromised_card: "fraud_card_security",
+        transaction_charged_twice: "fees_fx",
+        cash_withdrawal_not_recognised: "fraud_card_security",
+        card_swallowed: "atm_cash",
+        card_not_working: "atm_cash",
+        declined_card_payment: "card_payments",
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("routing_policy.json")) return jsonResponse(POLICY_FIXTURE.policy);
+      if (url.includes("queue_map.json")) return jsonResponse(queueMap);
+      if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
+      if (url.includes("route_response.sample.json")) return jsonResponse(AUTO_ROUTE_RESPONSE);
+      if (url.includes("compare_response.sample.json")) return jsonResponse(COMPARE_RESPONSE);
+      return jsonResponse({});
+    });
+
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
+    await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /vanilla fine-tune/i }));
+    fireEvent.click(screen.getByRole("button", { name: /high-risk, unsure/i }));
+    await waitFor(() => {
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
+      expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
+    });
   });
 });

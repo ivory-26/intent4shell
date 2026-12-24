@@ -165,7 +165,7 @@ describe("LandingView & Overview routing QA", () => {
     // Launch Triage Console -> #triage
     fireEvent.click(screen.getByRole("button", { name: /launch triage console/i }));
     expect(window.location.hash).toBe("#triage");
-    expect(screen.getByText("Scheduled for Issue #16")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
 
     // Brand link returns to #overview
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
