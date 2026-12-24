@@ -18,8 +18,9 @@ from typing import Any
 
 if __package__ in (None, ""):
     from augmentation import augment_fit_examples
+    from checkpointing import RunLock, append_run_ledger
     from config import TrainingConfig, load_training_config
-    from contracts_io import EXPECTED_NUM_LABELS, sha256_file, sha256_json
+    from contracts_io import EXPECTED_NUM_LABELS, atomic_write_json, sha256_file, sha256_json
     from train_data import (
         compute_inverse_sqrt_class_weights,
         load_fit_and_val_examples,
@@ -35,8 +36,9 @@ if __package__ in (None, ""):
     )
 else:
     from .augmentation import augment_fit_examples
+    from .checkpointing import RunLock, append_run_ledger
     from .config import TrainingConfig, load_training_config
-    from .contracts_io import EXPECTED_NUM_LABELS, sha256_file, sha256_json
+    from .contracts_io import EXPECTED_NUM_LABELS, atomic_write_json, sha256_file, sha256_json
     from .train_data import (
         compute_inverse_sqrt_class_weights,
         load_fit_and_val_examples,
@@ -164,9 +166,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     verify_label_order(id2label)
     run_key = make_run_key(cfg, fold=args.fold, split_manifest_sha256=loader.split_manifest_sha256)
-    out_dir = args.out_dir or _resolve_path(paths["output_dir"], root)
+    if args.smoke and args.resume:
+        raise ValueError("A disposable smoke run cannot be resumed.")
+    mode = "smoke" if args.smoke else "train"
+    run_key = f"{mode}_{run_key}"
+    output_base = args.out_dir or _resolve_path(paths["output_dir"], root)
+    out_dir = (output_base / run_key).resolve()
+    if any(out_dir.is_relative_to((root / d).resolve()) for d in ("contracts", "ml", ".git")):
+        raise ValueError("Run output must be outside source, contracts, and git metadata.")
     git_sha = _detect_git_sha(root, args.git_sha)
 
+    if not args.dry_run and (args.contract_path or args.splits_path):
+        raise ValueError("Fixture path overrides are limited to dry runs.")
+    if (
+        not args.dry_run
+        and _resolve_path(paths["splits_contract"], root).resolve()
+        != (root / "contracts/splits.json").resolve()
+    ):
+        raise ValueError("Measured training requires the tracked split contract.")
     if args.dry_run:
         print(
             f"DRY_RUN OK | run_key={run_key} | rung={cfg.rung} | name={cfg.name} | "
@@ -175,6 +192,39 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if git_sha == "0" * 40 and not args.smoke:
+        raise ValueError("Provide --git-sha for a measured run outside a Git checkout.")
+    ledger = root / "tmp" / "issue-3" / "runs.jsonl"
+    lock = RunLock(ledger.parent / "locks", run_key)
+    record = {"run_key": run_key, "git_sha": git_sha, "mode": mode, "fold": args.fold}
+    lock.acquire(metadata=record)
+    try:
+        if args.resume and not (out_dir / "checkpoint_latest.pt").is_file():
+            raise FileNotFoundError(f"Missing checkpoint under {out_dir}")
+        if not args.resume and out_dir.exists() and any(out_dir.iterdir()):
+            raise FileExistsError(f"Refusing to overwrite {out_dir}. Check prior attempt.")
+        append_run_ledger(ledger, {**record, "status": "started", "resume": args.resume})
+        try:
+            result = _execute(args, cfg, root, id2label, loader, out_dir, git_sha, run_key)
+        except BaseException as exc:
+            append_run_ledger(ledger, {**record, "status": "failed", "error": type(exc).__name__})
+            raise
+        append_run_ledger(ledger, {**record, "status": "finished"})
+        return result
+    finally:
+        lock.release()
+
+
+def _execute(
+    args: argparse.Namespace,
+    cfg: TrainingConfig,
+    root: Path,
+    id2label: dict[str, str],
+    loader: Any,
+    out_dir: Path,
+    git_sha: str,
+    run_key: str,
+) -> int:
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -183,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.device == "auto"
         else torch.device(args.device)
     )
+    paths = cfg.raw["paths"]
     cache_dir = _resolve_path(paths["cache_dir"], root)
     ds_cfg = cfg.raw["dataset"]
     index, train_sha = load_train_index(
@@ -193,12 +244,9 @@ def main(argv: list[str] | None = None) -> int:
         id_prefix=str(ds_cfg["id_prefix"]),
     )
     fit_ex, val_ex = load_fit_and_val_examples(
-        loader, index, fold=args.fold, id_prefix=str(ds_cfg["id_prefix"])
+        loader, index, fold=args.fold, id_prefix=str(ds_cfg["id_prefix"]), smoke=args.smoke
     )
-    if args.smoke:
-        fit_ex = fit_ex[:64]
-        val_ex = val_ex[:32]
-
+    # Compute weights before augmentation, using only the current FIT examples.
     class_weights = None
     if cfg.class_weight_mode == "inverse_sqrt_normalized":
         class_weights = compute_inverse_sqrt_class_weights([ex.label for ex in fit_ex])
@@ -242,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         "config_hash": cfg.config_hash,
         "split_manifest_sha256": loader.split_manifest_sha256,
         "train_parquet_sha256": train_sha,
+        "run_key": run_key,
         "source_digest_sha256": _source_digest(Path(__file__).resolve().parent),
         "git_sha": git_sha,
     }
@@ -259,6 +308,27 @@ def main(argv: list[str] | None = None) -> int:
         pad_token_id=int(tokenizer.pad_token_id or 0),
         resume=args.resume,
         max_epochs=1 if args.smoke else None,
+        smoke=args.smoke,
+    )
+    # Keep example candidates in private checkpoints only. Persist a small, resumable result.
+    counts = [
+        {k: v for k, v in row.items() if k != "example_candidates"}
+        for row in summary["aug_summaries"]
+    ]
+    atomic_write_json(
+        out_dir / "summary.json",
+        {
+            **summary,
+            "aug_summaries": counts,
+            "run_key": run_key,
+            "smoke": args.smoke,
+            "provenance_hashes": provenance_hashes,
+            "n_fit": len(fit_ex),
+            "n_eval": len(val_ex),
+            "selection": "disposable"
+            if args.smoke
+            else ("fixed_final" if args.fold is not None else "validation_nll"),
+        },
     )
     print(
         f"TRAIN_OK | run_key={run_key} | epochs={summary['epochs_completed']} | "

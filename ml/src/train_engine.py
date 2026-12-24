@@ -171,6 +171,7 @@ def run_training_loop(
     resume: bool = False,
     interrupt_after_epoch: int | None = None,
     max_epochs: int | None = None,
+    smoke: bool = False,
 ) -> dict[str, Any]:
     """Execute custom PyTorch training loop with FP16 AMP, LLRD, R-Drop, and atomic resume."""
     import torch
@@ -216,7 +217,11 @@ def run_training_loop(
     prior_wall_s = 0.0
 
     ckpt_latest = out_dir / "checkpoint_latest.pt"
-    if resume and ckpt_latest.is_file():
+    if resume and not ckpt_latest.is_file():
+        raise FileNotFoundError(f"Cannot resume without checkpoint: {ckpt_latest}")
+    if not resume and ckpt_latest.exists():
+        raise FileExistsError(f"Refusing to overwrite checkpoint: {ckpt_latest}")
+    if resume:
         ckpt = load_verified_checkpoint(ckpt_latest, expected_hashes=provenance_hashes)
         model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
@@ -231,6 +236,7 @@ def run_training_loop(
         history = list(ckpt["history"])
         aug_summaries = list(ckpt.get("aug_summaries", []))
         prior_wall_s = float(ckpt.get("wall_time_s", 0.0))
+        skipped_amp_steps = int(ckpt.get("skipped_amp_steps", 0))
 
     gpu_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     logits_dir = out_dir / "val_logits"
@@ -323,7 +329,9 @@ def run_training_loop(
         head_lr_now = float(optimizer.param_groups[-1]["lr"])
         train_loss_epoch = train_loss_sum / float(train_samples)
 
-        is_best = val_loss < best_val_loss
+        # Fold holdout labels must never choose the model which produces their OOF logits.
+        # For fold runs the best pointer denotes only the predeclared final epoch.
+        is_best = (epoch == cfg.epochs) if fold is not None else val_loss < best_val_loss
         if is_best:
             best_val_loss = val_loss
             best_epoch = epoch
@@ -342,7 +350,7 @@ def run_training_loop(
             "config_hash": cfg.config_hash,
             "wall_time_s": round(wall_time_s, 3),
             "params": {"total": int(total_params), "trainable": int(trainable_params)},
-            "status": "measured",
+            "status": "smoke" if smoke else "measured",
         }
         history.append(entry)
 
@@ -368,6 +376,7 @@ def run_training_loop(
             payload={
                 "epoch": epoch,
                 "global_step": global_step,
+                "skipped_amp_steps": skipped_amp_steps,
                 "best_val_loss": best_val_loss,
                 "best_epoch": best_epoch,
                 "history": history,

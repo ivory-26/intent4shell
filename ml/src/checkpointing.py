@@ -6,6 +6,7 @@ import json
 import os
 import random
 import shutil
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,9 +14,9 @@ from typing import Any
 import numpy as np
 
 if __package__ in (None, ""):
-    from contracts_io import atomic_write_json, atomic_write_text, load_json, sha256_file
+    from contracts_io import atomic_write_json, load_json, sha256_file
 else:
-    from .contracts_io import atomic_write_json, atomic_write_text, load_json, sha256_file
+    from .contracts_io import atomic_write_json, load_json, sha256_file
 
 
 def capture_rng_states() -> dict[str, Any]:
@@ -194,15 +195,22 @@ class RunLock:
     def __init__(self, lock_dir: Path, run_key: str) -> None:
         self.lock_path = lock_dir / f"{run_key}.lock"
         self.run_key = run_key
+        self._owner = uuid.uuid4().hex
 
     def acquire(self, *, metadata: dict[str, Any]) -> None:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        if self.lock_path.exists():
+        content = json.dumps({**metadata, "run_key": self.run_key, "owner": self._owner})
+        try:
+            with self.lock_path.open("x", encoding="utf-8") as fh:
+                fh.write(content)
+                fh.flush()
+                os.fsync(fh.fileno())
+        except FileExistsError as exc:
             raise RuntimeError(
-                f"Active run lock already exists for run_key={self.run_key}: {self.lock_path}"
-            )
-        content = json.dumps({"run_key": self.run_key, **metadata}, indent=2) + "\n"
-        atomic_write_text(self.lock_path, content)
+                f"Existing lock, reconcile run before retry: {self.lock_path}"
+            ) from exc
 
     def release(self) -> None:
-        self.lock_path.unlink(missing_ok=True)
+        if load_json(self.lock_path).get("owner") != self._owner:
+            raise RuntimeError("Cannot release another run's lock.")
+        self.lock_path.unlink()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -130,7 +132,7 @@ def _is_real_int(value: Any) -> bool:
 
 
 def _is_real_num(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _require_hex40(value: Any, field: str) -> str:
@@ -233,7 +235,7 @@ def validate_training_config(cfg: Any, *, allow_non_standard_budget: bool = Fals
         raise ContractValidationError(
             f"rung must be an integer in 0..4 (SupCon rung 5 is not_run), got {rung!r}."
         )
-    if not isinstance(cfg["name"], str) or not cfg["name"].strip():
+    if not isinstance(cfg["name"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", cfg["name"]):
         raise ContractValidationError("name must be a non-empty string.")
     if not isinstance(cfg["label"], str) or not cfg["label"].strip():
         raise ContractValidationError("label must be a non-empty string.")
@@ -252,7 +254,7 @@ def validate_training_config(cfg: Any, *, allow_non_standard_budget: bool = Fals
         raise ContractValidationError(
             f"dataset.revision must match pinned {EXPECTED_DATASET_REVISION!r}."
         )
-    if not isinstance(ds["train_file"], str) or "test" in ds["train_file"].lower():
+    if ds["train_file"] != "data/train-00000-of-00001.parquet":
         raise ContractValidationError("dataset.train_file must refer to the training file only.")
     if not _is_real_int(ds["num_labels"]) or ds["num_labels"] != EXPECTED_NUM_LABELS:
         raise ContractValidationError("dataset.num_labels must be integer 77.")
@@ -403,6 +405,24 @@ def validate_training_config(cfg: Any, *, allow_non_standard_budget: bool = Fals
     ):
         raise ContractValidationError(
             "paths.training_log_out and paths.augmentation_report_out must be distinct files."
+        )
+
+    if not allow_non_standard_budget and (tr["batch_size"] != 32 or tr["grad_accum_steps"] != 1):
+        raise ContractValidationError(
+            "The fast ladder requires batch_size 32 and one update per batch."
+        )
+    if opt["weight_decay"] != 0.01 or opt["lr"] != opt["head_lr"]:
+        raise ContractValidationError("Expected weight_decay 0.01 and matching lr/head_lr.")
+    if rung >= 1 and not (
+        opt["schedule"] == "cosine"
+        and 0.08 <= opt["warmup_ratio"] <= 0.10
+        and opt["llrd_decay"] == 0.90
+        and 2e-5 <= opt["head_lr"] <= 3e-5
+    ):
+        raise ContractValidationError("Rungs 1-4 require the documented LLRD and cosine settings.")
+    if rung >= 2 and (alpha not in (0.5, 1.0) or ls not in (0.0, 0.05)):
+        raise ContractValidationError(
+            "Rungs 2-4 require R-Drop and the eligible smoothing setting."
         )
 
     # Enforce frozen rung recipe invariants.

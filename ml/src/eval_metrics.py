@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
@@ -83,8 +84,7 @@ def compute_classification_metrics(
     top3 = np.argsort(-z, axis=1)[:, : min(3, num_labels)]
     top3_hits = np.any(top3 == y[:, None], axis=1)
 
-    p_true = np.clip(probs[np.arange(y.shape[0]), y], 1e-15, 1.0)
-    nll = float(-np.mean(np.log(p_true)))
+    nll = float(np.mean(logsumexp(z, axis=1) - z[np.arange(len(y)), y]))
     acc = float(np.mean(preds == y))
     top3_acc = float(np.mean(top3_hits))
     all_classes = list(range(num_labels))
@@ -168,7 +168,7 @@ def compute_oos_auroc(id_logits: np.ndarray, oos_logits: np.ndarray) -> dict[str
         "n_oos": int(oos_e.shape[0]),
         "id_energy_mean": round(float(np.mean(id_e)), 6),
         "oos_energy_mean": round(float(np.mean(oos_e)), 6),
-        "auroc": round(auroc, 6),
+        "auroc": auroc,
     }
 
 
@@ -179,7 +179,10 @@ def select_label_smoothing_from_auroc(
     if 0.0 not in auroc_by_ls or 0.05 not in auroc_by_ls:
         raise ValueError("auroc_by_ls must include both 0.0 and 0.05.")
     delta_005 = auroc_by_ls[0.05] - auroc_by_ls[0.0]
-    selected = 0.0 if (auroc_by_ls[0.0] - auroc_by_ls[0.05]) > max_drop else 0.05
+    if not all(0.0 <= value <= 1.0 for value in (*auroc_by_ls.values(), max_drop)):
+        raise ValueError("AUROCs and max_drop must be finite values in [0, 1].")
+    drop = Decimal(str(auroc_by_ls[0.0])) - Decimal(str(auroc_by_ls[0.05]))
+    selected = 0.0 if drop > Decimal(str(max_drop)) else 0.05
     return {
         "selected_label_smoothing": selected,
         "auroc_ls_0": auroc_by_ls[0.0],

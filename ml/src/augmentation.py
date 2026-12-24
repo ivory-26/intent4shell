@@ -210,7 +210,8 @@ _PROTECTED_WORDS = frozenset(
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9'\u2019$€£¥₹./:-]+")
 _HAS_DIGIT_OR_CURRENCY_RE = re.compile(r"[\d$€£¥₹%]")
-_PUNCT_DROP_RE = re.compile(r"[,;!?]+|\.(?!\d)")
+# Drop trailing punctuation only. Preserve decimal/group separators, lists and identifiers.
+_PUNCT_DROP_RE = re.compile(r"[,;!?\.]+(?=\s|$)")
 
 
 def _stable_rng(source_id: str, *, fold: int | None, seed: int, epoch: int = 1) -> random.Random:
@@ -273,7 +274,7 @@ def apply_dropped_punctuation(text: str, _rng: random.Random) -> str | None:
     if not _PUNCT_DROP_RE.search(text):
         return None
     out = _PUNCT_DROP_RE.sub("", text)
-    out = re.sub(r"[ \t]{2,}", " ", out).strip()
+    out = out.strip()
     if not out or out == text:
         return None
     # Guard against altering any digit/currency sequence.

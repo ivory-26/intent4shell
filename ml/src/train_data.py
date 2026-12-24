@@ -115,6 +115,9 @@ def load_train_index(
     cache_dir.mkdir(parents=True, exist_ok=True)
     parquet_path = download_train_only_parquet(dataset_id, revision, train_file, cache_dir)
     train_sha = sha256_file(parquet_path)
+    # SHA-256 of the training parquet measured twice in the pinned Issue 2 audit.
+    if train_sha != "8dc89b87a188509c42cce5a086e8f7c1ff4a225bdd9ae3f23e6cdfa5806e363a":
+        raise ValueError("Training parquet differs from the pinned audit. Verify the cache.")
     texts, labels = read_train_parquet(parquet_path)
     index: dict[str, TextExample] = {}
     for row_idx, (text, label) in enumerate(zip(texts, labels, strict=True)):
@@ -207,11 +210,24 @@ def load_fit_and_val_examples(
     *,
     fold: int | None = None,
     val_purpose: str = "epoch_choice",
+    smoke: bool = False,
     id_prefix: str = "banking77",
 ) -> tuple[list[TextExample], list[TextExample]]:
     """Load disjoint FIT and validation/holdout examples strictly through GuardedSplitLoader."""
     reader = make_id_reader(index, id_prefix=id_prefix)
-    if fold is None:
+    if smoke:
+        rows = loader.load_examples("model_training", reader, fold=fold)
+        if len(rows) < 288:
+            raise ValueError("Smoke requires at least 288 FIT examples.")
+        # Include every class once, then fill up to eight batches deterministically.
+        first = {}
+        for i, row in enumerate(rows):
+            first.setdefault(row["label"], i)
+        first_indices = set(first.values())
+        order = [*first.values(), *(i for i in range(len(rows)) if i not in first_indices)]
+        fit_records = [rows[i] for i in order[:256]]
+        val_records = [rows[i] for i in order[256:288]]
+    elif fold is None:
         fit_records = loader.load_examples("model_training", reader)
         val_records = loader.load_examples(val_purpose, reader)
     else:
