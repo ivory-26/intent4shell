@@ -450,3 +450,88 @@ def test_cli_main_end_to_end_with_spies_and_output_guards(
     # Refuse input collision
     with pytest.raises(ValueError, match="collides with input"):
         sop.main([*argv[:-1], str(manifest_p)])
+
+    # Even a hash-matching probe must be disjoint from the pinned training source.
+    duplicate = TextExample(id=val_ex[0].id, text=_calib[0]["text"], label=0)
+    monkeypatch.setattr(
+        sop, "load_train_index", lambda **kw: ({duplicate.id: duplicate}, PINNED_TRAIN_SHA)
+    )
+    monkeypatch.setattr(
+        sop, "_load_and_score_cpu_checkpoint", lambda *a, **kw: pytest.fail("inference ran")
+    )
+    blocked = tmp_path / "blocked.json"
+    with pytest.raises(ValueError, match="overlaps training"):
+        sop.main([*argv[:-1], str(blocked)])
+    assert not blocked.exists()
+
+
+def test_real_cpu_checkpoint_scores_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use real serialization, both digest checks and a tiny DistilBERT forward pass."""
+    torch = pytest.importorskip("torch")
+    import transformers as hf
+
+    from ml.src.checkpointing import save_atomic_epoch_checkpoint
+
+    cfgs = _r1_configs()
+    entries = _make_manifest(tmp_path, cfgs)
+    runs = validate_rung1_manifest_and_configs(entries, cfgs, expected_split_sha=SPLIT_SHA)
+    run = runs[0]
+    labels = validate_label_map(load_json(LABEL_MAP))
+    config = hf.DistilBertConfig(
+        vocab_size=32,
+        dim=16,
+        hidden_dim=32,
+        n_layers=1,
+        n_heads=2,
+        max_position_embeddings=32,
+        num_labels=77,
+        id2label={int(i): name for i, name in labels.items()},
+        label2id={name: int(i) for i, name in labels.items()},
+    )
+    source = hf.DistilBertForSequenceClassification(config)
+    with torch.no_grad():
+        source.classifier.weight.zero_()
+        source.classifier.bias.copy_(torch.arange(77, dtype=torch.float32))
+    payload = {
+        "epoch": run["best_epoch"],
+        "best_epoch": run["best_epoch"],
+        "provenance_hashes": run["provenance_hashes"],
+        "model_state_dict": source.state_dict(),
+    }
+    saved = save_atomic_epoch_checkpoint(run["run_dir"], payload=payload, is_best=True)
+    run["expected_checkpoint_sha256"] = saved["best_sha256"]
+
+    class Tokenizer:
+        pad_token_id = 0
+
+        def __call__(self, texts, **kwargs):
+            ids = [[1] + [2] * len(text.split()) + [3] for text in texts]
+            return {"input_ids": ids, "attention_mask": [[1] * len(x) for x in ids]}
+
+    def check_forward(module, inputs, output):
+        assert not module.training and torch.is_inference_mode_enabled()
+        assert output.logits.device.type == "cpu" and output.logits.dtype == torch.float32
+
+    def new_model(*args, **kwargs):
+        fresh = hf.DistilBertForSequenceClassification(config)
+        fresh.register_forward_hook(check_forward)
+        return fresh
+
+    # Replace network factories only. The loader, state dict and forward pass are real.
+    monkeypatch.setattr(hf.AutoTokenizer, "from_pretrained", lambda *a, **kw: Tokenizer())
+    monkeypatch.setattr(hf.AutoModelForSequenceClassification, "from_pretrained", new_model)
+    output = _load_and_score_cpu_checkpoint(
+        run,
+        val_examples=[
+            TextExample(id="a", text="one", label=1),
+            TextExample(id="b", text="two words", label=2),
+        ],
+        calib_rows=[{"id": "c", "text": "example"}],
+        id2label=labels,
+        cache_dir=tmp_path,
+    )
+    for key, n in (("val_logits", 2), ("calib_logits", 1)):
+        np.testing.assert_array_equal(output[key], np.tile(np.arange(77), (n, 1)))
+    assert output["label_names"] == [labels[str(i)] for i in range(77)]

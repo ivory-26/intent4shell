@@ -53,7 +53,12 @@ if __package__ in (None, ""):
     )
     from eval_metrics import compute_oos_auroc, select_label_smoothing_from_auroc
     from measurement import check_measured_run
-    from oos_probe import load_oos_probe, probe_file_sha256, split_oos_probe
+    from oos_probe import (
+        check_probe_train_overlap,
+        load_oos_probe,
+        probe_file_sha256,
+        split_oos_probe,
+    )
     from train_data import (
         PINNED_TRAIN_SHA,
         TextExample,
@@ -75,7 +80,12 @@ else:
     )
     from .eval_metrics import compute_oos_auroc, select_label_smoothing_from_auroc
     from .measurement import check_measured_run
-    from .oos_probe import load_oos_probe, probe_file_sha256, split_oos_probe
+    from .oos_probe import (
+        check_probe_train_overlap,
+        load_oos_probe,
+        probe_file_sha256,
+        split_oos_probe,
+    )
     from .train_data import (
         PINNED_TRAIN_SHA,
         TextExample,
@@ -503,6 +513,10 @@ def main(argv: list[str] | None = None) -> int:
         train_file=str(ds_cfg["train_file"]),
         cache_dir=args.cache_dir,
         id_prefix=str(ds_cfg["id_prefix"]),
+    )
+    # Compare development rows to all pinned training-source rows, including validation.
+    probe_meta["train_overlap"] = check_probe_train_overlap(
+        calib_rows, [row.text for row in index.values()], list(index)
     )
     reader = make_id_reader(index, id_prefix=str(ds_cfg["id_prefix"]))
     val_examples = [

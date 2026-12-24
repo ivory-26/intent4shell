@@ -1,5 +1,5 @@
 # Stack A (primary pinned ML & ONNX export toolchain — ADR-0008 / D16).
-# Verified to resolve cleanly on Python 3.11.18 with:
+# Check resolution on Python 3.11 with:
 #   pip install --dry-run -r ml/requirements.txt
 #
 # Scoped CPU PyTorch installation (keep PyTorch's index scoped to torch only so it
@@ -37,3 +37,4 @@ scipy==1.17.1
 scikit-learn==1.9.1
 PyYAML==6.0.5
 jsonschema==4.26.0
+matplotlib==3.10.0

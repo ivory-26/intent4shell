@@ -80,7 +80,7 @@ def build_training_log_report(
 
 
 def compute_config_index_sha256(configs: Sequence[tuple[str, str]]) -> str:
-    """Hash an ordered [(config_path, config_hash), ...] index deterministically."""
+    """Hash ordered (name, config_hash) pairs, retaining the historical JSON key "path"."""
     ordered = [{"path": p, "sha256": h} for p, h in configs]
     return sha256_json(ordered)
 
