@@ -134,15 +134,28 @@ async def _read_body_capped(request: Request, max_bytes: int) -> bytes | None:
     return b"".join(chunks)
 
 
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+
+def _replay_request(request: Request, body: bytes) -> Request:
+    """Build a Request that replays already-bounded body bytes without mutating private attrs."""
+    sent = False
+
+    async def _receive() -> dict[str, Any]:
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    return Request(request.scope, receive=_receive)
+
+
 def _require_ready(application: FastAPI) -> JSONResponse | None:
+    """Check inference readiness for routing endpoints (storage failures fail open)."""
     engine: InferenceEngine = application.state.engine
     policy_manager: PolicyManager | None = application.state.policy_manager
-    if (
-        not application.state.ready
-        or not engine.warm
-        or engine.contracts is None
-        or policy_manager is None
-    ):
+    if not engine.warm or engine.contracts is None or policy_manager is None:
         reasons = list(application.state.readiness_reasons) or ["models_not_warm"]
         return _error_response(
             status_code=503,
@@ -196,6 +209,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         application.state.policy_manager = PolicyManager(engine.policies)
         store: PredictionStore | None = None
+        readiness_reasons: list[str] = []
+        storage_ready = True
         if cfg.feedback_storage == "sqlite":
             store = PredictionStore(cfg.sqlite_path)
             try:
@@ -203,16 +218,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 application.state.prediction_store = store
                 application.state.prediction_recorder = store.record_prediction
             except Exception as exc:
-                # Fail open for inference routing if SQLite is temporarily unavailable.
+                # Routing fails open, while /readyz reports 503 until storage initializes.
                 log_event(logger, "store.init_failed", exc_type=type(exc).__name__)
                 application.state.prediction_store = None
                 application.state.prediction_recorder = None
+                storage_ready = False
+                readiness_reasons.append("feedback_storage_unavailable")
         else:
             application.state.prediction_store = None
             application.state.prediction_recorder = None
-        application.state.ready = True
-        application.state.readiness_reasons = []
-        metrics.service_ready.set(1)
+        application.state.storage_ready = storage_ready
+        application.state.ready = not readiness_reasons
+        application.state.readiness_reasons = readiness_reasons
+        metrics.service_ready.set(1 if application.state.ready else 0)
         metrics.startup_models_loaded.set(len(engine.models))
         log_event(
             logger,
@@ -245,6 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.policy_manager = None
     application.state.prediction_store = None
     application.state.prediction_recorder = None
+    application.state.storage_ready = False
     application.state.metrics = metrics
     application.state.ready = False
     application.state.readiness_reasons = ["starting"]
@@ -337,6 +356,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "models_loaded": sorted(engine.models.keys()),
             "policies_loaded": sorted(engine.policies.keys()),
             "feedback_storage": cfg.feedback_storage,
+            "storage_ready": bool(application.state.storage_ready),
         }
         return ReadyResponse(status="ready", checks=checks)
 
@@ -508,15 +528,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             if content_type.startswith("multipart/form-data"):
-                raw_body = await _read_body_capped(request, cfg.max_csv_bytes)
+                raw_body = await _read_body_capped(
+                    request, cfg.max_csv_bytes + _MULTIPART_OVERHEAD_BYTES
+                )
                 if raw_body is None:
                     return _error_response(
                         status_code=413,
                         code="PAYLOAD_TOO_LARGE",
                         message=f"Upload exceeds MAX_CSV_BYTES={cfg.max_csv_bytes}.",
                     )
-                request._body = raw_body  # type: ignore[attr-defined]
-                form = await request.form()
+                form = await _replay_request(request, raw_body).form()
                 try:
                     upload = form.get("file")
                     if upload is None or not hasattr(upload, "read"):

@@ -87,6 +87,16 @@ def _normalize_header(name: str) -> str:
     return name.strip().lower().replace("-", "_").replace(" ", "_")
 
 
+def _find_matching_column_indices(headers: Sequence[str], aliases: tuple[str, ...]) -> list[int]:
+    matches: list[int] = []
+    for idx, header in enumerate(headers):
+        if header is None:
+            continue
+        if _normalize_header(header) in aliases:
+            matches.append(idx)
+    return matches
+
+
 def _find_column_index(headers: Sequence[str], aliases: tuple[str, ...]) -> int | None:
     normalized = {_normalize_header(h): idx for idx, h in enumerate(headers) if h is not None}
     for alias in aliases:
@@ -132,33 +142,59 @@ def parse_csv_or_tsv_batch(
     delimiter = _detect_delimiter(decoded, filename, content_type)
     reader = csv.reader(io.StringIO(decoded, newline=""), delimiter=delimiter, strict=True)
     try:
-        raw_rows = list(reader)
+        headers = next(reader, None)
     except csv.Error as exc:
+        if "field larger than field limit" in str(exc).lower():
+            raise BatchInputError(
+                "CSV/TSV header field exceeds maximum allowed length.",
+                status_code=422,
+                code="LIMIT_EXCEEDED",
+            ) from exc
         raise BatchInputError("Malformed CSV/TSV syntax (expected RFC 4180).") from exc
 
-    if not raw_rows:
+    if not headers:
         raise BatchInputError("Uploaded CSV/TSV file has no header row.")
 
-    headers = raw_rows[0]
-    text_idx = _find_column_index(headers, TEXT_COLUMN_ALIASES)
-    if text_idx is None:
+    text_matches = _find_matching_column_indices(headers, TEXT_COLUMN_ALIASES)
+    if not text_matches:
         raise BatchInputError(
             "Missing required text column. Supported aliases: "
             + ", ".join(TEXT_COLUMN_ALIASES)
             + "."
         )
+    if len(text_matches) > 1:
+        raise BatchInputError(
+            "Ambiguous CSV/TSV header: multiple text column aliases matched "
+            "(expected exactly one)."
+        )
+    text_idx = text_matches[0]
     id_idx = _find_column_index(headers, ID_COLUMN_ALIASES)
     label_idx = _find_column_index(headers, LABEL_COLUMN_ALIASES)
 
-    data_rows = [row for row in raw_rows[1:] if any(cell.strip() for cell in row)]
+    # Stream rows bounded by max_items so memory never scales with upload size.
+    data_rows: list[list[str]] = []
+    try:
+        for row in reader:
+            if not any(cell.strip() for cell in row):
+                continue
+            if len(data_rows) >= max_items:
+                raise BatchInputError(
+                    f"Batch exceeds MAX_BATCH_ITEMS={max_items}.",
+                    status_code=422,
+                    code="LIMIT_EXCEEDED",
+                )
+            data_rows.append(row)
+    except csv.Error as exc:
+        if "field larger than field limit" in str(exc).lower():
+            raise BatchInputError(
+                "CSV/TSV field exceeds maximum allowed length.",
+                status_code=422,
+                code="LIMIT_EXCEEDED",
+            ) from exc
+        raise BatchInputError("Malformed CSV/TSV syntax (expected RFC 4180).") from exc
+
     if not data_rows:
         raise BatchInputError("CSV/TSV file contains no data rows.")
-    if len(data_rows) > max_items:
-        raise BatchInputError(
-            f"Batch has {len(data_rows)} rows, exceeding MAX_BATCH_ITEMS={max_items}.",
-            status_code=422,
-            code="LIMIT_EXCEEDED",
-        )
 
     parsed: list[ParsedBatchRow] = []
     for row_num, row in enumerate(data_rows, start=1):

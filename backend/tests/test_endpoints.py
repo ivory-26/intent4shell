@@ -229,6 +229,28 @@ def test_batch_json_labeled_unlabeled_unknown_label_and_per_item_errors(
         assert b2.summary.scored is not None
 
 
+def test_store_init_failure_marks_readyz_503_while_routing_fails_open(
+    stub_settings: Settings,
+) -> None:
+    # Passing an existing directory as sqlite_path forces sqlite3.connect to fail.
+    bad_db = stub_settings.sqlite_path.parent / "db_is_a_dir"
+    bad_db.mkdir(parents=True, exist_ok=True)
+    bad_settings = stub_settings.model_copy(
+        update={"feedback_storage": "sqlite", "sqlite_path": bad_db}
+    )
+    with TestClient(create_app(bad_settings)) as client:
+        r_ready = client.get("/readyz")
+        assert r_ready.status_code == 503
+        err = ErrorEnvelope.model_validate(r_ready.json())
+        assert err.error.code == "NOT_READY"
+        assert "feedback_storage_unavailable" in err.error.details["reasons"]
+
+        # Inference routing must stay fail-open.
+        r_route = client.post("/v1/route", json={"text": "card not working"})
+        assert r_route.status_code == 200
+        assert RouteResponse.model_validate(r_route.json()).model == "tuned"
+
+
 def test_batch_csv_aliases_rfc4180_bom_tsv_and_error_cases(stub_settings: Settings) -> None:
     app = create_app(stub_settings)
     with TestClient(app) as client:
@@ -297,6 +319,23 @@ def test_batch_csv_aliases_rfc4180_bom_tsv_and_error_cases(stub_settings: Settin
         )
         assert r_bad_utf8.status_code == 422
 
+        # Ambiguous header with multiple text aliases -> 422.
+        r_ambig = client.post(
+            "/v1/route/batch",
+            files={"file": ("ambig.csv", b"text,message\nhi,there\n", "text/csv")},
+        )
+        assert r_ambig.status_code == 422
+        assert "Ambiguous" in r_ambig.json()["error"]["message"]
+
+        # Single oversized CSV field (> 128 KiB default csv.field_size_limit) -> LIMIT_EXCEEDED.
+        oversized_field = b"text\n" + (b"a" * 140_000) + b"\n"
+        r_big_field = client.post(
+            "/v1/route/batch",
+            files={"file": ("big_field.csv", oversized_field, "text/csv")},
+        )
+        assert r_big_field.status_code == 422
+        assert ErrorEnvelope.model_validate(r_big_field.json()).error.code == "LIMIT_EXCEEDED"
+
 
 def test_batch_limits_and_payload_too_large(stub_settings: Settings) -> None:
     tight = stub_settings.model_copy(update={"max_batch_items": 3, "max_csv_bytes": 1024})
@@ -323,6 +362,16 @@ def test_batch_limits_and_payload_too_large(stub_settings: Settings) -> None:
         )
         assert r_huge.status_code == 413
         assert ErrorEnvelope.model_validate(r_huge.json()).error.code == "PAYLOAD_TOO_LARGE"
+
+        # File exactly at max_csv_bytes must pass despite multipart framing overhead.
+        prefix = b"text\nhello\n"
+        exact_csv = prefix + b" " * (1024 - len(prefix))
+        assert len(exact_csv) == 1024
+        r_exact = client.post(
+            "/v1/route/batch",
+            files={"file": ("exact.csv", exact_csv, "text/csv")},
+        )
+        assert r_exact.status_code == 200
 
 
 def test_scored_metrics_math_and_chunked_cpu_timing(stub_settings: Settings) -> None:
