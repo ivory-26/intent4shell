@@ -17,10 +17,12 @@ from pathlib import Path
 from typing import Any
 
 if __package__ in (None, ""):
-    from augmentation import augment_fit_examples
+    from aggregate_runs import collect_sanitized_env_manifest, derive_effective_config
+    from augmentation import augment_fit_examples, select_diverse_examples
     from checkpointing import RunLock, append_run_ledger
     from config import TrainingConfig, load_training_config
     from contracts_io import EXPECTED_NUM_LABELS, atomic_write_json, sha256_file, sha256_json
+    from measurement import save_training_environment
     from train_data import (
         compute_inverse_sqrt_class_weights,
         load_fit_and_val_examples,
@@ -35,10 +37,12 @@ if __package__ in (None, ""):
         verify_label_order,
     )
 else:
-    from .augmentation import augment_fit_examples
+    from .aggregate_runs import collect_sanitized_env_manifest, derive_effective_config
+    from .augmentation import augment_fit_examples, select_diverse_examples
     from .checkpointing import RunLock, append_run_ledger
     from .config import TrainingConfig, load_training_config
     from .contracts_io import EXPECTED_NUM_LABELS, atomic_write_json, sha256_file, sha256_json
+    from .measurement import save_training_environment
     from .train_data import (
         compute_inverse_sqrt_class_weights,
         load_fit_and_val_examples,
@@ -143,6 +147,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--git-sha", type=str, default=None, help="Optional 40-char lowercase Git SHA."
     )
     parser.add_argument("--device", type=str, default="auto", choices=("auto", "cpu", "cuda"))
+    parser.add_argument(
+        "--selected-ls",
+        type=float,
+        choices=(0.0, 0.05),
+        help="Required for measured Rungs 2-4. Set before run identity and loss construction.",
+    )
     parser.add_argument("--root", type=Path, default=root, help="Repository root.")
     return parser.parse_args(argv)
 
@@ -151,6 +161,10 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     root = args.root.resolve()
     cfg = load_training_config(args.config)
+    if args.selected_ls is not None:
+        cfg, _ = derive_effective_config(cfg, selected_ls=args.selected_ls)
+    elif cfg.rung >= 2 and not (args.smoke or args.dry_run):
+        raise ValueError("Rungs 2-4 require --selected-ls 0 or 0.05 after the LS experiment.")
     if args.fold is not None and not (0 <= args.fold < 5):
         raise ValueError(f"--fold must be 0..4, got {args.fold}.")
 
@@ -187,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print(
             f"DRY_RUN OK | run_key={run_key} | rung={cfg.rung} | name={cfg.name} | "
-            f"fold={args.fold} | config_hash={cfg.config_hash} | "
+            f"fold={args.fold} | ls={cfg.label_smoothing} | config_hash={cfg.config_hash} | "
             f"split_sha={loader.split_manifest_sha256} | git_sha={git_sha}"
         )
         return 0
@@ -233,6 +247,8 @@ def _execute(
         if args.device == "auto"
         else torch.device(args.device)
     )
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("Requested CUDA device unavailable")
     paths = cfg.raw["paths"]
     cache_dir = _resolve_path(paths["cache_dir"], root)
     ds_cfg = cfg.raw["dataset"]
@@ -294,6 +310,16 @@ def _execute(
         "source_digest_sha256": _source_digest(Path(__file__).resolve().parent),
         "git_sha": git_sha,
     }
+    env = collect_sanitized_env_manifest(
+        git_sha=git_sha, source_digest=provenance_hashes["source_digest_sha256"]
+    )
+    env.update(
+        device=torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU",
+        cuda_build=torch.version.cuda,
+    )
+    provenance_hashes["environment_sha256"] = save_training_environment(
+        out_dir, env, resume=args.resume
+    )
     summary = run_training_loop(
         cfg=cfg,
         model=model,
@@ -310,7 +336,19 @@ def _execute(
         max_epochs=1 if args.smoke else None,
         smoke=args.smoke,
     )
-    # Keep example candidates in private checkpoints only. Persist a small, resumable result.
+    # Export short public examples only for the designated full Rung 4 evidence epoch.
+    if cfg.rung == 4 and not args.smoke and args.fold is None:
+        sample = dict(summary["aug_summaries"][0])
+        sample["example_candidates"] = select_diverse_examples(sample["example_candidates"])
+        atomic_write_json(
+            out_dir / "augmentation_source.json",
+            {
+                "summary": sample,
+                "config_sha256": cfg.config_hash,
+                "split_n": len(fit_ex),
+                "run_key": run_key,
+            },
+        )
     counts = [
         {k: v for k, v in row.items() if k != "example_candidates"}
         for row in summary["aug_summaries"]

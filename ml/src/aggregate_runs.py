@@ -7,6 +7,7 @@ import copy
 import importlib.metadata
 import json
 import platform
+import re
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -24,6 +25,12 @@ if __package__ in (None, ""):
         validate_training_config,
     )
     from contracts_io import atomic_write_json, load_json, sha256_file
+    from measurement import (
+        check_measured_run,
+        check_validation_archive,
+        load_training_environment,
+        validation_identity,
+    )
     from train_reports import (
         build_training_log_report,
         compute_config_index_sha256,
@@ -39,6 +46,12 @@ else:
         validate_training_config,
     )
     from .contracts_io import atomic_write_json, load_json, sha256_file
+    from .measurement import (
+        check_measured_run,
+        check_validation_archive,
+        load_training_environment,
+        validation_identity,
+    )
     from .train_reports import (
         build_training_log_report,
         compute_config_index_sha256,
@@ -213,6 +226,13 @@ def aggregate_ladder_runs(
     if not expected_split_sha or not expected_train_sha:
         raise ValueError(f"Missing provenance hashes in {summaries[0][0]}.")
 
+    # Never infer authoritative split or class identity from the supplied run.
+    environments = {}
+    identity = validation_identity() if provenance == "measured" else None
+    source_sha = first_prov.get("source_digest_sha256")
+    label_hash = None
+    if identity and (not verify_logits or not re.fullmatch("[0-9a-f]{64}", source_sha or "")):
+        raise ValueError("Measured runs require logits and a source digest")
     seen_run_keys: set[str] = set()
     all_entries: list[dict[str, Any]] = []
     run_rows: list[dict[str, Any]] = []
@@ -223,7 +243,7 @@ def aggregate_ladder_runs(
 
     for path, summary in summaries:
         run_key = str(summary.get("run_key", ""))
-        if not run_key or run_key in seen_run_keys:
+        if not re.fullmatch("[A-Za-z0-9_-]+", run_key) or run_key in seen_run_keys:
             raise ValueError(f"Missing or duplicate run_key {run_key!r} at {path}.")
         seen_run_keys.add(run_key)
         _validate_run_summary(
@@ -237,10 +257,38 @@ def aggregate_ladder_runs(
             selected_ls=selected_ls,
             configs_by_hash=cfg_map,
         )
+    for path, summary in summaries:
+        run_key = summary["run_key"]
         if verify_logits:
             logits_index[run_key] = verify_run_logits_archives(
                 path.parent, expected_epochs=expected_epochs
             )
+        if identity:
+            split_sha, val_hash, names = identity
+            check_measured_run(
+                summary,
+                cfg_map.get(summary["config_hash"]),
+                split_sha=split_sha,
+                selected_ls=selected_ls,
+                source_sha=source_sha,
+            )
+            environments[run_key] = load_training_environment(
+                path.parent, summary["provenance_hashes"]
+            )
+            for epoch in range(1, expected_epochs + 1):
+                archive = path.parent / "val_logits" / f"epoch_{epoch}_val_logits.npz"
+                with np.load(archive, allow_pickle=False) as arc:
+                    observed = check_validation_archive(
+                        arc,
+                        load_json(archive.with_suffix(".meta.json")),
+                        summary,
+                        epoch,
+                        val_hash=val_hash,
+                        names=names,
+                    )
+                if label_hash is not None and observed != label_hash:
+                    raise ValueError("Validation targets differ between archives")
+                label_hash = observed
         history = list(summary["history"])
         all_entries.extend(history)
         cfg_pair = (str(summary.get("name", run_key)), str(summary["config_hash"]))
@@ -271,8 +319,30 @@ def aggregate_ladder_runs(
                 )
                 curve_paths.append(str(png))
             except ImportError:
-                pass
+                if identity:
+                    raise
 
+    if identity:
+        augmented = [(p, s) for p, s in summaries if s["rung"] == 4]
+        if aug_report_source is not None and not augmented:
+            raise ValueError("No measured Rung 4 for augmentation evidence")
+        if augmented:
+            if len(augmented) != 1:
+                raise ValueError("Expected one Rung 4")
+            path, run = augmented[0]
+            stored = load_json(path.parent / "augmentation_source.json")
+            if aug_report_source is not None and aug_report_source != stored:
+                raise ValueError("Augmentation source mismatch")
+            counts = {k: v for k, v in stored["summary"].items() if k != "example_candidates"}
+            if (
+                stored["config_sha256"] != run["config_hash"]
+                or stored["run_key"] != run["run_key"]
+                or stored["split_n"] != run["n_fit"]
+                or counts.get("epoch") != 1
+                or counts != run["aug_summaries"][0]
+            ):
+                raise ValueError("Unmatched Rung 4 augmentation evidence")
+            aug_report_source = stored
     config_index_sha = compute_config_index_sha256(config_pairs)
     split_n = int(summaries[0][1].get("n_fit", 9003))
     training_log = build_training_log_report(
@@ -287,7 +357,6 @@ def aggregate_ladder_runs(
         schema_path=sdir / "training_log.schema.json",
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(out_dir / "training_log.json", training_log)
 
     aug_report_path: str | None = None
     if aug_report_source is not None:
@@ -301,13 +370,22 @@ def aggregate_ladder_runs(
             schema_path=sdir / "augmentation_report.schema.json",
             generated_at=generated_at,
         )
+        if identity:
+            aug_report["notes"] += (
+                " Counts and examples cover epoch 1. See run summary for all epoch counts."
+            )
         target_aug = out_dir / "augmentation_report.json"
         atomic_write_json(target_aug, aug_report)
         aug_report_path = str(target_aug)
 
-    env_manifest = collect_sanitized_env_manifest(
-        git_sha=git_sha, source_digest=first_prov.get("source_digest_sha256")
+    env_manifest = (
+        {"training_environments": environments}
+        if identity
+        else collect_sanitized_env_manifest(
+            git_sha=git_sha, source_digest=first_prov.get("source_digest_sha256")
+        )
     )
+    atomic_write_json(out_dir / "training_log.json", training_log)
     write_run_manifest(out_dir / "environment_manifest.json", env_manifest)
     atomic_write_json(out_dir / "logits_checksums.json", logits_index)
     return {

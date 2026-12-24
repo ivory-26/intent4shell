@@ -39,6 +39,9 @@ else:
     from .splits import parse_source_id
 
 
+PINNED_TRAIN_SHA = "8dc89b87a188509c42cce5a086e8f7c1ff4a225bdd9ae3f23e6cdfa5806e363a"
+
+
 @dataclass(frozen=True)
 class TextExample:
     """Single immutable training or validation example preserving its namespaced source ID."""
@@ -116,7 +119,7 @@ def load_train_index(
     parquet_path = download_train_only_parquet(dataset_id, revision, train_file, cache_dir)
     train_sha = sha256_file(parquet_path)
     # SHA-256 of the training parquet measured twice in the pinned Issue 2 audit.
-    if train_sha != "8dc89b87a188509c42cce5a086e8f7c1ff4a225bdd9ae3f23e6cdfa5806e363a":
+    if train_sha != PINNED_TRAIN_SHA:
         raise ValueError("Training parquet differs from the pinned audit. Verify the cache.")
     texts, labels = read_train_parquet(parquet_path)
     index: dict[str, TextExample] = {}
