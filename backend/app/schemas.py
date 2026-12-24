@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 ContractVersion = Literal["1.1.0"]
 RouteAction = Literal["AUTO_ROUTE", "AGENT_ASSIST", "HUMAN_ESCALATE"]
@@ -261,6 +261,15 @@ class BatchItemResult(_StrictModel):
     label: str | None = None
     label_valid: bool | None = None
     label_match: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_optional_fields(self, handler: Any) -> dict[str, Any]:
+        """Match frozen OpenAPI schema: omit ``label_valid`` (boolean) when inapplicable."""
+        data: dict[str, Any] = handler(self)
+        for key in ("prediction", "error", "label_valid"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 class BatchActions(_StrictModel):
