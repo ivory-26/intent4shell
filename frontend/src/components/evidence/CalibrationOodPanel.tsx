@@ -1,7 +1,5 @@
 import {
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -40,14 +38,27 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
 
   const tunedRc = tuned.risk_coverage?.points ?? [];
   const baseRc = baseline.risk_coverage?.points ?? [];
-  const rcData = tunedRc.map((pt, i) => ({
+  const tunedRcPts = tunedRc
+    .filter((pt) => pt.coverage != null && pt.accuracy != null)
+    .map((pt) => ({
+      coverage: Number(((pt.coverage as number) * 100).toFixed(1)),
+      risk: Number(((1 - (pt.accuracy as number)) * 100).toFixed(2)),
+    }));
+  const baseRcPts = baseRc
+    .filter((pt) => pt.coverage != null && pt.accuracy != null)
+    .map((pt) => ({
+      coverage: Number(((pt.coverage as number) * 100).toFixed(1)),
+      risk: Number(((1 - (pt.accuracy as number)) * 100).toFixed(2)),
+    }));
+  const hasRc = tunedRcPts.length > 0 || baseRcPts.length > 0;
+  const rcTableRows = tunedRc.map((pt, i) => ({
     threshold: pt.threshold.toFixed(2),
-    tunedCoverage: pt.coverage != null ? Number((pt.coverage * 100).toFixed(1)) : null,
-    tunedPrecision: pt.precision_queue != null ? Number((pt.precision_queue * 100).toFixed(1)) : null,
-    basePrecision:
-      baseRc[i]?.precision_queue != null
-        ? Number(((baseRc[i].precision_queue as number) * 100).toFixed(1))
-        : null,
+    tunedCov: pt.coverage,
+    tunedAcc: pt.accuracy,
+    tunedRisk: pt.accuracy != null ? 1 - pt.accuracy : null,
+    baseCov: baseRc[i]?.coverage ?? null,
+    baseAcc: baseRc[i]?.accuracy ?? null,
+    baseRisk: baseRc[i]?.accuracy != null ? 1 - (baseRc[i].accuracy as number) : null,
   }));
 
   return (
@@ -201,19 +212,73 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
               AURC={fmtNum(tuned.risk_coverage?.aurc, 3)} · E-AURC={fmtNum(tuned.risk_coverage?.e_aurc, 3)}
             </span>
           </div>
-          {rcData.length > 0 ? (
-            <div className="h-[220px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={rcData}>
-                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                  <XAxis dataKey="threshold" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
-                  <YAxis domain={["auto", 100]} unit="%" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="tunedPrecision" name="Tuned queue precision %" stroke="var(--ink-primary)" strokeWidth={2} />
-                  <Line type="monotone" dataKey="basePrecision" name="Rung 0 queue precision %" stroke="var(--ink-muted)" strokeWidth={1.5} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+          {hasRc ? (
+            <>
+              <div className="h-[220px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart>
+                    <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                    <XAxis
+                      type="number"
+                      dataKey="coverage"
+                      name="Coverage"
+                      unit="%"
+                      domain={[0, 100]}
+                      tick={{ fontSize: 11, fill: "var(--ink-muted)" }}
+                    />
+                    <YAxis
+                      type="number"
+                      dataKey="risk"
+                      name="Selective risk"
+                      unit="%"
+                      domain={["auto", "auto"]}
+                      tick={{ fontSize: 11, fill: "var(--ink-muted)" }}
+                    />
+                    <Tooltip cursor={{ strokeDasharray: "3 3" }} />
+                    <Scatter
+                      name="Tuned (calibrated)"
+                      data={tunedRcPts}
+                      fill="var(--ink-primary)"
+                      line={{ stroke: "var(--ink-primary)", strokeWidth: 2 }}
+                    />
+                    <Scatter
+                      name="Vanilla fine-tune (Rung 0, raw)"
+                      data={baseRcPts}
+                      fill="var(--ink-muted)"
+                      line={{ stroke: "var(--ink-muted)", strokeWidth: 1.5 }}
+                    />
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="overflow-x-auto border-t border-[var(--border-hairline)] pt-2">
+                <table className="w-full min-w-[440px] border-collapse text-left text-[11px]" aria-label="Risk-coverage data table">
+                  <thead>
+                    <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
+                      <th className="py-1 pr-2">Thresh.</th>
+                      <th className="py-1 px-2 text-right">Tuned Cov</th>
+                      <th className="py-1 px-2 text-right">Tuned Risk (Acc)</th>
+                      <th className="py-1 px-2 text-right">Base Cov</th>
+                      <th className="py-1 pl-2 text-right">Base Risk (Acc)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)] font-mono-code tabular-nums">
+                    {rcTableRows.map((r) => (
+                      <tr key={r.threshold}>
+                        <td className="py-1 pr-2 text-[var(--ink-primary)]">{r.threshold}</td>
+                        <td className="py-1 px-2 text-right">{fmtPct(r.tunedCov)}</td>
+                        <td className="py-1 px-2 text-right">
+                          {fmtPct(r.tunedRisk)} ({fmtPct(r.tunedAcc)})
+                        </td>
+                        <td className="py-1 px-2 text-right">{fmtPct(r.baseCov)}</td>
+                        <td className="py-1 pl-2 text-right">
+                          {fmtPct(r.baseRisk)} ({fmtPct(r.baseAcc)})
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : (
             <p className="text-xs text-[var(--ink-muted)]">No risk-coverage points reported.</p>
           )}

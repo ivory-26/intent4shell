@@ -280,7 +280,7 @@ export function PolicyWorkbenchPanel({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div
+        <section
           aria-label="Policy diff view"
           className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
         >
@@ -318,9 +318,9 @@ export function PolicyWorkbenchPanel({
               </table>
             </div>
           )}
-        </div>
+        </section>
 
-        <div
+        <section
           aria-label="Nested-CV stability bands"
           className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
         >
@@ -362,7 +362,7 @@ export function PolicyWorkbenchPanel({
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-3 text-xs">

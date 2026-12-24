@@ -108,8 +108,10 @@ describe("EvidenceWorkspace QA", () => {
     expect(screen.getByText("ml/configs/rung0_vanilla.yaml")).toBeTruthy();
     expect(screen.getByText("Kaggle T4 x2 (placeholder)")).toBeTruthy();
     expect(screen.getByRole("region", { name: /policy workbench/i })).toBeTruthy();
-    expect(screen.getByLabelText("Nested-CV stability bands")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Policy diff view" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Nested-CV stability bands" })).toBeTruthy();
     expect(screen.getByText("No changes from active policy")).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Risk-coverage data table" })).toBeTruthy();
     expect(screen.getByRole("region", { name: /volume scaling calculator/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /failure gallery/i })).toBeTruthy();
 
@@ -277,5 +279,29 @@ describe("EvidenceWorkspace QA", () => {
     expect(screen.getByText("9.5 min")).toBeTruthy();
     expect(screen.getByText(/burst_25x/)).toBeTruthy();
     expect(screen.getByText("88 ms")).toBeTruthy();
+  });
+
+  it("renders missing-input guards in ScaleWorkbenchPanel instead of 0 replicas or 0.0 FTE", () => {
+    render(
+      <ScaleWorkbenchPanel k6={null} defaultReviewRate={null} defaultCostPerMsg={null} />,
+    );
+    expect(screen.getByText("Requires k6_summary")).toBeTruthy();
+    expect(screen.getAllByText("Requires eval_summary")).toHaveLength(2);
+  });
+
+  it("surfaces error banner and Retry button on HTTP 500 report failure", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      return new Response(
+        JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "Backend unavailable", details: {} } }),
+        { status: 500, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    renderEvidence();
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/Backend unavailable/i);
+    });
+    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
   });
 });

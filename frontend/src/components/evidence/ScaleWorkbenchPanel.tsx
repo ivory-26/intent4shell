@@ -43,23 +43,27 @@ export function ScaleWorkbenchPanel({
   const escalationRate =
     k6?.capacity?.projection_assumptions?.escalation_rate ??
     defaultReviewRate ??
-    0;
+    null;
   const costPerMsg = defaultCostPerMsg ?? 0;
 
+  const hasMeasuredRps = typeof measuredRps === "number" && Number.isFinite(measuredRps) && measuredRps > 0;
+  const hasEscalationRate = typeof escalationRate === "number" && Number.isFinite(escalationRate);
+
   const projection = useMemo(() => {
-    const autoRate = Math.max(0, 1 - escalationRate);
+    const safeEscalation = hasEscalationRate ? escalationRate : 0;
+    const autoRate = Math.max(0, 1 - safeEscalation);
     return computeScaleProjection({
       messagesPerDay: volume,
-      measuredRpsPerReplica: measuredRps ?? 0,
+      measuredRpsPerReplica: hasMeasuredRps ? measuredRps : 0,
       autoRouteRate: autoRate,
-      agentAssistRate: escalationRate,
+      agentAssistRate: safeEscalation,
       humanEscalateRate: 0,
       expectedCostPerMessage: costPerMsg,
       minutesPerReview,
       peakMultiplier,
       targetUtilization: k6?.capacity?.measured_rps?.replicas_headroom_factor ?? 0.7,
     });
-  }, [volume, measuredRps, escalationRate, costPerMsg, minutesPerReview, peakMultiplier, k6]);
+  }, [volume, measuredRps, hasMeasuredRps, escalationRate, hasEscalationRate, costPerMsg, minutesPerReview, peakMultiplier, k6]);
 
   const stageRows = useMemo(() => {
     if (!k6) return [];
@@ -246,29 +250,50 @@ export function ScaleWorkbenchPanel({
             <span className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
               CPU Replicas (70% cap)
             </span>
-            <TelemetryNumber
-              value={projection.replicasNeeded}
-              className="text-xl font-semibold text-[var(--ink-primary)]"
-            />
+            {hasMeasuredRps ? (
+              <TelemetryNumber
+                value={projection.replicasNeeded}
+                className="text-xl font-semibold text-[var(--ink-primary)]"
+              />
+            ) : (
+              <>
+                <span className="font-mono-code text-xl font-semibold text-[var(--ink-primary)]">—</span>
+                <span className="text-[10px] text-[var(--ink-muted)]">Requires k6_summary</span>
+              </>
+            )}
           </div>
           <div className="flex flex-col gap-1 p-3">
             <span className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
               Reviews / Day
             </span>
-            <TelemetryNumber
-              value={Math.round(projection.reviewsPerDay)}
-              className="text-xl font-semibold text-[var(--ink-primary)]"
-            />
+            {hasEscalationRate ? (
+              <TelemetryNumber
+                value={Math.round(projection.reviewsPerDay)}
+                className="text-xl font-semibold text-[var(--ink-primary)]"
+              />
+            ) : (
+              <>
+                <span className="font-mono-code text-xl font-semibold text-[var(--ink-primary)]">—</span>
+                <span className="text-[10px] text-[var(--ink-muted)]">Requires eval_summary</span>
+              </>
+            )}
           </div>
           <div className="flex flex-col gap-1 p-3">
             <span className="text-[11px] uppercase tracking-wide text-[var(--ink-muted)]">
               Staffing (FTE, 8h shift)
             </span>
-            <TelemetryNumber
-              value={projection.fteNeeded}
-              format={{ maximumFractionDigits: 1 }}
-              className="text-xl font-semibold text-[var(--ink-primary)]"
-            />
+            {hasEscalationRate ? (
+              <TelemetryNumber
+                value={projection.fteNeeded}
+                format={{ maximumFractionDigits: 1 }}
+                className="text-xl font-semibold text-[var(--ink-primary)]"
+              />
+            ) : (
+              <>
+                <span className="font-mono-code text-xl font-semibold text-[var(--ink-primary)]">—</span>
+                <span className="text-[10px] text-[var(--ink-muted)]">Requires eval_summary</span>
+              </>
+            )}
           </div>
         </div>
 

@@ -8,11 +8,13 @@ import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
 import { ScorecardPanel } from "@/components/evidence/ScorecardPanel";
 import { EmptyState } from "@/components/States";
 import {
+  ApiError,
   getApiBaseUrl,
   getApiMode,
   getEventInputSummary,
   getLabelMap,
   getPolicy,
+  getQueueMap,
   getReport,
   type EventInputSummary,
 } from "@/lib/api";
@@ -62,11 +64,18 @@ const EMPTY_REPORTS: LoadedReports = {
   sweepRecords: [],
 };
 
-async function safeFetch<T>(promise: Promise<T>): Promise<T | null> {
+async function safeFetch<T>(
+  promise: Promise<T>,
+  onError: (msg: string) => void,
+): Promise<T | null> {
   try {
     return await promise;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (err instanceof ApiError && (err.status === 404 || err.code === "MISSING_MOCK_CONTRACT")) {
+      return null;
+    }
+    onError(err instanceof Error ? err.message : "Failed to load report.");
     return null;
   }
 }
@@ -80,6 +89,10 @@ export function EvidenceWorkspace() {
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
+    const fetchErrors: string[] = [];
+    const recordError = (msg: string) => {
+      if (!fetchErrors.includes(msg)) fetchErrors.push(msg);
+    };
     try {
       const [
         evalSummary,
@@ -94,26 +107,27 @@ export function EvidenceWorkspace() {
         queueMap,
         logitsReport,
       ] = await Promise.all([
-        safeFetch(getReport<EvalSummaryReport>("eval_summary", { signal })),
-        safeFetch(getReport<AblationTableReport>("ablation_table", { signal })),
-        safeFetch(getReport<TrainingLogReport>("training_log", { signal })),
-        safeFetch(getReport<AugmentationReport>("augmentation_report", { signal })),
-        safeFetch(getReport<ErrorTaxonomyReport>("error_taxonomy", { signal })),
-        safeFetch(getReport<K6SummaryReport>("k6_summary", { signal })),
-        safeFetch(getEventInputSummary({ signal })),
-        safeFetch(getPolicy("tuned", { signal })),
-        safeFetch(getLabelMap({ signal })),
-        safeFetch(
-          fetch("/contracts/queue_map.json", { signal }).then((r) =>
-            r.ok ? (r.json() as Promise<QueueMapData>) : null,
-          ),
-        ),
+        safeFetch(getReport<EvalSummaryReport>("eval_summary", { signal }), recordError),
+        safeFetch(getReport<AblationTableReport>("ablation_table", { signal }), recordError),
+        safeFetch(getReport<TrainingLogReport>("training_log", { signal }), recordError),
+        safeFetch(getReport<AugmentationReport>("augmentation_report", { signal }), recordError),
+        safeFetch(getReport<ErrorTaxonomyReport>("error_taxonomy", { signal }), recordError),
+        safeFetch(getReport<K6SummaryReport>("k6_summary", { signal }), recordError),
+        safeFetch(getEventInputSummary({ signal }), recordError),
+        safeFetch(getPolicy("tuned", { signal }), recordError),
+        safeFetch(getLabelMap({ signal }), recordError),
+        safeFetch(getQueueMap({ signal }), recordError),
         safeFetch(
           getReport<{ records?: ValidationLogitsRecord[] }>("validation_logits", {
             signal,
           }),
+          recordError,
         ),
       ]);
+
+      if (fetchErrors.length > 0) {
+        setError(fetchErrors[0]);
+      }
 
       const rawRecords = logitsReport?.records ?? [];
       const sweepRecords = rawRecords.map((rec) =>
