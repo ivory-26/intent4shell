@@ -86,6 +86,7 @@ hard to reverse, surprising without context, and chosen among real alternatives.
 | [0014](adr/0014-docs-without-prd-spec.md) | Docs in docs/ without committing PRD/SPEC drafts |
 | [0015](adr/0015-quantisation-routing-stability.md) | Quantisation routing stability and runtime-specific calibration |
 | [0016](adr/0016-leakage-free-ensemble-calibration.md) | Leakage-free ensemble calibration |
+| [0017](adr/0017-frontend-ts7-vitest-and-dockerfile-contracts.md) | Frontend TS 7 vitest config exclusion and optional contracts bind-mount |
 ## 4. Change control
 
 A locked decision changes only by adding a new ADR (or superseding an existing one) and updating
