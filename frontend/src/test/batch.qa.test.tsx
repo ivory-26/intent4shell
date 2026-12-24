@@ -3,11 +3,14 @@ import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BatchLedgerTable } from "@/components/batch/BatchLedgerTable";
 import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
-import { MAX_BATCH_ITEMS, parseBatchInput } from "@/lib/batchCsv";
+import { MAX_BATCH_ITEMS, MAX_CSV_BYTES, parseBatchInput } from "@/lib/batchCsv";
 import { exportPredictionsCsv, sanitizeCsvCell } from "@/lib/batchExport";
+import { chunkBatchItems } from "@/lib/mockBatch";
 import type { LabelMapData, QueueMapData } from "@/lib/policyMath";
 import type {
+  BatchRouteResultRow,
   CompareResponse,
   PolicyConfig,
   RouteResponse,
@@ -30,7 +33,7 @@ const sampleCompare = JSON.parse(
   fs.readFileSync(path.join(contractsDir, "mocks/compare_response.sample.json"), "utf8"),
 ) as CompareResponse;
 
-function mockContractFetch(override?: (url: string, init?: RequestInit) => Response | Promise<Response> | null) {
+function mockContractFetch(override?: (url: string, init?: RequestInit) => Response | null | Promise<Response | null>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (override) {
@@ -97,13 +100,26 @@ describe("Batch CSV/JSON parser & alias mapping", () => {
     expect(jsonl.items).toHaveLength(2);
   });
 
-  it("rejects missing text column and over-limit batch sizes", () => {
-    const missing = parseBatchInput("id,notes\n1,hello");
+  it("falls back to line mode for multi-line paste with commas while rejecting headerless .csv files", () => {
+    const pasted = "my card was swallowed, please help\ntransfer delayed, still waiting";
+    const parsedPaste = parseBatchInput(pasted);
+    expect(parsedPaste.validationError).toBeNull();
+    expect(parsedPaste.format).toBe("lines");
+    expect(parsedPaste.items).toHaveLength(2);
+    expect(parsedPaste.items[0].text).toBe("my card was swallowed, please help");
+
+    const missing = parseBatchInput("id,notes\n1,hello", { fileName: "bad.csv" });
     expect(missing.validationError).toMatch(/Missing required text column/i);
 
     const rows = ["message", ...Array.from({ length: MAX_BATCH_ITEMS + 1 }, (_, i) => `msg ${i}`)].join("\n");
     const over = parseBatchInput(rows);
     expect(over.validationError).toMatch(/exceeding the contract limit/i);
+  });
+
+  it("chunks arrays cleanly into bounded slices", () => {
+    const items = Array.from({ length: 320 }, (_, i) => i);
+    const chunks = chunkBatchItems(items, 150);
+    expect(chunks.map((c) => c.length)).toEqual([150, 150, 20]);
   });
 });
 
@@ -189,5 +205,172 @@ describe("BatchWorkspace flow & error recovery", () => {
       expect(screen.getByRole("alert").textContent).toMatch(/429|rate limit/i);
     });
     expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
+  });
+
+  it("shows empty state, over-5MB file error when input is empty, and event-day provenance banner", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    mockContractFetch((url) => {
+      if (url.includes("event_input_summary")) {
+        return new Response(
+          JSON.stringify({
+            provenance: "measured_event_day_input",
+            source: "event_day_input",
+            used_for_training: false,
+            received_at: "2026-12-24T09:05:00Z",
+            file_name: "day2.csv",
+            file_sha256: "ffeeddccbbaa99887766554433221100",
+            n: 5,
+            actions: { AUTO_ROUTE: 3, AGENT_ASSIST: 1, HUMAN_ESCALATE: 1 },
+            review_rate: 0.4,
+            confidence_quantiles: { p50: 0.84, p90: 0.96, p95: 0.97, p99: 0.99 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return null;
+    });
+
+    renderBatch();
+    expect(screen.getByText("No batch results yet")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("evaluation-only, never trained on")).toBeTruthy();
+    });
+    expect(screen.getByText(/received=2026-12-24 09:05Z/)).toBeTruthy();
+    expect(screen.getByText(/review_rate=40.0%/)).toBeTruthy();
+
+    const fileInput = screen.getByLabelText("Upload batch file");
+    const bigFile = new File(["x"], "huge.csv", { type: "text/csv" });
+    Object.defineProperty(bigFile, "size", { value: MAX_CSV_BYTES + 1024 });
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/exceeds 5 MB limit/i);
+    });
+  });
+
+  it("splits >150 rows across multiple POST /v1/route/batch requests and shows loading progress", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    const chunkSizes: number[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    mockContractFetch(async (url, init) => {
+      if (url.includes("/v1/route/batch")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          items: { id: string; text: string }[];
+        };
+        chunkSizes.push(body.items.length);
+        if (chunkSizes.length === 1) {
+          await firstGate;
+        }
+        return new Response(
+          JSON.stringify({
+            results: body.items.map((item) => ({
+              id: item.id,
+              ok: true,
+              prediction: sampleRoute,
+            })),
+            summary: {
+              n: body.items.length,
+              ok: body.items.length,
+              errors: 0,
+              actions: { AUTO_ROUTE: body.items.length, AGENT_ASSIST: 0, HUMAN_ESCALATE: 0 },
+              tiers: { HIGH: 0, MEDIUM: body.items.length, LOW: 0 },
+              queues: { atm_cash: body.items.length },
+              scored: null,
+            },
+            model: "tuned",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return null;
+    });
+
+    renderBatch();
+    fireEvent.click(screen.getByRole("button", { name: "Paste Rows" }));
+    const paste = Array.from({ length: 160 }, (_, i) => `Ticket ${i + 1} inquiry`).join("\n");
+    fireEvent.change(screen.getByLabelText(/paste csv\/tsv/i), {
+      target: { value: paste },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /run batch/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Routing chunks...")).toBeTruthy();
+    });
+    releaseFirst();
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: /batch routing summary/i })).toBeTruthy();
+    });
+    expect(chunkSizes).toEqual([150, 10]);
+  });
+
+  it("snapshots textById and executedModel after run so later edits do not corrupt results", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
+    mockContractFetch();
+
+    renderBatch();
+    fireEvent.click(screen.getByRole("button", { name: "Paste Rows" }));
+    fireEvent.change(screen.getByLabelText(/paste csv\/tsv/i), {
+      target: { value: "id,message\ns1,Original message text" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /run batch/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Original message text")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText(/paste csv\/tsv/i), {
+      target: { value: "id,message\ns1,Mutated after run" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "baseline" }));
+
+    expect(screen.getByText("Original message text")).toBeTruthy();
+    expect(screen.queryByText("Mutated after run")).toBeNull();
+  });
+
+  it("windows a 1,000-row batch so far fewer than 1,000 data rows mount and supports Review Queue toggle", () => {
+    const results: BatchRouteResultRow[] = Array.from({ length: 1000 }, (_, i) => {
+      const needsReview = i % 10 === 0;
+      return {
+        id: `row_${i}`,
+        ok: true,
+        prediction: {
+          ...sampleRoute,
+          action: needsReview ? "HUMAN_ESCALATE" : "AUTO_ROUTE",
+          review_recommendation: needsReview ? "HUMAN_ESCALATE" : "AUTO_ROUTE",
+          needs_review: needsReview,
+        },
+      };
+    });
+    const textById = new Map(results.map((r) => [r.id, `Message body for ${r.id}`]));
+
+    render(
+      <BatchLedgerTable
+        results={results}
+        textById={textById}
+        summary={{
+          n: 1000,
+          ok: 1000,
+          errors: 0,
+          actions: { AUTO_ROUTE: 900, AGENT_ASSIST: 0, HUMAN_ESCALATE: 100 },
+          tiers: { HIGH: 0, MEDIUM: 1000, LOW: 0 },
+          queues: { atm_cash: 1000 },
+          scored: null,
+        }}
+        model="tuned"
+      />,
+    );
+
+    const mountedRows = screen.getAllByTestId("batch-ledger-row");
+    expect(mountedRows.length).toBeLessThan(60);
+    expect(screen.getByTestId("virtual-spacer-bottom")).toBeTruthy();
+
+    const reviewBtn = screen.getByRole("button", { name: "Review Queue (100)" });
+    fireEvent.click(reviewBtn);
+    expect(screen.getByText("100 / 1000 rows")).toBeTruthy();
   });
 });
