@@ -2,6 +2,7 @@
 
 Run python -m ml.src.diagnose_ladder --help at the repository root.
 Only aggregate statistics and provenance digests are printed.
+This report covers the measured ladder with label smoothing 0.05 for Rungs 2-4.
 """
 
 from __future__ import annotations
@@ -177,7 +178,8 @@ def report(log_path, summaries):
         "These are exploratory single-seed validation results before calibration or routing rules.",
         "",
         f"Raw top-1 queue errors use {len(y):,} validation examples. "
-        f"Downgrades count the {high[y].sum()} true HIGH examples predicted at a lower tier.",
+        f"Of these, {high[y].sum()} belong to HIGH-risk queues. "
+        "The Downgrades column shows how many of those requests the model assigned to lower-risk queues.",
         "",
         "| Run | Accuracy | Macro-F1 | Top 3 | NLL | ECE-15 | Wrong queue | Downgrades |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",

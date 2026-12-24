@@ -2,7 +2,7 @@
 
 Training commit `4a0f18c101e698a256cca1ffb9718694604d600b` used seed 42 and 9,003 training examples. These are exploratory single-seed validation results before calibration or routing rules.
 
-Raw top-1 queue errors use 1,000 validation examples. Downgrades count the 203 true HIGH examples predicted at a lower tier.
+Raw top-1 queue errors use 1,000 validation examples. Of these, 203 belong to HIGH-risk queues. The Downgrades column shows how many of those requests the model assigned to lower-risk queues.
 
 | Run | Accuracy | Macro-F1 | Top 3 | NLL | ECE-15 | Wrong queue | Downgrades |
 |---|---:|---:|---:|---:|---:|---:|---:|
