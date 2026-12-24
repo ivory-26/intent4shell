@@ -824,6 +824,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             snapshot=snapshot,
             settings=cfg,
             request_id_factory=generate_request_id,
+            request_started=getattr(request.state, "request_started", None),
             on_inference_chunk=lambda size, wait_s: metrics.record_inference_call(
                 model_name, batch_size=size, wait_s=wait_s
             ),

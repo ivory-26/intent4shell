@@ -128,6 +128,7 @@ def test_metrics_catalog_contains_all_required_series_and_low_cardinality(
     # Batch size histogram must have observed actual chunk sizes (32 + 8 + 1 from /v1/route = 41).
     assert 'intentfit_inference_batch_size_count{model="tuned"} 3.0' in body
     assert 'intentfit_inference_batch_size_sum{model="tuned"} 41.0' in body
+    assert 'intentfit_inference_queue_wait_seconds_count{model="tuned"} 3.0' in body
 
     for metric_name in (
         "intentfit_service_ready",
