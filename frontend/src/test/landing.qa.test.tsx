@@ -126,7 +126,9 @@ describe("LandingView & Overview routing QA", () => {
     });
 
     expect(document.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
     const bodyText = document.body.textContent ?? "";
     expect(bodyText).not.toMatch(/\b\d{2}\.\d+%\s*(accuracy|f1|ece)/i);
@@ -148,41 +150,60 @@ describe("LandingView & Overview routing QA", () => {
     expect(screen.getByTestId("schematic-detail").textContent).toContain("HIGH: >= 90%");
   });
 
-  it("navigates via hero CTA, launchpad cards, brand link, and preserves active tab on #main-content", async () => {
+  it("navigates via Let's Start CTA, launchpad cards, brand link, and preserves active tab on #main-content", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     mockContractsFetch();
 
     renderApp();
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+
+    // Landing shell hides console tabs, Commit/Artifact metadata, and Demo only notice
+    expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
+    expect(screen.queryByText("Commit")).toBeNull();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
 
     // Skip link preserves Overview
     act(() => {
       window.location.hash = "#main-content";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
-    // Launch Triage Console -> #triage
-    fireEvent.click(screen.getByRole("button", { name: /launch triage console/i }));
+    // Open Console -> #triage (console shell restores privacy notice, Commit/Artifact, API badge)
+    fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
+    expect(screen.getByText("Commit")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
 
-    // Brand link returns to #overview
+    // Brand link returns to #overview (standalone landing shell)
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
     expect(window.location.hash).toBe("#overview");
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: /primary views/i })).toBeNull();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
     // Launchpad Batch -> #batch
-    fireEvent.click(screen.getByRole("button", { name: /02 \/ BATCH LEDGER/i }));
+    fireEvent.click(screen.getByRole("button", { name: /02 \/ BATCH/i }));
     expect(window.location.hash).toBe("#batch");
     expect(
       screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
     ).toBeTruthy();
 
-    // Overview tab returns -> #overview
-    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    // Brand link returns -> #overview
+    fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
     expect(window.location.hash).toBe("#overview");
-    await waitFor(() => expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Send every support message to the right place/i),
+      ).toBeTruthy(),
+    );
   });
 
   it("updates ribbon counts and schematic detail dynamically for alternate contract inputs", async () => {
@@ -260,5 +281,69 @@ describe("LandingView & Overview routing QA", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /G3.*Risk-Tier Thresholds/i }));
     expect(screen.getByTestId("schematic-detail").textContent).toContain("HIGH: >= 94%");
+  });
+
+  it("exposes accessible slide labels on progress rail and ignores modified/editable keydown events", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    mockContractsFetch();
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    renderApp();
+    await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+
+    // Both desktop and mobile rail buttons expose descriptive aria-labels
+    const slide1Buttons = screen.getAllByRole("button", { name: "Slide 01: Cover" });
+    expect(slide1Buttons.length).toBeGreaterThanOrEqual(2);
+
+    // Modified keys and defaultPrevented must NOT jump slides
+    fireEvent.keyDown(document.body, { key: "ArrowDown", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowDown", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowDown", altKey: true });
+    const prevented = new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true });
+    prevented.preventDefault();
+    window.dispatchEvent(prevented);
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // ContentEditable targets must NOT jump slides
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "ArrowDown" });
+    editable.remove();
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // Unmodified ArrowDown advances slide cleanly
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses behavior: 'auto' for scrollIntoView when prefers-reduced-motion is enabled", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    mockContractsFetch();
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      renderApp();
+      await waitFor(() => expect(screen.getByTestId("spec-intent-count").textContent).toBe("77"));
+      fireEvent.click(screen.getAllByRole("button", { name: "Slide 02: Why It Matters" })[0]);
+      expect(scrollSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ behavior: "auto" }),
+      );
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

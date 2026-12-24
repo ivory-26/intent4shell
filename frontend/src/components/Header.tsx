@@ -1,14 +1,15 @@
-import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Moon, Sun, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { ApiMode } from "@/lib/api";
-import { applyTheme, readInitialTheme, type ThemeMode } from "@/lib/theme";
+import type { ThemeMode } from "@/lib/theme";
 import type { HealthzResponse } from "@/lib/types";
 
 export interface HeaderProps {
   apiMode: ApiMode;
   health: HealthzResponse | null;
   healthStatus: "loading" | "ok" | "offline";
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onNavigateHome?: () => void;
 }
 
@@ -21,17 +22,12 @@ export function Header({
   apiMode,
   health,
   healthStatus,
+  theme,
+  onToggleTheme,
   onNavigateHome,
 }: HeaderProps) {
-  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const isMock = apiMode === "mock";
   const isDegraded = healthStatus === "ok" && health?.status === "degraded";
-
-  const toggleTheme = () => {
-    const next: ThemeMode = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    applyTheme(next);
-  };
 
   return (
     <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -110,7 +106,7 @@ export function Header({
 
           <button
             type="button"
-            onClick={toggleTheme}
+            onClick={onToggleTheme}
             aria-label={
               theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
             }
