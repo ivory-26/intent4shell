@@ -289,7 +289,10 @@ def aggregate_ladder_runs(
                 if label_hash is not None and observed != label_hash:
                     raise ValueError("Validation targets differ between archives")
                 label_hash = observed
-        history = list(summary["history"])
+        history = [
+            {**entry, "status": "measured" if provenance == "measured" else "pending"}
+            for entry in summary["history"]
+        ]
         all_entries.extend(history)
         cfg_pair = (str(summary.get("name", run_key)), str(summary["config_hash"]))
         if cfg_pair not in seen_cfg_pairs:

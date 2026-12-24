@@ -222,3 +222,33 @@ def test_aggregate_ladder_runs_end_to_end_and_rejects_bad_runs(tmp_path: Path) -
     tampered_npz.write_bytes(tampered_npz.read_bytes() + b"x")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         aggregate_ladder_runs([s0], out_dir=tmp_path / "out_t", git_sha="a" * 40, plot_curves=False)
+
+
+@pytest.mark.parametrize("mode", ["illustrative", "projected"])
+def test_non_measured_provenance_harmonizes_epoch_status_without_mutating_inputs(
+    tmp_path: Path, mode: str
+) -> None:
+    r0 = load_training_config(CONFIGS / "rung0_vanilla.yaml")
+    sp = _make_fake_run(
+        tmp_path / "runs",
+        run_key=f"train_r0_{mode}",
+        rung=0,
+        name=r0.name,
+        config_hash=r0.config_hash,
+    )
+    before_raw = sp.read_text(encoding="utf-8")
+    res = aggregate_ladder_runs(
+        [sp],
+        out_dir=tmp_path / f"out_{mode}",
+        git_sha="a" * 40,
+        plot_curves=False,
+        provenance=mode,
+        generated_at="2026-12-24T00:00:00Z",
+    )
+    log = load_json(Path(res["training_log_path"]))
+    assert log["provenance"] == mode
+    assert all(r["status"] == "pending" for r in log["runs"])
+    assert all(e["status"] == "pending" for e in log["entries"])
+    # Input summary.json on disk stays completely untouched with original measured history.
+    assert sp.read_text(encoding="utf-8") == before_raw
+    assert all(e["status"] == "measured" for e in load_json(sp)["history"])

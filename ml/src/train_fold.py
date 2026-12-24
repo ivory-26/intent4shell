@@ -151,7 +151,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--selected-ls",
         type=float,
         choices=(0.0, 0.05),
-        help="Required for measured Rungs 2-4. Set before run identity and loss construction.",
+        help=(
+            "Required for measured Rungs 2-4 (chosen value: 0.05). Set before run identity and "
+            "loss construction. Note: rung2_rdrop.yaml keeps its historical 'pending CP3' "
+            "description text to preserve measured config_hash values."
+        ),
     )
     parser.add_argument("--root", type=Path, default=root, help="Repository root.")
     return parser.parse_args(argv)
