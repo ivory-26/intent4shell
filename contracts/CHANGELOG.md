@@ -1,0 +1,71 @@
+# Changelog — Contracts
+
+All notable changes to the `contracts/` directory are recorded here.
+
+**Versioning policy:** `contract_version` follows SemVer — major for breaking changes,
+minor for backward-compatible additions, patch for clarifications and fixes. `schema_version`
+is tied to `contract_version` unless a specific schema entry notes otherwise. Every change
+requires team agreement, updated schemas/mocks, a changelog entry, and a `contract-change`
+pull request.
+
+## [Unreleased]
+
+Future contract changes go here. Each entry must state the proposed `contract_version` bump
+and the schemas, mocks, and docs updated in the same `contract-change` PR.
+
+## [1.0.0] - 2026-12-24
+
+Status: **Frozen**.
+
+### Added
+
+- **OpenAPI 3.1 REST contract** (`openapi.yaml`): all endpoints (`GET /healthz`, `GET /readyz`,
+  `POST /v1/route`, `POST /v1/compare`, `POST /v1/route/batch` JSON and CSV/TSV multipart,
+  `POST /v1/feedback`, `GET /v1/feedback/stats`, `GET`/`PUT`/`DELETE /v1/policy`,
+  `GET /v1/reports/{name}`, `GET /metrics`, `GET /docs`, `GET /openapi.json`), unified error
+  envelope, limits, judged fields, reason-code enum, and component schemas.
+- **`label_map.json`** and `schemas/label_map.schema.json`: 77 exact HuggingFace `ClassLabel`
+  names in index order, preserving `Refund_not_showing_up` and `reverted_card_payment?`;
+  dataset `PolyAI/banking77` revision `1846984189f2bc0ac51c6fc3a600fa9e1714e0c6`; canonical
+  hash rule (SHA-256 over UTF-8 JSON of `id2label` with sorted keys, separators `(",", ":")`,
+  and `ensure_ascii=false`); `label_map_sha256`
+  `5fa4d42f53edab630f597a5822eb5c591a0cfc7be13108f85c91ebbedbe5ca7c`.
+- **`queue_map.json`** and `schemas/queue_map.schema.json`: 8 queues, 3 risk tiers
+  (`HIGH`, `MEDIUM`, `LOW`), `intent_to_queue` for all 77 exact labels, 1:1 with `label_map`;
+  hash rule (SHA-256 over canonical JSON of `{"intent_to_queue": intent_to_queue, "queues":
+  sorted by id}`); `queue_map_sha256`
+  `cf341a523d887614939acb61493572be5d517afa4fd0d955e8bb74a7a70d2cbf`; product design choice,
+  not an organiser specification.
+- **`splits.schema.json`** and **`splits.json`**: roles `val`, `train_fit`, `test`; seed 42;
+  stratified 90/10 split of the BANKING77 train split; 5 `StratifiedKFold` folds on
+  `train_fit`; status `pending_data_audit` with exact IDs and hashes filled by the ML lane
+  data-audit issue #2; `test` sealed.
+- **`routing_policy.json`** and **`schemas/routing_policy.schema.json`**: illustrative schema
+  defaults and template for stub/dev mode; runtime fitted policies live per model at
+  `artifacts/policy/routing_policy.tuned.json` and
+  `artifacts/policy/routing_policy.baseline.json`.
+- **`schemas/active_model.schema.json`**: schema for per-model
+  `artifacts/models/{baseline,tuned}/active_model.json`.
+- **Report schemas**: `ablation_table.schema.json`, `eval_summary.schema.json`,
+  `validation_logits.schema.json`, `error_taxonomy.schema.json`,
+  `noisy_train_audit.schema.json`, `k6_summary.schema.json`, `training_log.schema.json`,
+  `augmentation_report.schema.json`, `event_input_summary.schema.json`.
+- **Mocks** (all illustrative, not measured): `route_response.sample.json`,
+  `compare_response.sample.json`, `batch_response.sample.json`, `healthz.sample.json`,
+  `ablation_table.mock.json`, `eval_summary.mock.json`, `validation_logits.mock.json`,
+  `error_taxonomy.mock.json`, `noisy_train_audit.mock.json`, `k6_summary.mock.json`,
+  `training_log.mock.json`, `augmentation_report.mock.json`, `event_input_summary.mock.json`,
+  `active_model.mock.json`, and `precedence_cases.json`.
+- **Precedence golden fixture** (`mocks/precedence_cases.json`): at least 25 cases shared by
+  Python `pytest` and TypeScript `vitest` tests, including exact binary-fraction boundary
+  cases and `policy_override` section-replacement semantics.
+- **Contract checker and Make targets**: `scripts/check_contracts.py` (stdlib-only Python) and
+  `make contracts-check`, wired into `make verify`.
+- **Naming resolutions**: `NL-DW` for noisy-label downweighting; `CM-TO` for cost-matrix
+  threshold optimization; report name `k6_summary` at `artifacts/reports/k6_summary.json`;
+  per-model `active_model.json` and `routing_policy.tuned.json` / `routing_policy.baseline.json`;
+  judged fields `predicted_intent`, `confidence`, `review_recommendation`, `needs_review`;
+  baseline UI label "Vanilla fine-tune (Rung 0, raw softmax)"; `INFERENCE_STUB=true` only for
+  unit tests and offline UI dev; nine-code reason-code enum; nine-key report allowlist.
+- **`contracts/README.md`** (layout, canonical naming, precedence fixture format, consumption
+  rules, validation, change control) and **`contracts/CHANGELOG.md`**.
