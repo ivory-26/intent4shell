@@ -1,0 +1,254 @@
+{
+  "$defs": {
+    "split": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "params": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "object"
+        }
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "rung": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "fold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "train_loss": {
+          "type": "number"
+        },
+        "val_loss": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "val_acc": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lr": {
+          "type": "number",
+          "minimum": 0
+        },
+        "epoch_time_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gpu": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "config_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "wall_time_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "params": {
+          "$ref": "#/$defs/params"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "measured",
+            "pending",
+            "not_run"
+          ]
+        }
+      },
+      "required": [
+        "rung",
+        "fold",
+        "epoch",
+        "train_loss",
+        "val_loss",
+        "val_acc",
+        "lr",
+        "epoch_time_s",
+        "gpu",
+        "seed",
+        "config_hash",
+        "wall_time_s",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "rung": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "fold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "config_path": {
+          "type": "string"
+        },
+        "config_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "gpu": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "measured",
+            "pending",
+            "not_run"
+          ]
+        },
+        "epochs_completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wall_time_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "best_epoch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "best_val_loss": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rung",
+        "config_hash",
+        "seed"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "git_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "split": {
+      "$ref": "#/$defs/split"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "provenance": {
+      "type": "string",
+      "enum": [
+        "measured",
+        "projected",
+        "illustrative"
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/run"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_version",
+    "generated_at",
+    "git_sha",
+    "split",
+    "config_sha256",
+    "seed",
+    "provenance",
+    "entries"
+  ],
+  "additionalProperties": false
+}
