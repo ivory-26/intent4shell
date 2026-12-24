@@ -113,7 +113,7 @@ export function LandingView({ onNavigate }: LandingViewProps) {
   }, [activeIndex, jumpTo]);
 
   return (
-    <div className="relative flex flex-col gap-5 pb-16 lg:pb-0">
+    <div className="relative flex w-full flex-col">
       <DeckProgressRail
         slides={DECK_SLIDES}
         activeIndex={activeIndex}
@@ -123,8 +123,8 @@ export function LandingView({ onNavigate }: LandingViewProps) {
       <DeckSection01Cover
         loadError={loadError}
         onLaunchTriage={() => onNavigate("triage")}
-        onStartDeck={() => jumpTo(2)}
-        onSeeProof={() => onNavigate("evidence")}
+        onStartDeck={() => jumpTo(1)}
+        onSeeProof={() => jumpTo(5)}
       />
       <DeckSection02Problem overview={overview} />
       <DeckSection03HowItWorks overview={overview} />

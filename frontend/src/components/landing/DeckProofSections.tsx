@@ -21,9 +21,9 @@ export function DeckSection05Setup({ overview }: { overview: ContractOverview | 
       id="overview-05"
       data-slide-index={4}
       aria-labelledby="overview-setup-heading"
-      className="flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-16 sm:px-10 md:pr-24 lg:min-h-[75vh] lg:px-14 lg:pr-28"
+      className="flex w-full items-center border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16 lg:min-h-[75vh]"
     >
-      <div className="flex w-full flex-col gap-8">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-8 px-5 sm:px-10 md:pr-24 lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-3">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             05 / LIVE SETUP
@@ -164,9 +164,9 @@ export function DeckSection06Trust() {
       id="overview-06"
       data-slide-index={5}
       aria-labelledby="overview-trust-heading"
-      className="flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-16 sm:px-10 md:pr-24 lg:min-h-[70vh] lg:px-14 lg:pr-28"
+      className="flex w-full items-center border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16 lg:min-h-[70vh]"
     >
-      <div className="flex w-full flex-col gap-8">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-8 px-5 sm:px-10 md:pr-24 lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-3">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             06 / BUILT TO TRUST
@@ -240,10 +240,10 @@ export function DeckSection07TryIt({
       id="overview-07"
       data-slide-index={6}
       aria-labelledby="overview-try-heading"
-      className="relative flex items-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-16 pb-20 sm:px-10 md:pr-24 lg:min-h-[68vh] lg:px-14 lg:pb-16 lg:pr-28"
+      className="relative flex w-full items-center overflow-hidden bg-[var(--bg-canvas)] py-16 pb-20 lg:min-h-[68vh] lg:pb-16"
     >
       <FlowFieldCanvas variant="horizon" />
-      <div className="relative z-10 flex w-full flex-col gap-8">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1360px] flex-col gap-8 px-5 sm:px-10 md:pr-24 lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-3">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             07 / TRY IT

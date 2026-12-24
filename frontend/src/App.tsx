@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as m from "motion/react-m";
+import { ArrowRight, Moon, Sun } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
@@ -7,6 +8,7 @@ import { LandingView } from "@/components/landing/LandingView";
 import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
+import { applyTheme, readInitialTheme, type ThemeMode } from "@/lib/theme";
 import type { HealthzResponse } from "@/lib/types";
 
 export type TabId = "overview" | "triage" | "batch" | "evidence";
@@ -60,6 +62,13 @@ export function App() {
   const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">(
     "loading",
   );
+  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
+
+  const toggleTheme = () => {
+    const next: ThemeMode = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    applyTheme(next);
+  };
 
   const checkHealth = useCallback(async (signal?: AbortSignal) => {
     setHealthStatus("loading");
@@ -116,6 +125,90 @@ export function App() {
   };
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+  const isLanding = activeTab === "overview";
+
+  if (isLanding) {
+    return (
+      <div className="flex min-h-svh w-full flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+
+        <header className="sticky top-0 z-50 h-[56px] w-full border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-sm">
+          <div className="mx-auto flex h-full w-full max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                className="min-h-[44px] cursor-pointer text-base font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80"
+              >
+                IntentFit
+              </button>
+              {apiMode === "mock" ? (
+                <span
+                  data-testid="landing-mock-indicator"
+                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-2 py-0.5 font-mono-code text-[10px] font-medium text-[var(--verdict-assist-fg)]"
+                  title="Running with illustrative mock contract data"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--verdict-assist-border)]"
+                  />
+                  Mock
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => selectTab("triage")}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--bg-inverse)] bg-[var(--bg-inverse)] px-3.5 text-sm font-medium text-[var(--ink-inverse)] hover:opacity-90"
+              >
+                <span>Let&apos;s Start</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={
+                  theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+                }
+                aria-pressed={theme === "dark"}
+                className="inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div aria-live="polite" className="sr-only">
+          Active view: Overview
+        </div>
+
+        <main id="main-content" tabIndex={-1} className="w-full flex-1">
+          <ErrorBoundary key="overview" scope="Overview">
+            <LandingView onNavigate={(tab) => selectTab(tab)} />
+          </ErrorBoundary>
+        </main>
+
+        <footer className="w-full border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] pb-14 lg:pb-0">
+          <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
+            <span>IntentFit · BANKING77 uncertainty-aware routing prototype</span>
+            <span className="font-mono-code">
+              {`mode=${apiMode} · contract=${health?.contract_version ?? "—"}`}
+            </span>
+          </div>
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -206,9 +299,7 @@ export function App() {
             aria-labelledby={`tab-${currentTab.id}`}
             className="flex flex-col gap-4"
           >
-            {activeTab === "overview" ? (
-              <LandingView onNavigate={(tab) => selectTab(tab)} />
-            ) : activeTab === "triage" ? (
+            {activeTab === "triage" ? (
               <TriageWorkspace />
             ) : activeTab === "batch" ? (
               <BatchWorkspace />

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { ArchitectureSchematicSvg } from "@/components/landing/ArchitectureSchematicSvg";
 import { SlideReveal } from "@/components/landing/DeckMotion";
 import { FlowFieldCanvas } from "@/components/landing/FlowFieldCanvas";
@@ -22,7 +22,7 @@ export function DeckSection01Cover({
       id="overview-01"
       data-slide-index={0}
       aria-labelledby="landing-hero-title"
-      className="relative flex min-h-[calc(100vh-140px)] flex-col justify-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-16 sm:px-10 md:pr-24 lg:px-14 lg:pr-28"
+      className="relative flex min-h-[calc(100svh-56px)] w-full flex-col justify-center overflow-hidden border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16"
     >
       <FlowFieldCanvas variant="hero" />
       <div
@@ -30,7 +30,7 @@ export function DeckSection01Cover({
         className="pointer-events-none absolute inset-0 bg-[var(--bg-canvas)]/60 md:hidden"
       />
 
-      <div className="relative z-10 flex flex-col justify-center">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1360px] flex-col justify-center px-5 sm:px-10 md:pr-24 lg:px-14 lg:pr-28">
         <div className="flex max-w-[600px] flex-col gap-6 lg:max-w-[52%]">
           <SlideReveal>
             <h1
@@ -54,8 +54,8 @@ export function DeckSection01Cover({
                 onClick={onLaunchTriage}
                 className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--bg-inverse)] bg-[var(--bg-inverse)] px-4 text-sm font-medium text-[var(--ink-inverse)] hover:opacity-90"
               >
-                <span>Try Live Triage</span>
-                <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Let&apos;s Start</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -121,9 +121,9 @@ export function DeckSection02Problem({
       id="overview-02"
       data-slide-index={1}
       aria-labelledby="overview-problem-heading"
-      className="flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-16 sm:px-10 md:pr-24 lg:min-h-[78vh] lg:px-14 lg:pr-28"
+      className="flex w-full items-center border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16 lg:min-h-[78vh]"
     >
-      <div className="grid w-full gap-10 lg:grid-cols-12 lg:items-center">
+      <div className="mx-auto grid w-full max-w-[1360px] gap-10 px-5 sm:px-10 md:pr-24 lg:grid-cols-12 lg:items-center lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-5 lg:col-span-6">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             02 / WHY IT MATTERS
@@ -212,9 +212,9 @@ export function DeckSection03HowItWorks({ overview }: { overview: ContractOvervi
       id="overview-03"
       data-slide-index={2}
       aria-labelledby="overview-how-heading"
-      className="flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-16 sm:px-10 md:pr-24 lg:min-h-[78vh] lg:px-14 lg:pr-28"
+      className="flex w-full items-center border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16 lg:min-h-[78vh]"
     >
-      <div className="grid w-full gap-10 lg:grid-cols-12 lg:items-center">
+      <div className="mx-auto grid w-full max-w-[1360px] gap-10 px-5 sm:px-10 md:pr-24 lg:grid-cols-12 lg:items-center lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-4 lg:col-span-5">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             03 / HOW IT WORKS
@@ -270,9 +270,9 @@ export function DeckSection04Approach() {
       id="overview-04"
       data-slide-index={3}
       aria-labelledby="overview-approach-heading"
-      className="flex items-center rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-16 sm:px-10 md:pr-24 lg:min-h-[70vh] lg:px-14 lg:pr-28"
+      className="flex w-full items-center border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16 lg:min-h-[70vh]"
     >
-      <div className="flex w-full flex-col gap-8">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-8 px-5 sm:px-10 md:pr-24 lg:px-14 lg:pr-28">
         <SlideReveal className="flex flex-col gap-3">
           <span className="font-mono-code text-xs uppercase tracking-widest text-[var(--ink-muted)]">
             04 / THE APPROACH
