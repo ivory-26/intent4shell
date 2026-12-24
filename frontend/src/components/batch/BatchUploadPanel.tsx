@@ -8,7 +8,13 @@ import {
   Square,
   Upload,
 } from "lucide-react";
-import { MAX_BATCH_ITEMS, MAX_CSV_BYTES, type ParsedBatchResult } from "@/lib/batchCsv";
+import {
+  DEFAULT_CHUNK_SIZE,
+  MAX_BATCH_ITEMS,
+  MAX_CSV_BYTES,
+  MAX_UI_BATCH_ROWS,
+  type ParsedBatchResult,
+} from "@/lib/batchCsv";
 import type { ModelKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -120,20 +126,25 @@ export function BatchUploadPanel({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1" role="group" aria-label="Model selection">
-            {(["tuned", "baseline"] as const).map((key) => (
+            {(
+              [
+                { key: "tuned", label: "Tuned (calibrated, T fit on OOF)" },
+                { key: "baseline", label: "Vanilla fine-tune (Rung 0, raw softmax)" },
+              ] as const
+            ).map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={model === key}
                 onClick={() => onModelChange(key)}
                 className={cn(
-                  "min-h-[44px] cursor-pointer rounded-[2px] border px-3 text-xs font-medium capitalize",
+                  "min-h-[44px] cursor-pointer rounded-[2px] border px-3 text-xs font-medium",
                   model === key
                     ? "border-[var(--ink-primary)] bg-[var(--bg-subtle)] text-[var(--ink-primary)]"
                     : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                 )}
               >
-                {key}
+                {label}
               </button>
             ))}
           </div>
@@ -182,8 +193,8 @@ export function BatchUploadPanel({
               Drop a .csv, .tsv, .json, .jsonl, or .txt file
             </p>
             <p className="text-xs text-[var(--ink-secondary)]">
-              Contract limits: max {MAX_BATCH_ITEMS} items · max{" "}
-              {(MAX_CSV_BYTES / 1_048_576).toFixed(0)} MB · RFC 4180 quotes supported
+              Limits: max {MAX_UI_BATCH_ROWS} rows (chunked {DEFAULT_CHUNK_SIZE}/req, API cap{" "}
+              {MAX_BATCH_ITEMS}) · max {(MAX_CSV_BYTES / 1_048_576).toFixed(0)} MB · RFC 4180 quotes supported
             </p>
             <input
               ref={fileInputRef}

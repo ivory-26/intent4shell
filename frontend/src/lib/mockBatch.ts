@@ -190,6 +190,11 @@ export function buildBatchSummary(
   };
 }
 
+/**
+ * Merges chunked batch responses into one unified ledger.
+ * Note: client-side macro-F1 divides by observed classes across merged rows
+ * as an approximation when chunked and may differ slightly from a single-request summary.
+ */
 export function mergeBatchResponses(
   responses: readonly BatchRouteResponse[],
   model: ModelKey,

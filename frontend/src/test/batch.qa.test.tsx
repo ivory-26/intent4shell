@@ -5,7 +5,7 @@ import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchLedgerTable } from "@/components/batch/BatchLedgerTable";
 import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
-import { MAX_BATCH_ITEMS, MAX_CSV_BYTES, parseBatchInput } from "@/lib/batchCsv";
+import { MAX_CSV_BYTES, MAX_UI_BATCH_ROWS, parseBatchInput } from "@/lib/batchCsv";
 import { exportPredictionsCsv, sanitizeCsvCell } from "@/lib/batchExport";
 import { chunkBatchItems } from "@/lib/mockBatch";
 import type { LabelMapData, QueueMapData } from "@/lib/policyMath";
@@ -111,9 +111,18 @@ describe("Batch CSV/JSON parser & alias mapping", () => {
     const missing = parseBatchInput("id,notes\n1,hello", { fileName: "bad.csv" });
     expect(missing.validationError).toMatch(/Missing required text column/i);
 
-    const rows = ["message", ...Array.from({ length: MAX_BATCH_ITEMS + 1 }, (_, i) => `msg ${i}`)].join("\n");
+    const thousandRows = ["id,message", ...Array.from({ length: 1000 }, (_, i) => `r${i},msg ${i}`)].join("\n");
+    const parsed1k = parseBatchInput(thousandRows, { fileName: "batch_1k.csv" });
+    expect(parsed1k.validationError).toBeNull();
+    expect(parsed1k.items).toHaveLength(1000);
+    expect(chunkBatchItems(parsed1k.items, 150).length).toBe(7);
+
+    const rows = ["message", ...Array.from({ length: MAX_UI_BATCH_ROWS + 1 }, (_, i) => `msg ${i}`)].join("\n");
     const over = parseBatchInput(rows);
-    expect(over.validationError).toMatch(/exceeding the contract limit/i);
+    expect(over.validationError).toMatch(/exceeding the UI limit/i);
+
+    const dupIds = parseBatchInput("id,message\nrow_1,first msg\nrow_1,second msg\nrow_1,third msg");
+    expect(dupIds.items.map((i) => i.id)).toEqual(["row_1", "row_1__2", "row_1__3"]);
   });
 
   it("chunks arrays cleanly into bounded slices", () => {
@@ -216,13 +225,20 @@ describe("BatchWorkspace flow & error recovery", () => {
             provenance: "measured_event_day_input",
             source: "event_day_input",
             used_for_training: false,
-            received_at: "2026-12-24T09:05:00Z",
+            received_at: "not-a-timestamp",
             file_name: "day2.csv",
             file_sha256: "ffeeddccbbaa99887766554433221100",
             n: 5,
             actions: { AUTO_ROUTE: 3, AGENT_ASSIST: 1, HUMAN_ESCALATE: 1 },
             review_rate: 0.4,
             confidence_quantiles: { p50: 0.84, p90: 0.96, p95: 0.97, p99: 0.99 },
+            scored: {
+              accuracy_top1: null,
+              accuracy_top3: null,
+              macro_f1: null,
+              weighted_f1: null,
+              ece15: null,
+            },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -235,7 +251,10 @@ describe("BatchWorkspace flow & error recovery", () => {
     await waitFor(() => {
       expect(screen.getByText("evaluation-only, never trained on")).toBeTruthy();
     });
-    expect(screen.getByText(/received=2026-12-24 09:05Z/)).toBeTruthy();
+    expect(screen.getByText(/received=not-a-timestamp/)).toBeTruthy();
+    expect(screen.getByText(/Top-1 —/)).toBeTruthy();
+    expect(screen.getByText(/Macro-F1 —/)).toBeTruthy();
+    expect(screen.getByText(/ECE —/)).toBeTruthy();
     expect(screen.getByText(/review_rate=40.0%/)).toBeTruthy();
 
     const fileInput = screen.getByLabelText("Upload batch file");
@@ -326,10 +345,12 @@ describe("BatchWorkspace flow & error recovery", () => {
     fireEvent.change(screen.getByLabelText(/paste csv\/tsv/i), {
       target: { value: "id,message\ns1,Mutated after run" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "baseline" }));
+    fireEvent.click(screen.getByRole("button", { name: /Vanilla fine-tune \(Rung 0, raw softmax\)/i }));
 
     expect(screen.getByText("Original message text")).toBeTruthy();
     expect(screen.queryByText("Mutated after run")).toBeNull();
+    expect(screen.getByText(/Executed model:/)).toBeTruthy();
+    expect(screen.getAllByText("Tuned (calibrated, T fit on OOF)").length).toBeGreaterThanOrEqual(2);
   });
 
   it("windows a 1,000-row batch so far fewer than 1,000 data rows mount and supports Review Queue toggle", () => {

@@ -346,13 +346,13 @@ export interface EventInputSummary {
     labels_present: boolean;
   };
   scored?: {
-    accuracy_top1: number;
-    accuracy_top3: number;
-    macro_f1: number;
-    weighted_f1: number;
-    ece15: number;
-    auto_route_precision?: number;
-    coverage?: number;
+    accuracy_top1: number | null;
+    accuracy_top3: number | null;
+    macro_f1: number | null;
+    weighted_f1: number | null;
+    ece15: number | null;
+    auto_route_precision?: number | null;
+    coverage?: number | null;
   } | null;
 }
 

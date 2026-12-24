@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -113,6 +113,16 @@ export function BatchLedgerTable({
       scrollContainerRef.current.scrollTop = 0;
     }
   };
+
+  useEffect(() => {
+    resetScroll();
+    setExpandedId(null);
+  }, [results]);
+
+  const modelQualifier =
+    model === "baseline"
+      ? "Vanilla fine-tune (Rung 0, raw softmax)"
+      : "Tuned (calibrated, T fit on OOF)";
 
   const reviewQueueCount = useMemo(
     () => results.filter((r) => r.prediction?.needs_review).length,
@@ -325,6 +335,14 @@ export function BatchLedgerTable({
 
           <span className="font-mono-code text-xs tabular-nums text-[var(--ink-muted)]">
             {filteredRows.length} / {enrichedRows.length} rows
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+          <span>
+            Executed model:{" "}
+            <strong className="font-mono-code text-[var(--ink-primary)]">
+              {modelQualifier}
+            </strong>
           </span>
         </div>
       </div>

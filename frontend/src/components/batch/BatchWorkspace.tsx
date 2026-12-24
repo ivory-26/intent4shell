@@ -224,16 +224,34 @@ export function BatchWorkspace() {
                     ? ` · sha256=${eventSummary.file_sha256.slice(0, 8)}`
                     : ""}
                   {eventSummary.received_at
-                    ? ` · received=${new Date(eventSummary.received_at).toISOString().replace("T", " ").slice(0, 16)}Z`
+                    ? (() => {
+                        const dt = new Date(eventSummary.received_at);
+                        return ` · received=${Number.isNaN(dt.getTime()) ? eventSummary.received_at : `${dt.toISOString().replace("T", " ").slice(0, 16)}Z`}`;
+                      })()
                     : ""}
                 </span>
               </div>
             </div>
             {eventSummary.scored ? (
               <div className="flex flex-wrap items-center gap-3 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
-                <span>Top-1 {(eventSummary.scored.accuracy_top1 * 100).toFixed(1)}%</span>
-                <span>Macro-F1 {eventSummary.scored.macro_f1.toFixed(3)}</span>
-                <span>ECE {eventSummary.scored.ece15.toFixed(4)}</span>
+                <span>
+                  Top-1{" "}
+                  {eventSummary.scored.accuracy_top1 != null
+                    ? `${(eventSummary.scored.accuracy_top1 * 100).toFixed(1)}%`
+                    : "—"}
+                </span>
+                <span>
+                  Macro-F1{" "}
+                  {eventSummary.scored.macro_f1 != null
+                    ? eventSummary.scored.macro_f1.toFixed(3)
+                    : "—"}
+                </span>
+                <span>
+                  ECE{" "}
+                  {eventSummary.scored.ece15 != null
+                    ? eventSummary.scored.ece15.toFixed(4)
+                    : "—"}
+                </span>
               </div>
             ) : null}
           </div>

@@ -2,6 +2,7 @@
  * Contract limits synced from contracts/openapi.yaml x-limits (v1.1.0).
  */
 export const MAX_BATCH_ITEMS = 500;
+export const MAX_UI_BATCH_ROWS = 5000;
 export const MAX_TEXT_LEN = 2000;
 export const MAX_CSV_BYTES = 5_242_880;
 export const DEFAULT_CHUNK_SIZE = 150;
@@ -196,21 +197,28 @@ function finalizeRows(
   byteSize: number,
   emptyMsg: string,
 ): ParsedBatchResult {
+  const seenIds = new Map<string, number>();
+  const dedupedItems = items.map((item) => {
+    const count = seenIds.get(item.id) ?? 0;
+    seenIds.set(item.id, count + 1);
+    if (count === 0) return item;
+    return { ...item, id: `${item.id}__${count + 1}` };
+  });
   const unknownLabelCount = rowIssues.filter((i) => i.code === "UNKNOWN_LABEL").length;
   const validationError =
-    items.length > MAX_BATCH_ITEMS
-      ? `Batch has ${items.length} valid rows, exceeding the contract limit of ${MAX_BATCH_ITEMS} items per request.`
-      : items.length === 0
+    dedupedItems.length > MAX_UI_BATCH_ROWS
+      ? `Batch has ${dedupedItems.length} valid rows, exceeding the UI limit of ${MAX_UI_BATCH_ROWS} rows (sent in chunks up to ${MAX_BATCH_ITEMS}/request).`
+      : dedupedItems.length === 0
         ? emptyMsg
         : null;
   return {
-    items,
+    items: dedupedItems,
     format,
     delimiter,
     columnMapping,
     rowIssues,
     unknownLabelCount,
-    hasLabels: items.some((i) => Boolean(i.label)),
+    hasLabels: dedupedItems.some((i) => Boolean(i.label)),
     validationError,
     byteSize,
   };
