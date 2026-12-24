@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -105,6 +105,14 @@ export function BatchLedgerTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const resetScroll = () => {
+    setScrollTop(0);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  };
 
   const reviewQueueCount = useMemo(
     () => results.filter((r) => r.prediction?.needs_review).length,
@@ -161,15 +169,17 @@ export function BatchLedgerTable({
     });
   }, [enrichedRows, reviewOnly, actionFilter, tierFilter, queueFilter, searchQuery]);
 
-  const useWindowing = expandedId === null && filteredRows.length > 0;
-  const startIdx = useWindowing
+  const useWindowing = filteredRows.length > 0;
+  const maxStart = Math.max(0, filteredRows.length - 1);
+  const rawStartIdx = useWindowing
     ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS)
     : 0;
+  const startIdx = useWindowing ? Math.min(rawStartIdx, maxStart) : 0;
+  const rawEndIdx = useWindowing
+    ? Math.ceil((scrollTop + VIEWPORT_HEIGHT_PX) / ROW_HEIGHT_PX) + OVERSCAN_ROWS
+    : filteredRows.length;
   const endIdx = useWindowing
-    ? Math.min(
-        filteredRows.length,
-        Math.ceil((scrollTop + VIEWPORT_HEIGHT_PX) / ROW_HEIGHT_PX) + OVERSCAN_ROWS,
-      )
+    ? Math.min(filteredRows.length, Math.max(startIdx + 1, rawEndIdx))
     : filteredRows.length;
   const visibleRows = useWindowing
     ? filteredRows.slice(startIdx, endIdx)
@@ -207,7 +217,7 @@ export function BatchLedgerTable({
               aria-pressed={reviewOnly}
               onClick={() => {
                 setReviewOnly((prev) => !prev);
-                setScrollTop(0);
+                resetScroll();
               }}
               className={cn(
                 "min-h-[44px] cursor-pointer rounded-[2px] border px-3 font-mono-code text-xs font-medium whitespace-nowrap",
@@ -227,7 +237,7 @@ export function BatchLedgerTable({
                   aria-pressed={active}
                   onClick={() => {
                     setActionFilter(action);
-                    setScrollTop(0);
+                    resetScroll();
                   }}
                   className={cn(
                     "min-h-[44px] cursor-pointer rounded-[2px] border px-3 font-mono-code text-xs font-medium whitespace-nowrap",
@@ -271,7 +281,10 @@ export function BatchLedgerTable({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                resetScroll();
+              }}
               placeholder="Search id, message, intent, or reason code..."
               aria-label="Search ledger rows"
               className="min-h-[44px] w-full rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] pl-9 pr-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
@@ -281,7 +294,10 @@ export function BatchLedgerTable({
           <select
             aria-label="Filter by risk tier"
             value={tierFilter}
-            onChange={(e) => setTierFilter(e.target.value as "ALL" | RiskTier)}
+            onChange={(e) => {
+              setTierFilter(e.target.value as "ALL" | RiskTier);
+              resetScroll();
+            }}
             className="min-h-[44px] cursor-pointer rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink-primary)]"
           >
             {TIER_FILTERS.map((t) => (
@@ -294,7 +310,10 @@ export function BatchLedgerTable({
           <select
             aria-label="Filter by queue"
             value={queueFilter}
-            onChange={(e) => setQueueFilter(e.target.value)}
+            onChange={(e) => {
+              setQueueFilter(e.target.value);
+              resetScroll();
+            }}
             className="min-h-[44px] cursor-pointer rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink-primary)]"
           >
             {queueOptions.map((q) => (
@@ -311,6 +330,7 @@ export function BatchLedgerTable({
       </div>
 
       <div
+        ref={scrollContainerRef}
         className="max-h-[540px] w-full overflow-auto"
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         data-testid="batch-ledger-scroll"

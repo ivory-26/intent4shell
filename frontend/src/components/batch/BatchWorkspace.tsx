@@ -175,8 +175,8 @@ export function BatchWorkspace() {
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
+        setIsRunning(false);
       }
-      setIsRunning(false);
     }
   };
 

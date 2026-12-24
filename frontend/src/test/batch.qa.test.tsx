@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchLedgerTable } from "@/components/batch/BatchLedgerTable";
@@ -372,5 +372,39 @@ describe("BatchWorkspace flow & error recovery", () => {
     const reviewBtn = screen.getByRole("button", { name: "Review Queue (100)" });
     fireEvent.click(reviewBtn);
     expect(screen.getByText("100 / 1000 rows")).toBeTruthy();
+
+    // Expanding a row must keep windowing active on 1,000-row batches.
+    fireEvent.click(screen.getAllByRole("button", { name: /expand row/i })[0]);
+    expect(screen.getAllByTestId("batch-ledger-row").length).toBeLessThan(60);
+
+    // Scroll down then apply search filter: scrollTop resets to 0 and matching rows render.
+    const scroller = screen.getByTestId("batch-ledger-scroll");
+    Object.defineProperty(scroller, "scrollTop", { value: 2400, writable: true, configurable: true });
+    fireEvent.scroll(scroller);
+    fireEvent.change(screen.getByLabelText("Search ledger rows"), {
+      target: { value: "row_0" },
+    });
+    expect(scroller.scrollTop).toBe(0);
+    expect(screen.getByText("1 / 1000 rows")).toBeTruthy();
+    expect(screen.getByText("row_0")).toBeTruthy();
+  });
+
+  it("renders tier and queue counts inside BatchSummaryRibbon", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
+    mockContractFetch();
+
+    renderBatch();
+    fireEvent.click(screen.getByRole("button", { name: /load sample batch/i }));
+    fireEvent.click(screen.getByRole("button", { name: /run batch/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: /batch routing summary/i })).toBeTruthy();
+    });
+
+    const tierStrip = screen.getByLabelText("Risk tier counts");
+    expect(within(tierStrip).getByText("HIGH")).toBeTruthy();
+    expect(within(tierStrip).getByText("MEDIUM")).toBeTruthy();
+    expect(within(tierStrip).getByText("LOW")).toBeTruthy();
+    expect(screen.getByLabelText("Queue counts")).toBeTruthy();
   });
 });

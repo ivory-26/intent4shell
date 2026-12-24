@@ -133,6 +133,39 @@ export function BatchSummaryRibbon({
         ) : null}
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2" aria-label="Risk tier counts">
+          <span className="font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+            Tiers
+          </span>
+          {(["HIGH", "MEDIUM", "LOW"] as const).map((tier) => (
+            <span
+              key={tier}
+              className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono-code text-[11px] tabular-nums text-[var(--ink-primary)]"
+            >
+              <span className="text-[var(--ink-secondary)]">{tier}</span>
+              <strong>{summary.tiers[tier]}</strong>
+            </span>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2" aria-label="Queue counts">
+          <span className="font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+            Queues
+          </span>
+          {Object.keys(summary.queues)
+            .sort()
+            .map((queueId) => (
+              <span
+                key={queueId}
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono-code text-[11px] tabular-nums text-[var(--ink-primary)]"
+              >
+                <span className="text-[var(--ink-secondary)]">{queueId}</span>
+                <strong>{summary.queues[queueId]}</strong>
+              </span>
+            ))}
+        </div>
+      </div>
+
       {summary.scored ? (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-xs">
           <span className="font-medium uppercase tracking-wide text-[var(--ink-muted)]">
