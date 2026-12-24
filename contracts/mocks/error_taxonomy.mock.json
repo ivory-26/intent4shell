@@ -1,0 +1,447 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T00:00:00Z",
+  "git_sha": "1a2b3c4",
+  "split": {
+    "name": "train_fit_oof_errors",
+    "role": "oof_error_analysis",
+    "n": 9003,
+    "source": "5-fold StratifiedKFold seed 42 on train_fit; illustrative 10-record subset",
+    "ids_sha256": "f6c8ff503e62daace1313ac38d49306375e18f1ff84a073c6afbc8c9996f539e"
+  },
+  "config_sha256": "ca2565848f2d388a0dbd6442d4a5104e5004740cbe0a9e706dc0c922598ce9e3",
+  "seed": 42,
+  "provenance": "illustrative",
+  "records": [
+    {
+      "sample_id": "oof_err_001",
+      "text_sha256": "9bca3051be9de7b4bae1e0f08f37d2591fe834e40dd96ff619e8af190459bcfd",
+      "text_preview": "how do i use the atm when the screen is frozen on a foreign card?",
+      "true_intent": "atm_support",
+      "true_queue_id": "atm_cash",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "card_not_working",
+      "predicted_queue_id": "atm_cash",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AGENT_ASSIST",
+      "p1": 0.62,
+      "margin": 0.18,
+      "entropy_norm": 0.55,
+      "energy_score": -2.7,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "out_of_scope_misroute",
+      "note": "OOS-like phrasing stayed below the energy threshold and was mapped to a supported ATM intent."
+    },
+    {
+      "sample_id": "oof_err_002",
+      "text_sha256": "35184fd5fdb6dd4d020e479e3d91bb7f77dbeb2c319d336ca4ab4efce90021a1",
+      "text_preview": "my card payment was reversed but the money is still not back in my account",
+      "true_intent": "reverted_card_payment?",
+      "true_queue_id": "card_payments",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "Refund_not_showing_up",
+      "predicted_queue_id": "topups_refunds",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AUTO_ROUTE",
+      "p1": 0.88,
+      "margin": 0.42,
+      "entropy_norm": 0.3,
+      "energy_score": -3.9,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "cross_queue_semantic_confusion",
+      "note": "Near-duplicate revert/refund wording crossed from card_payments to topups_refunds at high confidence."
+    },
+    {
+      "sample_id": "oof_err_003",
+      "text_sha256": "e3c8ec397b14fb7cd1b9a0fd94552b0ac1204eb5aa77237f89a1665a67e31dce",
+      "text_preview": "sent mony ystrdy still nt ther bruh",
+      "true_intent": "transfer_not_received_by_recipient",
+      "true_queue_id": "transfers_delays",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "pending_transfer",
+      "predicted_queue_id": "transfers_delays",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AUTO_ROUTE",
+      "p1": 0.84,
+      "margin": 0.38,
+      "entropy_norm": 0.34,
+      "energy_score": -3.7,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "informal_language_typo_failure",
+      "note": "Heavy typos and dropped letters shifted a transfer delay intent to pending_transfer."
+    },
+    {
+      "sample_id": "oof_err_004",
+      "text_sha256": "6a4abb99447c3d265aaec251098076612d8c1e44b2999272cfc4717955fbc5a0",
+      "text_preview": "still not there",
+      "true_intent": "pending_transfer",
+      "true_queue_id": "transfers_delays",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "transfer_not_received_by_recipient",
+      "predicted_queue_id": "transfers_delays",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AGENT_ASSIST",
+      "p1": 0.58,
+      "margin": 0.12,
+      "entropy_norm": 0.61,
+      "energy_score": -3.1,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "short_underspecified_input",
+      "note": "Two-word message has too little context to separate pending from not-received transfer states."
+    },
+    {
+      "sample_id": "oof_err_005",
+      "text_sha256": "8c718b61c3161be1d56852fefae42889247a6af642383e8efb21394294cdb965",
+      "text_preview": "the rate i got on the atm withdrawal was not what the app showed",
+      "true_intent": "wrong_exchange_rate_for_cash_withdrawal",
+      "true_queue_id": "fees_fx",
+      "true_risk_tier": "LOW",
+      "predicted_intent": "card_payment_wrong_exchange_rate",
+      "predicted_queue_id": "fees_fx",
+      "predicted_risk_tier": "LOW",
+      "action": "AUTO_ROUTE",
+      "p1": 0.81,
+      "margin": 0.35,
+      "entropy_norm": 0.36,
+      "energy_score": -3.6,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "entity_or_polarity_mismatch",
+      "note": "Entity swap: cash-withdrawal exchange-rate wording mapped to card-payment exchange-rate intent."
+    },
+    {
+      "sample_id": "oof_err_006",
+      "text_sha256": "02957fcbbecae12e532e96b0fd81d29796acea4588e25e7e202738eb3856a1ce",
+      "text_preview": "i cant get into my account it keeps asking for a code",
+      "true_intent": "pin_blocked",
+      "true_queue_id": "account_access_security",
+      "true_risk_tier": "HIGH",
+      "predicted_intent": "passcode_forgotten",
+      "predicted_queue_id": "account_access_security",
+      "predicted_risk_tier": "HIGH",
+      "action": "AGENT_ASSIST",
+      "p1": 0.66,
+      "margin": 0.1,
+      "entropy_norm": 0.58,
+      "energy_score": -3.0,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "ambiguous_or_noisy_ground_truth",
+      "note": "Phrasing fits both pin_blocked and passcode_forgotten; label looks mismatched and was audited, not silently fixed."
+    },
+    {
+      "sample_id": "oof_err_007",
+      "text_sha256": "88fe2661c55b551da1e9d55765e30a84562f660df936c750a4393814280c9eaa",
+      "text_preview": "long support thread about a declined card at a merchant; the final line was cut off by max_length=128 truncation",
+      "true_intent": "card_acceptance",
+      "true_queue_id": "card_payments",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "card_not_working",
+      "predicted_queue_id": "atm_cash",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AGENT_ASSIST",
+      "p1": 0.6,
+      "margin": 0.08,
+      "entropy_norm": 0.64,
+      "energy_score": -3.0,
+      "oos_flagged": false,
+      "cross_queue_conflict": true,
+      "failure_family": "long_truncated_input",
+      "note": "Truncation at max_length=128 dropped the disambiguating final line; queue boundary crossed with tiny margin."
+    },
+    {
+      "sample_id": "oof_err_008",
+      "text_sha256": "1b8748afce7e14d250993a5b9f9565b3c04f81be193464902e17b9a44a8120e7",
+      "text_preview": "why does the app cap my monthly top up and ask me to verify again",
+      "true_intent": "top_up_limits",
+      "true_queue_id": "topups_refunds",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "verify_top_up",
+      "predicted_queue_id": "topups_refunds",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AGENT_ASSIST",
+      "p1": 0.63,
+      "margin": 0.11,
+      "entropy_norm": 0.57,
+      "energy_score": -3.1,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "other",
+      "note": "Residual case listed explicitly: mixed top-up limit and top-up verification phrasing."
+    },
+    {
+      "sample_id": "oof_err_009",
+      "text_sha256": "a40a44a7aced2ea6a21da7fe67d56e057b0a67a2be760a82e98e851db820e05d",
+      "text_preview": "my card stopped working after i lost it at the station, can i still tap?",
+      "true_intent": "lost_or_stolen_card",
+      "true_queue_id": "fraud_card_security",
+      "true_risk_tier": "HIGH",
+      "predicted_intent": "card_not_working",
+      "predicted_queue_id": "atm_cash",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AUTO_ROUTE",
+      "p1": 0.94,
+      "margin": 0.71,
+      "entropy_norm": 0.18,
+      "energy_score": -4.6,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "cross_queue_semantic_confusion",
+      "note": "Confident wrong auto-route: lost-card phrasing read as card_not_working and crossed the HIGH-risk queue boundary."
+    },
+    {
+      "sample_id": "oof_err_010",
+      "text_sha256": "afc1be24ea55ce06b3c5fe748e267c6aa32749ca0be3323cb5903f52be08d315",
+      "text_preview": "lol the atm eated my card halp",
+      "true_intent": "card_swallowed",
+      "true_queue_id": "atm_cash",
+      "true_risk_tier": "MEDIUM",
+      "predicted_intent": "card_not_working",
+      "predicted_queue_id": "atm_cash",
+      "predicted_risk_tier": "MEDIUM",
+      "action": "AUTO_ROUTE",
+      "p1": 0.86,
+      "margin": 0.44,
+      "entropy_norm": 0.31,
+      "energy_score": -3.8,
+      "oos_flagged": false,
+      "cross_queue_conflict": false,
+      "failure_family": "informal_language_typo_failure",
+      "note": "Slang and typo for a swallowed card fell into the sibling ATM intent card_not_working."
+    }
+  ],
+  "family_counts": {
+    "out_of_scope_misroute": 1,
+    "cross_queue_semantic_confusion": 2,
+    "informal_language_typo_failure": 2,
+    "short_underspecified_input": 1,
+    "entity_or_polarity_mismatch": 1,
+    "ambiguous_or_noisy_ground_truth": 1,
+    "long_truncated_input": 1,
+    "other": 1
+  },
+  "confusable_pairs": [
+    {
+      "intent_a": "Refund_not_showing_up",
+      "intent_b": "reverted_card_payment?",
+      "queue_a": "topups_refunds",
+      "queue_b": "card_payments",
+      "cross_queue_high_count": 0,
+      "oof_count": 7
+    },
+    {
+      "intent_a": "lost_or_stolen_card",
+      "intent_b": "card_not_working",
+      "queue_a": "fraud_card_security",
+      "queue_b": "atm_cash",
+      "cross_queue_high_count": 4,
+      "oof_count": 9
+    },
+    {
+      "intent_a": "transaction_charged_twice",
+      "intent_b": "card_payment_not_recognised",
+      "queue_a": "fees_fx",
+      "queue_b": "fraud_card_security",
+      "cross_queue_high_count": 5,
+      "oof_count": 8
+    },
+    {
+      "intent_a": "compromised_card",
+      "intent_b": "card_not_working",
+      "queue_a": "fraud_card_security",
+      "queue_b": "atm_cash",
+      "cross_queue_high_count": 3,
+      "oof_count": 6
+    },
+    {
+      "intent_a": "pin_blocked",
+      "intent_b": "passcode_forgotten",
+      "queue_a": "account_access_security",
+      "queue_b": "account_access_security",
+      "cross_queue_high_count": 0,
+      "oof_count": 6
+    }
+  ],
+  "slices": [
+    {
+      "name": "short (<=5 tokens)",
+      "n": 140,
+      "accuracy_top1": 0.76,
+      "macro_f1": 0.72,
+      "notes": "Illustrative values only.",
+      "synthetic": false,
+      "error_count": 34
+    },
+    {
+      "name": "long (> p95 tokens)",
+      "n": 160,
+      "accuracy_top1": 0.88,
+      "macro_f1": 0.86,
+      "notes": "Illustrative values only.",
+      "synthetic": false,
+      "error_count": 19
+    },
+    {
+      "name": "typo_slang_stress",
+      "n": 180,
+      "accuracy_top1": 0.8,
+      "macro_f1": 0.77,
+      "notes": "Synthetic stress probe; directional only.",
+      "synthetic": true,
+      "error_count": 36
+    },
+    {
+      "name": "dual_intent",
+      "n": 120,
+      "accuracy_top1": 0.84,
+      "macro_f1": 0.81,
+      "notes": "Synthetic stress probe; directional only.",
+      "synthetic": true,
+      "error_count": 19
+    },
+    {
+      "name": "oos_probe",
+      "n": 120,
+      "accuracy_top1": null,
+      "macro_f1": null,
+      "notes": "OOS probe rows are scored separately in the oos block; not part of in-distribution accuracy.",
+      "synthetic": true
+    },
+    {
+      "name": "rare_class (train count < 50)",
+      "n": 310,
+      "accuracy_top1": 0.83,
+      "macro_f1": 0.79,
+      "notes": "Illustrative values only.",
+      "synthetic": false,
+      "error_count": 53
+    },
+    {
+      "name": "HIGH_tier",
+      "n": 740,
+      "accuracy_top1": 0.9,
+      "macro_f1": 0.88,
+      "notes": "Illustrative values only.",
+      "synthetic": false,
+      "error_count": 74
+    }
+  ],
+  "decision_impact": {
+    "by_family": [
+      {
+        "failure_family": "out_of_scope_misroute",
+        "n": 1,
+        "wrong_auto_route": 0,
+        "unnecessary_agent_assist": 1,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "cross_queue_semantic_confusion",
+        "n": 2,
+        "wrong_auto_route": 2,
+        "unnecessary_agent_assist": 0,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "informal_language_typo_failure",
+        "n": 2,
+        "wrong_auto_route": 2,
+        "unnecessary_agent_assist": 0,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "short_underspecified_input",
+        "n": 1,
+        "wrong_auto_route": 0,
+        "unnecessary_agent_assist": 1,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "entity_or_polarity_mismatch",
+        "n": 1,
+        "wrong_auto_route": 1,
+        "unnecessary_agent_assist": 0,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "ambiguous_or_noisy_ground_truth",
+        "n": 1,
+        "wrong_auto_route": 0,
+        "unnecessary_agent_assist": 1,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "long_truncated_input",
+        "n": 1,
+        "wrong_auto_route": 0,
+        "unnecessary_agent_assist": 1,
+        "unnecessary_human_escalate": 0
+      },
+      {
+        "failure_family": "other",
+        "n": 1,
+        "wrong_auto_route": 0,
+        "unnecessary_agent_assist": 1,
+        "unnecessary_human_escalate": 0
+      }
+    ],
+    "note": "Illustrative counts only; they sum to the 10 mock OOF records. Real reports cover all OOF train_fit errors. wrong_auto_route counts errors where the router emitted AUTO_ROUTE; the other columns count non-auto errors attributed to that family."
+  },
+  "failure_gallery": [
+    {
+      "sample_id": "oof_err_001",
+      "failure_family": "out_of_scope_misroute",
+      "reason": "Near-OOS wording stayed below the energy threshold and was routed toward a supported ATM intent."
+    },
+    {
+      "sample_id": "oof_err_002",
+      "failure_family": "cross_queue_semantic_confusion",
+      "reason": "Near-duplicate refund vs reverted card payment phrasing crossed queues."
+    },
+    {
+      "sample_id": "oof_err_003",
+      "failure_family": "informal_language_typo_failure",
+      "reason": "Heavy typos and dropped letters pushed the transfer intent to pending_transfer."
+    },
+    {
+      "sample_id": "oof_err_004",
+      "failure_family": "short_underspecified_input",
+      "reason": "Two-word message had too little context to separate transfer states."
+    },
+    {
+      "sample_id": "oof_err_005",
+      "failure_family": "entity_or_polarity_mismatch",
+      "reason": "Cash-withdrawal exchange-rate wording mapped to card exchange-rate intent (entity swap)."
+    },
+    {
+      "sample_id": "oof_err_006",
+      "failure_family": "ambiguous_or_noisy_ground_truth",
+      "reason": "Phrasing fits both pin_blocked and passcode_forgotten; label appears noisy and was audited, not fixed."
+    },
+    {
+      "sample_id": "oof_err_007",
+      "failure_family": "long_truncated_input",
+      "reason": "Truncation at max_length=128 dropped the final line that disambiguated declined payment vs card not working."
+    },
+    {
+      "sample_id": "oof_err_008",
+      "failure_family": "other",
+      "reason": "Residual case listed explicitly: mixed top-up limit and verification phrasing."
+    },
+    {
+      "sample_id": "oof_err_009",
+      "failure_family": "cross_queue_semantic_confusion",
+      "reason": "Confident wrong auto-route: lost/stolen card phrased as not-working crossed a HIGH-risk queue boundary at high p1."
+    },
+    {
+      "sample_id": "oof_err_010",
+      "failure_family": "informal_language_typo_failure",
+      "reason": "Slang and typo for a swallowed card fell into a sibling ATM intent."
+    }
+  ]
+}
