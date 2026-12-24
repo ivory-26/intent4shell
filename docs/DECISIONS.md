@@ -28,6 +28,7 @@ the user's confirmed answers unless marked "recommended accepted".
 | D18 | Repo metadata | MIT LICENSE + NOTICE (DistilBERT Apache-2.0; BANKING77 CC-BY-4.0 + Casanueva 2020); `.gitignore`/`.gitattributes`/`.env.example`; pre-existing local config files left untouched and untracked | Clean public repo without touching local config | — |
 | D19 | Quantisation routing stability | Preserve the existing INT8 parity gate, verify FP32 classification head, runtime-specific OOF calibration and matched routing-decision diagnostics | Detect operational routing changes hidden by aggregate classification metrics | [0015](adr/0015-quantisation-routing-stability.md) |
 | D20 | Leakage-free ensemble calibration | Nested cross-fitting for eligible ensembles, single-model fallback when unavailable, disjoint training and calibration manifests | Prevent calibration leakage while retaining the existing model-selection rule | [0016](adr/0016-leakage-free-ensemble-calibration.md) |
+| D21 | Split manifest delivery | Deterministic regeneration during setup from pinned dataset revision, config, and seed 42; tracked `contracts/splits.json` holds the recipe + expected SHA-256 hashes only (IDs null); complete manifest generated at gitignored `artifacts/splits.json`, verified fail-fast against tracked hashes; contract v1.1.0 | Avoids hook bypass and Release timing dependency; reproducible from public pinned data; hash drift caught before training | [0018](adr/0018-split-manifest-deterministic-regeneration.md) |
 ## 2. Grilling record (rounds)
 
 **Round 1 — Foundations**
@@ -86,6 +87,8 @@ hard to reverse, surprising without context, and chosen among real alternatives.
 | [0014](adr/0014-docs-without-prd-spec.md) | Docs in docs/ without committing PRD/SPEC drafts |
 | [0015](adr/0015-quantisation-routing-stability.md) | Quantisation routing stability and runtime-specific calibration |
 | [0016](adr/0016-leakage-free-ensemble-calibration.md) | Leakage-free ensemble calibration |
+| [0017](adr/0017-frontend-ts7-vitest-and-dockerfile-contracts.md) | Frontend TS 7 vitest config exclusion and optional contracts bind-mount |
+| [0018](adr/0018-split-manifest-deterministic-regeneration.md) | Split manifest delivery by deterministic regeneration with tracked hashes |
 ## 4. Change control
 
 A locked decision changes only by adding a new ADR (or superseding an existing one) and updating

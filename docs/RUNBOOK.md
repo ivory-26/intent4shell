@@ -37,9 +37,12 @@ in every report.
 ### Data and splits (planned)
 
 ```sh
-python ml/src/data_audit.py --config ml/configs/banking77.yaml --out contracts/splits.json
-# writes label_map.json (HF ClassLabel order), splits.json (90/10 stratified seed 42 + 5 folds),
-# data audit summary; verifies 77 exact labels, counts 10,003/3,080, test not read by trainers
+python ml/src/data_audit.py --config ml/configs/banking77.yaml --out artifacts/splits.json --verify-contract contracts/splits.json
+# regenerates the complete split manifest at gitignored artifacts/splits.json (90/10 stratified
+# seed 42 + 5 folds, test 3,080 sealed) and verifies every role/fold/manifest SHA-256 against
+# the tracked expected hashes in contracts/splits.json (fail-fast on mismatch)
+# writes label_map.json (HF ClassLabel order), data audit summary; verifies 77 exact labels,
+# counts 10,003/3,080, test not read by trainers
 ```
 
 ### Training and calibration (planned)

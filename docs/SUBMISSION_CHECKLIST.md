@@ -15,8 +15,10 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
 
 ## B. Evidence & artifacts (Fri 25 Dec 12:00–17:30)
 
-- [ ] `contracts/splits.json` verified (seed 42, 90/10 + 5 folds, test sealed); CI asserts no
-      test IDs in fit/selection manifests.
+- [ ] `contracts/splits.json` verified (seed 42, 90/10 + 5 folds, test sealed; compact recipe +
+      expected SHA-256 hashes, IDs null); `artifacts/splits.json` (gitignored) regenerated
+      deterministically and verified fail-fast against tracked hashes; CI asserts no test IDs
+      in fit/selection manifests.
 - [ ] Rung 0 baseline trained and documented; 5-fold OOF for baseline + shipped rung.
 - [ ] `ablation_table.json`, `eval_summary.json`, `validation_logits.json`, `error_taxonomy.json`,
       `noisy_train_audit.json`, `training_log.json`, `augmentation_report.json` exist and

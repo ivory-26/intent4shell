@@ -19,8 +19,10 @@ train class counts 35–187; token length (incl. specials) p99 = 53, max = 98.
 | `event_day_input` | unknown | organizer-provided on event day | Inference + optional scored summary, provenance `event_day_input` | Training, calibration, threshold/preset selection, LLM calls |
 
 Rules: record `val_usage`, `test_eval_count`, split hashes, `seed=42` in `contracts/splits.json`
-and every report; scripts physically cannot read `test` for selection; CI asserts no test ID
-appears in any fit/selection manifest. `validation_logits.json` stores both models' signals and
+and every report; `contracts/splits.json` tracks the recipe + expected SHA-256 hashes (IDs null),
+while setup regenerates the complete manifest at gitignored `artifacts/splits.json` and verifies
+it fail-fast against those expected hashes; scripts physically cannot read `test` for selection;
+CI asserts no test ID appears in any fit/selection manifest. `validation_logits.json` stores both models' signals and
 logits for `val` and `test` (gzip; raw text only if the public dataset license permits —
 otherwise hash/omit text).
 

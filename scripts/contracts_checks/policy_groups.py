@@ -1,5 +1,7 @@
-"""Routing policy group checks for contracts v1.0.0 (stdlib only)."""
+"""Routing policy group checks for contracts v1.1.0 (stdlib only)."""
 from __future__ import annotations
+
+import re
 
 from .common import *  # noqa: F401,F403
 
@@ -7,8 +9,9 @@ def group_splits(ctx):
     errors: list[str] = []
     ok, sp, err = get_json(ctx, "contracts/splits.json")
     note = (
-        "note: splits.json exact IDs/hashes are filled by ML data audit issue #2 "
-        "(placeholders allowed while status=pending_data_audit)"
+        "note: splits.json tracks the deterministic recipe and expected SHA-256 hashes; "
+        "the complete ID manifest is regenerated at artifacts/splits.json (gitignored) "
+        "(expected hashes filled by ML data audit issue #2; placeholders allowed while status=pending_data_audit)"
     )
     print(f"[note] {note[len('note: '):]}")
     if not ok:
@@ -20,7 +23,7 @@ def group_splits(ctx):
         if not cond:
             errors.append(msg)
 
-    check(sp.get("contract_version") == "1.0.0", f"contract_version must be '1.0.0', got {sp.get('contract_version')!r}")
+    check(sp.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {sp.get('contract_version')!r}")
     check(sp.get("seed") == 42 and not isinstance(sp.get("seed"), bool), f"seed must be 42, got {sp.get('seed')!r}")
 
     protocol = sp.get("protocol") if isinstance(sp.get("protocol"), dict) else None
@@ -175,46 +178,42 @@ def group_splits(ctx):
     if normalized_status not in ("pending_data_audit", "complete"):
         errors.append(f"status must be 'pending_data_audit' or 'complete', got {status!r}")
     elif normalized_status == "complete":
-        id_hash_fields: list[tuple[str, object]] = []
+        hash_fields: list[tuple[str, object]] = []
 
-        def collect_ids_hashes(node, path):
+        def collect_hashes(node, path):
             if isinstance(node, dict):
                 for k, v in node.items():
                     kl = str(k).lower()
-                    is_field = (
-                        kl in ("id", "ids", "hash", "sha256", "hashes")
-                        or kl.endswith("_ids")
-                        or kl.endswith("_hash")
-                        or kl.endswith("_hashes")
-                        or kl.endswith("_sha256")
-                        or "ids_sha256" in kl
-                        or "ids_hash" in kl
-                    )
-                    if is_field and not any(
-                        x in kl for x in ("dataset", "label_map", "queue_map", "contract")
-                    ):
-                        id_hash_fields.append((f"{path}.{k}", v))
+                    if kl.endswith("_sha256") or kl in ("hash", "sha256"):
+                        hash_fields.append((f"{path}.{k}", v))
                     if isinstance(v, (dict, list)):
-                        collect_ids_hashes(v, f"{path}.{k}")
+                        collect_hashes(v, f"{path}.{k}")
             elif isinstance(node, list):
                 for i, v in enumerate(node):
                     if isinstance(v, (dict, list)):
-                        collect_ids_hashes(v, f"{path}[{i}]")
+                        collect_hashes(v, f"{path}[{i}]")
 
-        collect_ids_hashes(sp, "splits")
-        if not id_hash_fields:
+        collect_hashes(sp, "splits")
+        if not hash_fields:
             errors.append(
-                "status is complete but no split IDs/hashes fields were found"
+                "status is complete but no split expected SHA-256 hash fields were found"
             )
         else:
             bad_fields = [
-                p for p, v in id_hash_fields
-                if v is None or (isinstance(v, str) and v.strip() == "")
+                p for p, v in hash_fields
+                if not isinstance(v, str) or re.fullmatch(r"[0-9a-f]{64}", v) is None
             ]
             if bad_fields:
                 errors.append(
-                    f"status is complete but split IDs/hashes are null/empty: {bad_fields[:10]}"
+                    f"status is complete but split expected hashes are null/empty/invalid: {bad_fields[:10]}"
                 )
+        delivery = sp.get("delivery")
+        if not isinstance(delivery, dict):
+            errors.append("status is complete but delivery metadata is missing")
+        elif delivery.get("mode") != "deterministic_regeneration":
+            errors.append(
+                "status is complete but delivery.mode must be 'deterministic_regeneration'"
+            )
 
     detail = f"seed=42, stratified 0.9/0.1, 5 folds StratifiedKFold, status={status}"
     return errors, detail
@@ -233,7 +232,7 @@ def group_routing_policy(ctx):
     if not isinstance(rp, dict):
         return ["contracts/routing_policy.json root must be an object"], ""
 
-    check(rp.get("contract_version") == "1.0.0", f"contract_version must be '1.0.0', got {rp.get('contract_version')!r}")
+    check(rp.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {rp.get('contract_version')!r}")
 
     cm = rp.get("cost_matrix")
     if not isinstance(cm, dict):

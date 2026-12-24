@@ -1,0 +1,98 @@
+/* Swiss editorial fintech ops console tokens.
+ * Strict WCAG AA contrast pairs, hairline geometry, neutral risk tiers.
+ */
+:root {
+  --surface-canvas: #f6f6f4;
+  --surface-panel: #ffffff;
+  --surface-muted: #efefec;
+  --surface-inverse: #14171a;
+
+  --ink-primary: #14171a;
+  --ink-secondary: #4a5158;
+  --ink-muted: #626a73;
+  --ink-inverse: #f7f8f8;
+
+  --border-hairline: #d6d8db;
+  --border-strong: #9ca3aa;
+
+  /* Verdict semantic tokens (AA on white & light tint) */
+  --verdict-auto-fg: #065f46;
+  --verdict-auto-bg: #ecfdf5;
+  --verdict-auto-border: #6ee7b7;
+
+  --verdict-assist-fg: #92400e;
+  --verdict-assist-bg: #fffbeb;
+  --verdict-assist-border: #fcd34d;
+
+  --verdict-escalate-fg: #991b1b;
+  --verdict-escalate-bg: #fef2f2;
+  --verdict-escalate-border: #fca5a5;
+
+  /* Neutral risk chips (differentiated by border weight + label, not hue) */
+  --risk-high-fg: #14171a;
+  --risk-high-bg: #e7e9ec;
+  --risk-high-border: #14171a;
+
+  --risk-medium-fg: #2b3136;
+  --risk-medium-bg: #f1f2f4;
+  --risk-medium-border: #707880;
+
+  --risk-low-fg: #4a5158;
+  --risk-low-bg: #f8f9fa;
+  --risk-low-border: #c5c9ce;
+
+  /* Focus ring */
+  --focus-ring: #0f4c81;
+
+  /* Typography */
+  --font-sans: "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+    Monaco, Consolas, monospace;
+
+  /* Sharp editorial radii */
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+}
+
+:root[data-theme="dark"] {
+  --surface-canvas: #0f1215;
+  --surface-panel: #161a1f;
+  --surface-muted: #1e2329;
+  --surface-inverse: #f4f5f6;
+
+  --ink-primary: #f2f4f6;
+  --ink-secondary: #bcc3ca;
+  --ink-muted: #98a2ac;
+  --ink-inverse: #14171a;
+
+  --border-hairline: #2d343c;
+  --border-strong: #535d67;
+
+  --verdict-auto-fg: #6ee7b7;
+  --verdict-auto-bg: #0a261e;
+  --verdict-auto-border: #10b981;
+
+  --verdict-assist-fg: #fcd34d;
+  --verdict-assist-bg: #2a2008;
+  --verdict-assist-border: #d97706;
+
+  --verdict-escalate-fg: #fca5a5;
+  --verdict-escalate-bg: #2d0f12;
+  --verdict-escalate-border: #dc2626;
+
+  --risk-high-fg: #f2f4f6;
+  --risk-high-bg: #242a31;
+  --risk-high-border: #f2f4f6;
+
+  --risk-medium-fg: #d5dbe1;
+  --risk-medium-bg: #1c2127;
+  --risk-medium-border: #7c8792;
+
+  --risk-low-fg: #bcc3ca;
+  --risk-low-bg: #161a1f;
+  --risk-low-border: #404852;
+
+  --focus-ring: #7cb7ff;
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RoutingPolicy",
-  "description": "Routing policy contract for IntentFit / intent4shell v1.0.0. Validates both the illustrative template at contracts/routing_policy.json and the fitted per-model runtime policies at artifacts/policy/routing_policy.{tuned,baseline}.json. The illustrative template keeps reported_oof_metrics_per_tier values null and split_manifest_sha256 null; fitted policies carry measured OOF metrics and a 64-hex split manifest SHA-256. Semantic invariants not expressible with the allowed declarative keywords: per tier assist_min_p1 <= auto_min_p1; policies are applied with the exact decision precedence in docs/CONTRACTS.md section 4.",
+  "description": "Routing policy contract for IntentFit / intent4shell v1.1.0. Validates both the illustrative template at contracts/routing_policy.json and the fitted per-model runtime policies at artifacts/policy/routing_policy.{tuned,baseline}.json. The illustrative template keeps reported_oof_metrics_per_tier values null and split_manifest_sha256 null; fitted policies carry measured OOF metrics and a 64-hex split manifest SHA-256. Semantic invariants not expressible with the allowed declarative keywords: per tier assist_min_p1 <= auto_min_p1; policies are applied with the exact decision precedence in docs/CONTRACTS.md section 4.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,12 +20,12 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0.0",
+      "const": "1.1.0",
       "description": "Schema version of this document envelope."
     },
     "contract_version": {
       "type": "string",
-      "const": "1.0.0",
+      "const": "1.1.0",
       "description": "Frozen contract version."
     },
     "model_version": {
