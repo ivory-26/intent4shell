@@ -8,7 +8,8 @@ COPY frontend/package.json frontend/package-lock.json ./frontend/
 RUN cd frontend && npm ci
 
 COPY frontend ./frontend
-RUN if [ -d contracts ]; then cp -r contracts ./contracts; fi
+RUN --mount=type=bind,source=.,target=/src \
+    if [ -d /src/contracts ]; then cp -r /src/contracts ./contracts; fi
 RUN cd frontend && npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
