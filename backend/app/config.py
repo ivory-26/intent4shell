@@ -58,6 +58,8 @@ class Settings(BaseModel):
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     feedback_storage: FeedbackStorageMode = "sqlite"
     sqlite_path: Path = Field(default_factory=lambda: _repo_root() / "data" / "feedback.db")
+    sqlite_journal_mode: Literal["DELETE", "WAL"] = "DELETE"
+    feedback_retention_days: int = Field(default=30, ge=1, le=365)
     store_text: bool = False
     store_feedback_note: bool = True
     text_hash_salt: str | None = None
@@ -82,6 +84,13 @@ class Settings(BaseModel):
         if isinstance(value, (str, list, tuple)):
             return _parse_cors_origins(value)
         raise ValueError("cors_origins must be a comma-separated string or sequence of origins")
+
+    @field_validator("sqlite_journal_mode", mode="before")
+    @classmethod
+    def _normalize_journal_mode(cls, value: object) -> str:
+        if isinstance(value, str):
+            return value.strip().upper()
+        raise ValueError("SQLITE_JOURNAL_MODE must be 'DELETE' or 'WAL'")
 
     @field_validator("admin_token", "text_hash_salt", mode="before")
     @classmethod
@@ -113,6 +122,7 @@ class Settings(BaseModel):
         str_fields = (
             ("RUNTIME_MODE", "runtime_mode"),
             ("FEEDBACK_STORAGE", "feedback_storage"),
+            ("SQLITE_JOURNAL_MODE", "sqlite_journal_mode"),
             ("CORS_ORIGINS", "cors_origins"),
             ("ADMIN_TOKEN", "admin_token"),
             ("TEXT_HASH_SALT", "text_hash_salt"),
@@ -134,6 +144,7 @@ class Settings(BaseModel):
                 kwargs[field_name] = Path(src[env_key].strip())
 
         int_fields = (
+            ("FEEDBACK_RETENTION_DAYS", "feedback_retention_days"),
             ("MICRO_BATCH_WINDOW_MS", "micro_batch_window_ms"),
             ("MICRO_BATCH_MAX_SIZE", "micro_batch_max_size"),
             ("MAX_TEXT_LEN", "max_text_len"),
