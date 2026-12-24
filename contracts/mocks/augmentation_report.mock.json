@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T12:00:00Z",
+  "git_sha": "0000000000000000000000000000000000000000",
+  "split": {
+    "name": "train_fit",
+    "role": "training-fold rows only",
+    "n": 9003,
+    "source": "PolyAI/banking77 train (5-fold, seed 42)"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 42,
+  "provenance": "illustrative",
+  "applied_to": "train_fold_only",
+  "never_on": [
+    "val",
+    "test",
+    "oos"
+  ],
+  "rate": {
+    "min": 0.1,
+    "max": 0.15,
+    "target": 0.125,
+    "realized": 0.124,
+    "by_fold": [
+      0.124,
+      0.126,
+      0.123,
+      0.125,
+      0.122
+    ]
+  },
+  "counts": {
+    "rows_considered": 36012,
+    "rows_augmented": 4465,
+    "rows_unchanged": 31547,
+    "by_method": {
+      "typo/keyboard-neighbor": 2010,
+      "contraction/expansion": 1320,
+      "dropped_punctuation": 1135
+    },
+    "by_fold": [
+      890,
+      902,
+      885,
+      896,
+      892
+    ]
+  },
+  "methods": [
+    "typo/keyboard-neighbor",
+    "contraction/expansion",
+    "dropped_punctuation"
+  ],
+  "total_rows_augmented": 4465,
+  "examples": [
+    {
+      "before": "my card was swallowed by the atm this morning",
+      "after": "my card was swalowed by the atm this morning",
+      "intent": "card_swallowed",
+      "method": "typo/keyboard-neighbor",
+      "label_changed": false
+    },
+    {
+      "before": "I have not received my new card yet",
+      "after": "I have not recieved my new card yet",
+      "intent": "card_arrival",
+      "method": "typo/keyboard-neighbor",
+      "label_changed": false
+    },
+    {
+      "before": "The transfer to my account failed again",
+      "after": "The trnasfer to my account failed again",
+      "intent": "failed_transfer",
+      "method": "typo/keyboard-neighbor",
+      "label_changed": false
+    },
+    {
+      "before": "I can't change my pin at the atm",
+      "after": "I cannot change my pin at the atm",
+      "intent": "change_pin",
+      "method": "contraction/expansion",
+      "label_changed": false
+    },
+    {
+      "before": "My card won't work at the store",
+      "after": "My card will not work at the store",
+      "intent": "card_not_working",
+      "method": "contraction/expansion",
+      "label_changed": false
+    },
+    {
+      "before": "I've been waiting for my refund for days",
+      "after": "I have been waiting for my refund for days",
+      "intent": "Refund_not_showing_up",
+      "method": "contraction/expansion",
+      "label_changed": false
+    },
+    {
+      "before": "They don't show the pending top up in my balance",
+      "after": "They do not show the pending top up in my balance",
+      "intent": "pending_top_up",
+      "method": "contraction/expansion",
+      "label_changed": false
+    },
+    {
+      "before": "I was charged twice for the same payment, please help!",
+      "after": "I was charged twice for the same payment please help",
+      "intent": "transaction_charged_twice",
+      "method": "dropped_punctuation",
+      "label_changed": false
+    },
+    {
+      "before": "Where can I use my card? Is it accepted abroad?",
+      "after": "Where can I use my card Is it accepted abroad",
+      "intent": "card_acceptance",
+      "method": "dropped_punctuation",
+      "label_changed": false
+    },
+    {
+      "before": "I need a spare card because mine was stolen.",
+      "after": "I need a spare card because mine was stolen",
+      "intent": "getting_spare_card",
+      "method": "dropped_punctuation",
+      "label_changed": false
+    }
+  ],
+  "notes": "Illustrative shape only; placeholder examples and counts, not a real augmentation run."
+}
