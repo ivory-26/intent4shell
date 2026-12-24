@@ -13,11 +13,6 @@ pull request.
 Future contract changes go here. Each entry must state the proposed `contract_version` bump
 and the schemas, mocks, and docs updated in the same `contract-change` PR.
 
-## [Unreleased]
-
-Future contract changes go here. Each entry must state the proposed `contract_version` bump
-and the schemas, mocks, and docs updated in the same `contract-change` PR.
-
 ## [1.1.0] - 2026-12-24
 
 **Backward-compatible additive adjustment — split manifest delivery.**
@@ -37,6 +32,16 @@ and the schemas, mocks, and docs updated in the same `contract-change` PR.
 - **Contract checker** (`scripts/contracts_checks/policy_groups.py`): when `status: complete`,
   requires non-null valid 64-hex expected hash fields and `delivery.mode`, while allowing
   `ids` arrays to remain `null` in the tracked compact contract.
+
+### Clarified
+
+- **Canonical split hash rules** documented in `contracts/README.md` and
+  `splits.schema.json`: lowercase SHA-256 over canonical JSON (`sort_keys=true`,
+  separators `(",", ":")`, `ensure_ascii=false`); individual role/fold `ids_sha256`
+  over the ordered `ids` array; `fold_assignment_sha256` over
+  `{"0": [...], ..., "4": [...]}`; `split_manifest_sha256` over the complete
+  generated manifest with `split_manifest_sha256`, `generated_at`, and `generated_by`
+  omitted.
 
 ### Changed
 

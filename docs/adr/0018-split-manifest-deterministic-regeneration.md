@@ -7,7 +7,8 @@
 ## Context
 
 The complete split manifest for the BANKING77 three-role protocol contains all 13,083 role IDs
-plus 9,003 fold memberships (22,231 lines, about 747 KB). Committing it to Git would exceed the
+plus 9,003 fold memberships (roughly 22,000 lines and ~750 KB based on the local data-audit
+run; estimate, not committed). Committing it to Git would exceed the
 repository commit guard (<600 changed lines, <20 files per commit). The guard exists to keep the
 repository auditable and must not be bypassed or worked around with artificial formatting.
 
@@ -29,11 +30,18 @@ Use **deterministic regeneration during setup** with tracked expected hashes:
    revision, config, and seed, writing it to the gitignored path `artifacts/splits.json`.
 3. The generator verifies every regenerated role/fold/manifest hash against the tracked expected
    hashes in `contracts/splits.json` and fails fast on any mismatch. Training and selection must
-   not proceed after a failed verification.
+   not proceed after a failed verification. The canonical hash rules are defined in
+   `contracts/README.md` § Split manifest delivery and in `contracts/splits.schema.json`: all
+   digests are lowercase SHA-256 over canonical JSON (sorted keys, separators `(",", ":")`,
+   `ensure_ascii=false`); `ids_sha256` covers the ordered `ids` array;
+   `fold_assignment_sha256` covers `{"0": ids0, ..., "4": ids4}`; `split_manifest_sha256`
+   covers the complete generated manifest with `split_manifest_sha256`, `generated_at`, and
+   `generated_by` omitted.
 4. The additive `delivery` object in `contracts/splits.schema.json` records the regeneration
    command, generated manifest path, inputs, and verification fields. This is a backward-
    compatible addition, so the contract is bumped from `1.0.0` to `1.1.0`.
-5. The generated complete manifest must validate against `contracts/splits.schema.json` and is
+5. The generated complete manifest must validate against `contracts/splits.schema.json`
+   (including emitting the required top-level `delivery` block) and is
    gitignored; it is never committed. Reproducibility tests assert that two regenerations
    produce identical hashes and that a tampered/mismatched hash fails verification.
 

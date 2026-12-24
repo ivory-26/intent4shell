@@ -39,7 +39,8 @@ Paths are relative to `contracts/`.
 ## Split manifest delivery (v1.1.0)
 
 The complete split manifest contains all 13,083 role IDs plus 9,003 fold memberships
-(22,231 lines, about 747 KB), which would exceed the repository commit guard. It is therefore
+(roughly 22,000 lines and ~750 KB based on the local data-audit run; estimate, not committed),
+which would exceed the repository commit guard. It is therefore
 **not committed**. Instead, ADR-0018 defines deterministic regeneration with tracked hashes:
 
 - `contracts/splits.json` (tracked) is the compact authoritative contract: pinned dataset
@@ -57,7 +58,8 @@ The complete split manifest contains all 13,083 role IDs plus 9,003 fold members
 
 - `artifacts/splits.json` is gitignored (never committed, never a precondition for the
   `v1.0-freeze` Release). It contains the full ID arrays and must validate against
-  `contracts/splits.schema.json`.
+  `contracts/splits.schema.json`; because `delivery` is required at the top level, the generated
+  manifest must emit the same `delivery` block as the tracked contract.
 - Verification is fail-fast: setup compares every regenerated role, fold, fold-assignment, and
   full-manifest SHA-256 against the tracked expected hashes in `contracts/splits.json`. Any
   mismatch (for example dataset revision or dependency drift) aborts setup before training or
@@ -66,6 +68,27 @@ The complete split manifest contains all 13,083 role IDs plus 9,003 fold members
   (`deterministic_regeneration`), tracked fields, generated manifest path, regeneration
   command, inputs, and verification fields. The full manifest is a reproducible derived
   artifact; weights/reports remain GitHub Release assets per ADR-0011.
+
+### Canonical split hash rules
+
+All split digests are lowercase SHA-256 hex over the UTF-8 bytes of canonical JSON:
+`json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+
+- `roles.<role>.ids_sha256` (`val`, `train_fit`, `test`): canonical JSON of that role's ordered
+  `ids` array exactly as emitted in the complete manifest (array order preserved; IDs are not
+  sorted).
+- `folds.folds[].ids_sha256`: canonical JSON of that fold's ordered `ids` array exactly as
+  emitted in the complete manifest.
+- `folds.fold_assignment_sha256`: canonical JSON of the object
+  `{"0": <fold 0 ordered ids>, "1": ..., "4": <fold 4 ordered ids>}` mapping each decimal fold
+  index to its ordered ID array.
+- `split_manifest_sha256`: canonical JSON of the complete generated manifest object with
+  `split_manifest_sha256`, `generated_at`, and `generated_by` omitted. The digest therefore
+  covers `schema_version`, `contract_version`, `status: "complete"`, `dataset`, `seed`,
+  `protocol`, `delivery`, `roles` (full `ids` + `ids_sha256`), and `folds` (full fold `ids` +
+  hashes), and is independent of timestamps and generator metadata. The generated manifest and
+  every report/policy `split_manifest_sha256` must equal this value and the tracked
+  `contracts/splits.json` expected value.
 
 ## Canonical naming
 

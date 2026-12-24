@@ -70,7 +70,7 @@
     },
     "delivery": {
       "type": "object",
-      "description": "How the complete manifest is delivered without committing full ID arrays. The tracked contract holds the recipe and expected hashes; setup regenerates the complete manifest at the gitignored generated path and verifies all expected hashes fail-fast.",
+      "description": "How the complete manifest is delivered without committing full ID arrays. The tracked contract holds the recipe and expected hashes; setup regenerates the complete manifest at the gitignored generated path (emitting this required delivery block too) and verifies all expected hashes fail-fast. Canonical split hash rules: lowercase SHA-256 hex over UTF-8 canonical JSON (sort_keys=true, separators=(',', ':'), ensure_ascii=false); role/fold ids_sha256 over the ordered ids array; fold_assignment_sha256 over {\"0\":ids0,\"1\":ids1,...,\"4\":ids4}; split_manifest_sha256 over the complete generated manifest with split_manifest_sha256, generated_at, and generated_by omitted.",
       "required": ["mode", "tracked_fields", "generated_manifest", "regenerate", "verify"],
       "additionalProperties": false,
       "properties": {
@@ -143,7 +143,11 @@
         "seed": { "const": 42 },
         "source_split": { "const": "train_fit" },
         "stratify_column": { "const": "label" },
-        "fold_assignment_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "fold_assignment_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Expected SHA-256 over canonical JSON of {\"0\": fold0_ids, \"1\": fold1_ids, ..., \"4\": fold4_ids} (ordered ID arrays). Non-null when status=complete."
+        },
         "folds": {
           "type": "array",
           "minItems": 5,
@@ -155,13 +159,21 @@
             "properties": {
               "fold": { "type": "integer", "minimum": 0, "maximum": 4 },
               "ids": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
-              "ids_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+              "ids_sha256": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "Expected SHA-256 over canonical JSON of this fold's ordered ids array; non-null when status=complete."
+              }
             }
           }
         }
       }
     },
-    "split_manifest_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "split_manifest_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Expected SHA-256 over canonical JSON of the complete generated manifest with split_manifest_sha256, generated_at, and generated_by omitted (status=complete, full role/fold ids); non-null when status=complete."
+    },
     "generated_at": { "type": ["string", "null"] },
     "generated_by": { "type": "string", "minLength": 1 }
   },
@@ -180,7 +192,7 @@
         "ids_sha256": {
           "type": ["string", "null"],
           "pattern": "^[0-9a-f]{64}$",
-          "description": "Expected SHA-256 of the ordered ID list. Non-null in a complete tracked contract; the generated manifest also carries the full ids array."
+          "description": "Expected SHA-256 over canonical JSON of the ordered ids array (array order preserved). Non-null in a complete tracked contract; the generated manifest also carries the full ids array."
         }
       }
     }
