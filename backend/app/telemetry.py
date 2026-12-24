@@ -1,4 +1,4 @@
-"""Structured no-PII logging, request ID correlation, and Prometheus registry."""
+"""Structured no-PII logging, sanitized tracebacks, request IDs, and Prometheus catalog."""
 
 from __future__ import annotations
 
@@ -6,11 +6,20 @@ import json
 import logging
 import re
 import secrets
+import traceback
 from contextvars import ContextVar
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
-from prometheus_client import CollectorRegistry, Counter, Gauge
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 
 REQUEST_ID_PATTERN = re.compile(r"^req_[0-9a-f]{16}$")
 
@@ -18,7 +27,17 @@ _request_id_var: ContextVar[str | None] = ContextVar("intentfit_request_id", def
 
 # Fields explicitly blocked from structured logs so raw text/notes/secrets never leak.
 _FORBIDDEN_LOG_KEYS = frozenset(
-    {"text", "message_text", "raw_text", "note", "feedback_note", "user_text", "authorization"}
+    {
+        "text",
+        "message_text",
+        "raw_text",
+        "note",
+        "feedback_note",
+        "user_text",
+        "authorization",
+        "x-admin-token",
+        "admin_token",
+    }
 )
 
 
@@ -39,6 +58,15 @@ def reset_request_id(token: object) -> None:
     _request_id_var.reset(token)  # type: ignore[arg-type]
 
 
+def sanitize_traceback(exc: BaseException) -> list[str]:
+    """Return frame locations only (``file:line:func``) without locals or source text."""
+    frames: list[str] = []
+    tb = exc.__traceback__
+    for summary in traceback.extract_tb(tb):
+        frames.append(f"{Path(summary.filename).name}:{summary.lineno}:{summary.name}")
+    return frames
+
+
 class _JsonLogFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
@@ -56,8 +84,9 @@ class _JsonLogFormatter(logging.Formatter):
                 if key.lower() in _FORBIDDEN_LOG_KEYS:
                     continue
                 payload[key] = value
-        if record.exc_info:
-            payload["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else "Exception"
+        if record.exc_info and record.exc_info[1] is not None:
+            payload["exc_type"] = type(record.exc_info[1]).__name__
+            payload["frames"] = sanitize_traceback(record.exc_info[1])
         return json.dumps(payload, separators=(",", ":"), default=str)
 
 
@@ -90,7 +119,7 @@ def log_event(
 
 
 class MetricsRegistry:
-    """Single-worker Prometheus registry with low-cardinality labels."""
+    """Single-worker Prometheus registry with strictly low-cardinality labels."""
 
     def __init__(self) -> None:
         self.registry = CollectorRegistry(auto_describe=True)
@@ -110,5 +139,77 @@ class MetricsRegistry:
             labelnames=("method", "route", "status"),
             registry=self.registry,
         )
+        self.http_request_duration_seconds = Histogram(
+            "intentfit_http_request_duration_seconds",
+            "HTTP request latency in seconds by method and route template.",
+            labelnames=("method", "route"),
+            registry=self.registry,
+        )
+        self.routing_actions_total = Counter(
+            "intentfit_routing_actions_total",
+            "Routing decisions by model, action, risk tier, and predicted queue.",
+            labelnames=("model", "action", "risk_tier", "queue_id"),
+            registry=self.registry,
+        )
+        self.oos_flags_total = Counter(
+            "intentfit_oos_flags_total",
+            "Total energy-based OOS flags raised by model.",
+            labelnames=("model",),
+            registry=self.registry,
+        )
+        self.cross_queue_conflicts_total = Counter(
+            "intentfit_cross_queue_conflicts_total",
+            "Total cross-queue dual-intent conflicts detected by model.",
+            labelnames=("model",),
+            registry=self.registry,
+        )
+        self.feedback_events_total = Counter(
+            "intentfit_feedback_events_total",
+            "Total feedback submissions accepted by type.",
+            labelnames=("feedback_type",),
+            registry=self.registry,
+        )
+        self.store_errors_total = Counter(
+            "intentfit_store_errors_total",
+            "Total SQLite store errors by operation.",
+            labelnames=("operation",),
+            registry=self.registry,
+        )
+        self.inference_batch_size = Histogram(
+            "intentfit_inference_batch_size",
+            "Number of texts scored per inference call.",
+            labelnames=("model",),
+            buckets=(1, 2, 4, 8, 16, 24, 32, 64, 100),
+            registry=self.registry,
+        )
+        self.inference_queue_wait_seconds = Histogram(
+            "intentfit_inference_queue_wait_seconds",
+            "Wait time before inference execution begins.",
+            labelnames=("model",),
+            registry=self.registry,
+        )
+        self.event_loop_lag_seconds = Gauge(
+            "intentfit_event_loop_lag_seconds",
+            "Observed asyncio event-loop scheduling lag in seconds.",
+            registry=self.registry,
+        )
         self.service_ready.set(0)
         self.startup_models_loaded.set(0)
+        self.event_loop_lag_seconds.set(0)
+
+    def record_routing(self, model: str, response: Any, *, batch_size: int = 1, wait_s: float = 0.0) -> None:
+        self.routing_actions_total.labels(
+            model=model,
+            action=response.action,
+            risk_tier=response.risk_tier,
+            queue_id=response.queue.id,
+        ).inc()
+        if response.signals.oos_flagged:
+            self.oos_flags_total.labels(model=model).inc()
+        if response.signals.cross_queue_conflict:
+            self.cross_queue_conflicts_total.labels(model=model).inc()
+        self.inference_batch_size.labels(model=model).observe(batch_size)
+        self.inference_queue_wait_seconds.labels(model=model).observe(max(0.0, wait_s))
+
+    def render(self) -> tuple[bytes, str]:
+        return generate_latest(self.registry), CONTENT_TYPE_LATEST
