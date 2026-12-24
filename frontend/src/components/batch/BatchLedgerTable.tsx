@@ -44,6 +44,10 @@ const TIER_FILTERS: readonly ("ALL" | RiskTier)[] = [
   "LOW",
 ];
 
+const ROW_HEIGHT_PX = 48;
+const VIEWPORT_HEIGHT_PX = 540;
+const OVERSCAN_ROWS = 8;
+
 function VerdictBadge({ action }: { action: RoutingAction }) {
   if (action === "AUTO_ROUTE") {
     return (
@@ -95,10 +99,17 @@ export function BatchLedgerTable({
   model,
 }: BatchLedgerTableProps) {
   const [actionFilter, setActionFilter] = useState<"ALL" | RoutingAction>("ALL");
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [tierFilter, setTierFilter] = useState<"ALL" | RiskTier>("ALL");
   const [queueFilter, setQueueFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+
+  const reviewQueueCount = useMemo(
+    () => results.filter((r) => r.prediction?.needs_review).length,
+    [results],
+  );
 
   const queueOptions = useMemo(() => {
     const ids = Object.keys(summary.queues).sort();
@@ -122,6 +133,7 @@ export function BatchLedgerTable({
     const q = searchQuery.trim().toLowerCase();
     return enrichedRows.filter((row) => {
       const p = row.prediction;
+      if (reviewOnly && !p?.needs_review) return false;
       if (actionFilter !== "ALL") {
         if (!p || p.action !== actionFilter) return false;
       }
@@ -147,7 +159,25 @@ export function BatchLedgerTable({
       }
       return true;
     });
-  }, [enrichedRows, actionFilter, tierFilter, queueFilter, searchQuery]);
+  }, [enrichedRows, reviewOnly, actionFilter, tierFilter, queueFilter, searchQuery]);
+
+  const useWindowing = expandedId === null && filteredRows.length > 0;
+  const startIdx = useWindowing
+    ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS)
+    : 0;
+  const endIdx = useWindowing
+    ? Math.min(
+        filteredRows.length,
+        Math.ceil((scrollTop + VIEWPORT_HEIGHT_PX) / ROW_HEIGHT_PX) + OVERSCAN_ROWS,
+      )
+    : filteredRows.length;
+  const visibleRows = useWindowing
+    ? filteredRows.slice(startIdx, endIdx)
+    : filteredRows;
+  const topSpacerHeight = useWindowing ? startIdx * ROW_HEIGHT_PX : 0;
+  const bottomSpacerHeight = useWindowing
+    ? Math.max(0, (filteredRows.length - endIdx) * ROW_HEIGHT_PX)
+    : 0;
 
   const handleExportCsv = () => {
     const csv = exportPredictionsCsv(filteredRows);
@@ -172,6 +202,22 @@ export function BatchLedgerTable({
       <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by action">
+            <button
+              type="button"
+              aria-pressed={reviewOnly}
+              onClick={() => {
+                setReviewOnly((prev) => !prev);
+                setScrollTop(0);
+              }}
+              className={cn(
+                "min-h-[44px] cursor-pointer rounded-[2px] border px-3 font-mono-code text-xs font-medium whitespace-nowrap",
+                reviewOnly
+                  ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--ink-inverse)]"
+                  : "border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] hover:opacity-90",
+              )}
+            >
+              Review Queue ({reviewQueueCount})
+            </button>
             {ACTION_FILTERS.map((action) => {
               const active = actionFilter === action;
               return (
@@ -179,7 +225,10 @@ export function BatchLedgerTable({
                   key={action}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setActionFilter(action)}
+                  onClick={() => {
+                    setActionFilter(action);
+                    setScrollTop(0);
+                  }}
                   className={cn(
                     "min-h-[44px] cursor-pointer rounded-[2px] border px-3 font-mono-code text-xs font-medium whitespace-nowrap",
                     active
@@ -261,9 +310,13 @@ export function BatchLedgerTable({
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto">
+      <div
+        className="max-h-[540px] w-full overflow-auto"
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        data-testid="batch-ledger-scroll"
+      >
         <table className="w-full min-w-[780px] border-collapse text-left text-xs">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
               <th className="w-10 px-3 py-2.5">
                 <span className="sr-only">Expand</span>
@@ -285,14 +338,21 @@ export function BatchLedgerTable({
                 </td>
               </tr>
             ) : (
-              filteredRows.map((row) => {
+              <>
+                {topSpacerHeight > 0 ? (
+                  <tr aria-hidden="true" data-testid="virtual-spacer-top">
+                    <td colSpan={8} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                  </tr>
+                ) : null}
+                {visibleRows.map((row) => {
                 const isExpanded = expandedId === row.id;
                 const p = row.prediction;
                 return (
                   <Fragment key={row.id}>
                     <tr
+                      data-testid="batch-ledger-row"
                       className={cn(
-                        "cursor-pointer hover:bg-[var(--bg-canvas)]",
+                        "h-[48px] cursor-pointer hover:bg-[var(--bg-canvas)]",
                         isExpanded && "bg-[var(--bg-canvas)]",
                       )}
                       onClick={() => setExpandedId(isExpanded ? null : row.id)}
@@ -447,7 +507,13 @@ export function BatchLedgerTable({
                     ) : null}
                   </Fragment>
                 );
-              })
+              })}
+                {bottomSpacerHeight > 0 ? (
+                  <tr aria-hidden="true" data-testid="virtual-spacer-bottom">
+                    <td colSpan={8} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                  </tr>
+                ) : null}
+              </>
             )}
           </tbody>
         </table>

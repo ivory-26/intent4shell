@@ -378,6 +378,9 @@ export function parseBatchInput(
 
   const firstLine = trimmed.split(/\r?\n/)[0] ?? "";
   const delimiter = detectDelimiter(firstLine, options?.fileName);
+  const isExplicitDelimitedFile =
+    lowerName.endsWith(".csv") || lowerName.endsWith(".tsv");
+
   if (delimiter !== null) {
     const records = parseDelimitedRecords(cleaned, delimiter);
     const format: DetectedBatchFormat = delimiter === "\t" ? "tsv" : "csv";
@@ -385,31 +388,38 @@ export function parseBatchInput(
 
     const headers = records[0].map((h) => h.trim());
     const { textMatch, idMatch, labelMatch, columnMapping, error } = resolveMapping(headers);
-    if (error) return failResult(format, byteSize, error, delimiter, columnMapping);
+    const shouldFallBackToLines =
+      !isExplicitDelimitedFile &&
+      textMatch.index < 0 &&
+      textMatch.ambiguous.length <= 1;
 
-    const items: ParsedBatchItem[] = [];
-    const rowIssues: BatchRowValidationIssue[] = [];
-    for (let r = 1; r < records.length; r++) {
-      const row = records[r];
-      pushValidatedItem(
-        idMatch.index >= 0 ? row[idMatch.index] ?? "" : autoRowId(r - 1),
-        row[textMatch.index] ?? "",
-        labelMatch.index >= 0 ? row[labelMatch.index] : undefined,
-        r - 1,
-        options?.validLabels,
+    if (!shouldFallBackToLines) {
+      if (error) return failResult(format, byteSize, error, delimiter, columnMapping);
+
+      const items: ParsedBatchItem[] = [];
+      const rowIssues: BatchRowValidationIssue[] = [];
+      for (let r = 1; r < records.length; r++) {
+        const row = records[r];
+        pushValidatedItem(
+          idMatch.index >= 0 ? row[idMatch.index] ?? "" : autoRowId(r - 1),
+          row[textMatch.index] ?? "",
+          labelMatch.index >= 0 ? row[labelMatch.index] : undefined,
+          r - 1,
+          options?.validLabels,
+          items,
+          rowIssues,
+        );
+      }
+      return finalizeRows(
         items,
         rowIssues,
+        format,
+        delimiter,
+        columnMapping,
+        byteSize,
+        "No valid messages found below the header row.",
       );
     }
-    return finalizeRows(
-      items,
-      rowIssues,
-      format,
-      delimiter,
-      columnMapping,
-      byteSize,
-      "No valid messages found below the header row.",
-    );
   }
 
   const items: ParsedBatchItem[] = [];

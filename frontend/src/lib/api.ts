@@ -333,6 +333,12 @@ export interface EventInputSummary {
   runtime_used?: string;
   actions: Record<"AUTO_ROUTE" | "AGENT_ASSIST" | "HUMAN_ESCALATE", number>;
   review_rate?: number;
+  confidence_quantiles?: {
+    p50?: number;
+    p90?: number;
+    p95?: number;
+    p99?: number;
+  };
   label_match?: {
     matched: number;
     unmatched: number;

@@ -47,12 +47,19 @@ export function BatchUploadPanel({
 }: BatchUploadPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   const readFile = async (file: File) => {
     if (file.size > MAX_CSV_BYTES) {
-      onRawInputChange("", file.name);
+      const sizeMb = (file.size / 1_048_576).toFixed(2);
+      const limitMb = (MAX_CSV_BYTES / 1_048_576).toFixed(0);
+      setFileError(
+        `File "${file.name}" (${sizeMb} MB) exceeds ${limitMb} MB limit. Split the file or reduce rows.`,
+      );
+      onRawInputChange("", null);
       return;
     }
+    setFileError(null);
     const buffer = await file.arrayBuffer();
     let text: string;
     try {
@@ -142,7 +149,10 @@ export function BatchUploadPanel({
 
           <button
             type="button"
-            onClick={onLoadSample}
+            onClick={() => {
+              setFileError(null);
+              onLoadSample();
+            }}
             className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
@@ -206,7 +216,10 @@ export function BatchUploadPanel({
             <textarea
               id="batch-paste-input"
               value={rawInput}
-              onChange={(e) => onRawInputChange(e.target.value, null)}
+              onChange={(e) => {
+                if (fileError) setFileError(null);
+                onRawInputChange(e.target.value, null);
+              }}
               rows={6}
               placeholder={"id,message,intent\nt1,\"my card was swallowed\",card_swallowed"}
               className="w-full rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] p-3 font-mono-code text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
@@ -268,7 +281,15 @@ export function BatchUploadPanel({
           </div>
         ) : null}
 
-        {parsed.validationError && rawInput.trim().length > 0 ? (
+        {fileError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-[2px] border border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] px-3 py-2 text-xs text-[var(--verdict-escalate-fg)]"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{fileError}</span>
+          </div>
+        ) : parsed.validationError && rawInput.trim().length > 0 ? (
           <div
             role="alert"
             className="flex items-start gap-2 rounded-[2px] border border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] px-3 py-2 text-xs text-[var(--verdict-escalate-fg)]"

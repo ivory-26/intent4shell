@@ -44,6 +44,10 @@ export function BatchWorkspace() {
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const [batchResult, setBatchResult] = useState<BatchRouteResponse | null>(null);
+  const [snapshotTextById, setSnapshotTextById] = useState<Map<string, string>>(
+    () => new Map(),
+  );
+  const [executedModel, setExecutedModel] = useState<ModelKey>("tuned");
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -73,14 +77,6 @@ export function BatchWorkspace() {
     () => parseBatchInput(rawInput, { fileName: fileName ?? undefined, validLabels }),
     [rawInput, fileName, validLabels],
   );
-
-  const textById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of parsed.items) {
-      map.set(item.id, item.text);
-    }
-    return map;
-  }, [parsed.items]);
 
   const handleLoadSample = () => {
     const csv = sampleItemsToCsv();
@@ -116,11 +112,17 @@ export function BatchWorkspace() {
 
     setIsRunning(true);
     setErrorMessage(null);
-    setProgress({ completed: 0, total: parsed.items.length });
+    const runItems = parsed.items.slice();
+    const runModel = model;
+    const runTextMap = new Map<string, string>();
+    for (const item of runItems) {
+      runTextMap.set(item.id, item.text);
+    }
+    setProgress({ completed: 0, total: runItems.length });
     const started = performance.now();
 
     try {
-      const chunks = chunkBatchItems(parsed.items, DEFAULT_CHUNK_SIZE);
+      const chunks = chunkBatchItems(runItems, DEFAULT_CHUNK_SIZE);
       const responses: BatchRouteResponse[] = [];
       let completed = 0;
 
@@ -132,17 +134,19 @@ export function BatchWorkspace() {
               text: item.text,
               ...(item.label ? { label: item.label } : {}),
             })),
-            model,
+            model: runModel,
           },
           { signal: controller.signal },
         );
         responses.push(res);
         completed += chunk.length;
-        setProgress({ completed, total: parsed.items.length });
+        setProgress({ completed, total: runItems.length });
       }
 
-      const merged = mergeBatchResponses(responses, model);
+      const merged = mergeBatchResponses(responses, runModel);
       const totalElapsed = performance.now() - started;
+      setSnapshotTextById(runTextMap);
+      setExecutedModel(runModel);
       setBatchResult(merged);
       setElapsedMs(totalElapsed);
       setAnnouncement(
@@ -201,30 +205,54 @@ export function BatchWorkspace() {
       {eventSummary ? (
         <aside
           aria-label="Event-day input summary"
-          className="flex flex-wrap items-center justify-between gap-3 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
+          className="flex flex-col gap-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
         >
-          <div className="flex items-start gap-2.5">
-            <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink-primary)]" aria-hidden="true" />
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-[var(--ink-primary)]">
-                Event-day evaluation summary ({eventSummary.file_name ?? eventSummary.source})
-              </span>
-              <span className="font-mono-code text-[11px] text-[var(--ink-secondary)]">
-                N={eventSummary.n} · provenance={eventSummary.provenance} · used_for_training=
-                {String(eventSummary.used_for_training)}
-                {eventSummary.file_sha256
-                  ? ` · sha256=${eventSummary.file_sha256.slice(0, 8)}`
-                  : ""}
-              </span>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink-primary)]" aria-hidden="true" />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium text-[var(--ink-primary)]">
+                  Event-day evaluation summary ({eventSummary.file_name ?? eventSummary.source})
+                </span>
+                <span className="text-[11px] text-[var(--ink-secondary)]">
+                  evaluation-only, never trained on
+                </span>
+                <span className="font-mono-code text-[11px] text-[var(--ink-secondary)]">
+                  N={eventSummary.n} · provenance={eventSummary.provenance} · used_for_training=
+                  {String(eventSummary.used_for_training)}
+                  {eventSummary.file_sha256
+                    ? ` · sha256=${eventSummary.file_sha256.slice(0, 8)}`
+                    : ""}
+                  {eventSummary.received_at
+                    ? ` · received=${new Date(eventSummary.received_at).toISOString().replace("T", " ").slice(0, 16)}Z`
+                    : ""}
+                </span>
+              </div>
             </div>
+            {eventSummary.scored ? (
+              <div className="flex flex-wrap items-center gap-3 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                <span>Top-1 {(eventSummary.scored.accuracy_top1 * 100).toFixed(1)}%</span>
+                <span>Macro-F1 {eventSummary.scored.macro_f1.toFixed(3)}</span>
+                <span>ECE {eventSummary.scored.ece15.toFixed(4)}</span>
+              </div>
+            ) : null}
           </div>
-          {eventSummary.scored ? (
-            <div className="flex flex-wrap items-center gap-3 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
-              <span>Top-1 {(eventSummary.scored.accuracy_top1 * 100).toFixed(1)}%</span>
-              <span>Macro-F1 {eventSummary.scored.macro_f1.toFixed(3)}</span>
-              <span>ECE {eventSummary.scored.ece15.toFixed(4)}</span>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-hairline)] pt-2 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
+            <span>
+              AUTO={eventSummary.actions.AUTO_ROUTE} · ASSIST={eventSummary.actions.AGENT_ASSIST} · ESCALATE={eventSummary.actions.HUMAN_ESCALATE}
+            </span>
+            {typeof eventSummary.review_rate === "number" ? (
+              <span>review_rate={(eventSummary.review_rate * 100).toFixed(1)}%</span>
+            ) : null}
+            {eventSummary.confidence_quantiles ? (
+              <span>
+                p50={eventSummary.confidence_quantiles.p50?.toFixed(2) ?? "—"} · p90=
+                {eventSummary.confidence_quantiles.p90?.toFixed(2) ?? "—"} · p95=
+                {eventSummary.confidence_quantiles.p95?.toFixed(2) ?? "—"} · p99=
+                {eventSummary.confidence_quantiles.p99?.toFixed(2) ?? "—"}
+              </span>
+            ) : null}
+          </div>
         </aside>
       ) : null}
 
@@ -273,9 +301,9 @@ export function BatchWorkspace() {
           <BatchSummaryRibbon summary={batchResult.summary} elapsedMs={elapsedMs} />
           <BatchLedgerTable
             results={batchResult.results}
-            textById={textById}
+            textById={snapshotTextById}
             summary={batchResult.summary}
-            model={model}
+            model={executedModel}
           />
         </div>
       ) : !isRunning ? (
