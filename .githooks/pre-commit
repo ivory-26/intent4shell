@@ -1,0 +1,50 @@
+#!/bin/sh
+# Bulk-commit guard (agent-agnostic: applies to humans, scripts, and any coding agent).
+# Rejects staged commits that change >= BULK_COMMIT_MAX_LINES lines or
+# >= BULK_COMMIT_MAX_FILES files. Merge commits are skipped.
+#
+# Deliberate overrides:
+#   ALLOW_BULK_COMMIT=1 git commit ...   (state the reason in the commit body)
+#   git commit --no-verify               (standard git bypass; avoid unless necessary)
+#
+# Thresholds can be tuned per clone without editing this file:
+#   BULK_COMMIT_MAX_LINES (default 600), BULK_COMMIT_MAX_FILES (default 20)
+
+MAX_LINES="${BULK_COMMIT_MAX_LINES:-600}"
+MAX_FILES="${BULK_COMMIT_MAX_FILES:-20}"
+
+# Skip merge commits (a merge itself does not add a bulk change).
+if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+  exit 0
+fi
+
+if [ "${ALLOW_BULK_COMMIT:-0}" = "1" ]; then
+  exit 0
+fi
+
+# Compare the index to HEAD, or to the empty tree for the very first commit.
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+  base="HEAD"
+else
+  base="$(git hash-object -t tree /dev/null)"
+fi
+
+numstat=$(git diff --cached --numstat "$base")
+if [ -z "$numstat" ]; then
+  exit 0
+fi
+
+files=$(printf '%s\n' "$numstat" | wc -l | tr -d ' ')
+lines=$(printf '%s\n' "$numstat" | awk -F '\t' '
+  $1 ~ /^[0-9]+$/ { added += $1 }
+  $2 ~ /^[0-9]+$/ { deleted += $2 }
+  END { print added + deleted }
+')
+
+if [ "$lines" -ge "$MAX_LINES" ] || [ "$files" -ge "$MAX_FILES" ]; then
+  echo "ERROR: bulk commit blocked: $lines changed lines, $files files (limits: <$MAX_LINES lines and <$MAX_FILES files)." >&2
+  echo "Split this into smaller focused commits, or set ALLOW_BULK_COMMIT=1 and explain why in the commit body." >&2
+  exit 1
+fi
+
+exit 0

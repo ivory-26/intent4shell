@@ -1,0 +1,75 @@
+# ---- secrets / local env ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- agent / editor local state (config stays local) ----
+.claude/
+.codex/
+.cursor/
+.aider*
+.idea/
+.vscode/
+
+# ---- research / scratch / OS ----
+research/
+tmp/
+*.tmp
+.DS_Store
+Thumbs.db
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---- Node / Vite ----
+node_modules/
+frontend/dist/
+frontend/.vite/
+coverage/
+*.tsbuildinfo
+
+# ---- artifacts: weights, logits, generated reports (published via Release + manifest) ----
+artifacts/models/
+artifacts/**/pytorch_ref/
+artifacts/reports/
+artifacts/policy/
+artifacts/MANIFEST.sha256
+*.onnx
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+
+# ---- runtime data / databases ----
+data/
+feedback/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ---- ML caches / downloads ----
+.cache/
+ml/.cache/
+ml/data/
+*.arrow
+*.parquet
+
+# ---- Modal ----
+.modal/
+
+# ---- misc ----
+*.log
+logs/
