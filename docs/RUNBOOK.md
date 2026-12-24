@@ -104,27 +104,34 @@ npm run typecheck && npm run build && npm test
 
 Compose files: [`infra-eval/docker-compose.yml`](../infra-eval/docker-compose.yml) (project
 `intent4shell`), [`docker-compose.bench.yml`](../infra-eval/docker-compose.bench.yml) (bench image
+override), [`docker-compose.stub.yml`](../infra-eval/docker-compose.stub.yml) (dev-only stub
 override), [`nginx-compose.conf`](../infra-eval/nginx-compose.conf) (mounted over the frontend
 image default; serves the SPA and proxies the API same-origin).
 
-**Prerequisites:** Docker Engine/Desktop with Linux containers + Compose v2.24+ (on Windows use
-Docker Desktop with Git Bash or PowerShell; LF line endings are enforced by `.gitattributes`).
-Run `cp .env.example .env`: root `.env` is injected via compose `env_file` (`../.env`, optional),
-while container-internal paths are forced in compose `environment` (host-relative
-`ARTIFACTS_DIR`/`CONTRACTS_DIR`/`SQLITE_PATH` values from `.env.example` do not leak into
-containers). Real runs need exported artifacts in `./artifacts/` — `models/{baseline,tuned}/...`
-and `policy/routing_policy.{tuned,baseline}.json` (see §2/§7). Before ML export artifacts exist,
-set `INFERENCE_STUB=true` in `.env` for a dev/UI smoke run only (`/healthz` reports `stub`; never
-for measured evidence or deployed builds).
+**Prerequisites:** Docker Engine/Desktop with Linux containers + Compose v2.24+ / BuildKit (on
+Windows use Docker Desktop with Git Bash or PowerShell; LF line endings are enforced by
+`.gitattributes`). Run `cp .env.example .env`: root `.env` is injected via compose `env_file`
+(`../.env`, optional), while container-internal paths and safety invariants (`ARTIFACTS_DIR`,
+`CONTRACTS_DIR`, `SQLITE_PATH`, `INFERENCE_STUB=false`, `STORE_TEXT=false`,
+`FEEDBACK_STORAGE=sqlite`, `RATE_LIMIT_ENABLED=true`, `TRUST_PROXY_HEADERS=true`) are forced in
+compose `environment` — host-relative `.env.example` values never leak into containers, and the
+core stack cannot be left in stub mode by a stale `.env`. Core live runs need exported artifacts
+in `./artifacts/` — `models/{baseline,tuned}/...` and
+`policy/routing_policy.{tuned,baseline}.json` (see §2/§7); ensure the directory exists and, on
+Linux, is readable by container UID 999 (`app`). Before ML export artifacts exist, use the
+explicit dev-only stub override below (`/healthz` reports `stub`; never for measured evidence, the
+judged demo, or deployed builds).
 
 ```sh
 docker compose -f infra-eval/docker-compose.yml config --quiet  # validate
-docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up
+docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up (live ONNX)
 docker compose -f infra-eval/docker-compose.yml ps
 docker compose -f infra-eval/docker-compose.yml logs -f backend
 docker compose -f infra-eval/docker-compose.yml down            # keeps sqlite_data volume
 docker compose -f infra-eval/docker-compose.yml down -v         # deletes sqlite_data volume
 BACKEND_PORT=8001 FRONTEND_PORT=3001 docker compose -f infra-eval/docker-compose.yml up -d
+docker compose -f infra-eval/docker-compose.yml \
+  -f infra-eval/docker-compose.stub.yml up -d --build            # dev/UI smoke only, no artifacts
 ```
 
 **Topology** (project `intent4shell`, single-origin):
@@ -133,20 +140,26 @@ BACKEND_PORT=8001 FRONTEND_PORT=3001 docker compose -f infra-eval/docker-compose
   with ONNX Runtime + Rust tokenizers, non-root user `app`, **no torch/transformers**. Mounts
   `../artifacts:/artifacts:ro`, `../contracts:/contracts:ro`, named volume `sqlite_data` at
   `/app/data` with `SQLITE_PATH=/app/data/feedback.db`. Root `.env` via compose `env_file`;
-  `environment` forces `ARTIFACTS_DIR=/artifacts`, `CONTRACTS_DIR=/contracts`,
-  `SQLITE_PATH=/app/data/feedback.db`. Published on `${BACKEND_PORT:-8000}:8000`; healthcheck
-  `/readyz` via Python `urllib`; `mem_limit` 1g (`BACKEND_MEM_LIMIT`), `restart: unless-stopped`,
+  `environment` forces container paths plus `INFERENCE_STUB=false`, `STORE_TEXT=false`,
+  `FEEDBACK_STORAGE=sqlite`, `RATE_LIMIT_ENABLED=true`, and `TRUST_PROXY_HEADERS=true` (Nginx is
+  the only external edge; proxied per-IP limits use the rightmost `X-Forwarded-For` hop).
+  Published loopback-only on `127.0.0.1:${BACKEND_PORT:-8000}:8000`; healthcheck `/readyz` via
+  Python `urllib`; `mem_limit` 1g (`BACKEND_MEM_LIMIT`), `restart: unless-stopped`,
   `stop_grace_period: 15s`, json-file logs 10m × 3.
 - `frontend`: builds repo root `..` via [`frontend/Dockerfile`](../frontend/Dockerfile)
-  (`nginxinc/nginx-unprivileged:1.27-alpine`, listens on `:8080`); published on
-  `${FRONTEND_PORT:-3000}:8080`; `depends_on` backend `condition: service_healthy`. Mounts
-  `infra-eval/nginx-compose.conf` over `/etc/nginx/conf.d/default.conf:ro`: serves the SPA at `/`,
-  static `/assets` and `/contracts`, and proxies `/v1/`, `/healthz`, `/readyz`, `/metrics`,
-  `/docs`, `/openapi.json` to `backend:8000` so the stack is single-origin (prod/live build with
-  default empty `VITE_API_BASE_URL` makes API calls relative). Healthcheck hits `/` via `wget`;
-  `mem_limit` 128m (`FRONTEND_MEM_LIMIT`), `restart: unless-stopped`, same log rotation.
-- `.dockerignore`: `backend/.dockerignore` and `frontend/Dockerfile.dockerignore` keep `.env*`,
-  `node_modules`, tests, DBs, weights, and artifacts out of build contexts.
+  (`nginxinc/nginx-unprivileged:1.27-alpine`, listens on `:8080`); published loopback-only on
+  `${BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3000}:8080` (`BIND_HOST=0.0.0.0` only for a trusted
+  LAN/phone demo; the backend port stays loopback either way); `depends_on` backend
+  `condition: service_healthy`. Mounts `infra-eval/nginx-compose.conf` over
+  `/etc/nginx/conf.d/default.conf:ro`: serves the SPA at `/`, static `/assets` and `/contracts`,
+  and proxies `/v1/`, `/healthz`, `/readyz`, `/metrics`, `/docs`, `/openapi.json` to
+  `backend:8000` so the stack is single-origin (prod/live build with default empty
+  `VITE_API_BASE_URL` makes API calls relative; Docker DNS re-resolves a recreated backend).
+  Healthcheck hits `/` via `wget`; `mem_limit` 128m (`FRONTEND_MEM_LIMIT`),
+  `restart: unless-stopped`, same log rotation.
+- `.dockerignore`: `backend/.dockerignore` and `frontend/Dockerfile.dockerignore` keep `.env*`
+  (including nested `frontend/.env*`), `node_modules`, tests, DBs, weights, and artifacts out of
+  build contexts.
 
 **Smoke checks** (host ports; same API works through the `:3000` same-origin proxy):
 
@@ -175,10 +188,12 @@ curl -fsS http://localhost:3000/v1/feedback/stats   # total_feedback persists
 ```
 
 **Bench override** (`docker-compose.bench.yml`): builds `backend/Dockerfile.bench` (CPU torch from
-`download.pytorch.org/whl/cpu` + transformers) for FP32 parity, with `FEEDBACK_STORAGE=disabled`,
-`RATE_LIMIT_ENABLED=false`, `OTEL_ENABLED=false`, and micro-batching off by default. Sequential
-use only — one k6 mode at a time (see §6 and [`EVALUATION.md`](EVALUATION.md) §10). Never deploy
-the bench image; rebuild/rerun the core stack (`make up`) afterwards.
+`download.pytorch.org/whl/cpu` + transformers) for the #21 FP32 parity/benchmark path (the backend
+app itself still serves ONNX; `RUNTIME_MODE` stays `auto`), with `FEEDBACK_STORAGE=disabled`,
+`RATE_LIMIT_ENABLED=false`, `OTEL_ENABLED=false`, `mem_limit` 2g (`BENCH_MEM_LIMIT`), and
+micro-batching off by default. Sequential use only — one k6 mode at a time (see §6 and
+[`EVALUATION.md`](EVALUATION.md) §10). Never deploy the bench image; rebuild/rerun the core stack
+(`make up`) afterwards.
 
 ```sh
 docker compose -f infra-eval/docker-compose.yml \
