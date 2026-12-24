@@ -105,6 +105,36 @@ export interface EvalSummaryReport extends ReportMeta {
       tuned?: MetricDelta;
     };
   };
+  policy?: {
+    tuned?: {
+      policy_version?: string | null;
+      nested_cv_stability?: {
+        n_folds?: number | null;
+        seed?: number | null;
+        selection_stability?: number | null;
+        threshold_intervals?: {
+          tier: RiskTier;
+          field: string;
+          ci_low: number | null;
+          ci_high: number | null;
+        }[];
+      };
+    };
+    baseline?: {
+      policy_version?: string | null;
+      nested_cv_stability?: {
+        n_folds?: number | null;
+        seed?: number | null;
+        selection_stability?: number | null;
+        threshold_intervals?: {
+          tier: RiskTier;
+          field: string;
+          ci_low: number | null;
+          ci_high: number | null;
+        }[];
+      };
+    };
+  };
   oos?: {
     probe?: { n?: number | null; synthetic?: boolean };
     detector_bakeoff?: {

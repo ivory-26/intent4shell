@@ -1,21 +1,65 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RotateCcw, Send } from "lucide-react";
 import { getApiMode, resetPolicy, updatePolicy } from "@/lib/api";
 import { applyPolicyPreset, fmtNum, fmtPct, type PolicyPresetId } from "@/lib/evidenceMath";
+import type { EvalSummaryReport } from "@/lib/evidenceTypes";
 import type { LabelMapData, QueueMapData, SweepRecord } from "@/lib/policyMath";
 import { usePolicySweep } from "@/lib/usePolicySweep";
-import type { PolicyConfig } from "@/lib/types";
+import type { PolicyConfig, RiskTier } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface PolicyWorkbenchPanelProps {
   basePolicy: PolicyConfig;
+  evalSummary?: EvalSummaryReport | null;
   records: SweepRecord[];
   labelMap: LabelMapData | null;
   queueMap: QueueMapData | null;
 }
 
+interface DiffRow {
+  field: string;
+  base: number;
+  draft: number;
+}
+
+const TIERS: readonly RiskTier[] = ["HIGH", "MEDIUM", "LOW"];
+
+function computePolicyDiff(base: PolicyConfig, draft: PolicyConfig): DiffRow[] {
+  const rows: DiffRow[] = [];
+  const check = (field: string, b: number, d: number) => {
+    if (Math.abs(d - b) > 1e-6) {
+      rows.push({ field, base: b, draft: d });
+    }
+  };
+  for (const tier of TIERS) {
+    check(
+      `tier_thresholds.${tier}.auto_min_p1`,
+      base.tier_thresholds[tier].auto_min_p1,
+      draft.tier_thresholds[tier].auto_min_p1,
+    );
+    check(
+      `tier_thresholds.${tier}.auto_min_margin`,
+      base.tier_thresholds[tier].auto_min_margin,
+      draft.tier_thresholds[tier].auto_min_margin,
+    );
+    check(
+      `cost_matrix.wrong_auto_route.${tier}`,
+      base.cost_matrix.wrong_auto_route[tier],
+      draft.cost_matrix.wrong_auto_route[tier],
+    );
+  }
+  check("calibration.temperature", base.calibration.temperature, draft.calibration.temperature);
+  check(
+    "oos_guardrail.energy_threshold",
+    base.oos_guardrail.energy_threshold,
+    draft.oos_guardrail.energy_threshold,
+  );
+  return rows;
+}
+
 export function PolicyWorkbenchPanel({
   basePolicy,
+  evalSummary,
   records,
   labelMap,
   queueMap,
@@ -33,6 +77,10 @@ export function PolicyWorkbenchPanel({
     queueMap,
   });
 
+  const diffRows = useMemo(() => computePolicyDiff(basePolicy, draft), [basePolicy, draft]);
+  const stability = evalSummary?.policy?.tuned?.nested_cv_stability;
+  const intervals = stability?.threshold_intervals ?? [];
+
   const handlePreset = (nextPreset: PolicyPresetId) => {
     setPreset(nextPreset);
     setDraft(applyPolicyPreset(basePolicy, nextPreset));
@@ -46,10 +94,19 @@ export function PolicyWorkbenchPanel({
     try {
       await updatePolicy({
         model: "tuned",
-        tier_thresholds: { HIGH: draft.tier_thresholds.HIGH },
+        tier_thresholds: {
+          HIGH: { ...draft.tier_thresholds.HIGH },
+          MEDIUM: { ...draft.tier_thresholds.MEDIUM },
+          LOW: { ...draft.tier_thresholds.LOW },
+        },
         calibration: { temperature: draft.calibration.temperature },
         oos_guardrail: { energy_threshold: draft.oos_guardrail.energy_threshold },
-        cost_matrix: { wrong_auto_route: { HIGH: draft.cost_matrix.wrong_auto_route.HIGH } },
+        cost_matrix: {
+          wrong_auto_route: { ...draft.cost_matrix.wrong_auto_route },
+          missed_oos_auto_route: draft.cost_matrix.missed_oos_auto_route,
+          unnecessary_agent_assist: draft.cost_matrix.unnecessary_agent_assist,
+          unnecessary_human_escalate: draft.cost_matrix.unnecessary_human_escalate,
+        },
       });
       setStatusMessage("Overlay applied to live API (PUT /v1/policy). Base OOF metrics unchanged.");
     } catch (err) {
@@ -219,6 +276,92 @@ export function PolicyWorkbenchPanel({
             }
             className="min-h-[44px] cursor-pointer accent-[var(--ink-primary)]"
           />
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div
+          aria-label="Policy diff view"
+          className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
+        >
+          <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+            Base vs Draft Diff
+          </h3>
+          {diffRows.length === 0 ? (
+            <p className="text-[var(--ink-secondary)]">No changes from active policy</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left font-mono-code text-[11px] tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
+                    <th className="py-1 pr-2">Field</th>
+                    <th className="py-1 px-2 text-right">Base</th>
+                    <th className="py-1 px-2 text-right">Draft</th>
+                    <th className="py-1 pl-2 text-right">Delta</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {diffRows.map((row) => {
+                    const delta = row.draft - row.base;
+                    return (
+                      <tr key={row.field}>
+                        <td className="py-1 pr-2 text-[var(--ink-primary)]">{row.field}</td>
+                        <td className="py-1 px-2 text-right">{row.base.toFixed(2)}</td>
+                        <td className="py-1 px-2 text-right">{row.draft.toFixed(2)}</td>
+                        <td className="py-1 pl-2 text-right">
+                          {delta > 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div
+          aria-label="Nested-CV stability bands"
+          className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+              Nested-CV Stability Bands
+            </h3>
+            <span className="font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
+              stability={fmtPct(stability?.selection_stability)} ({stability?.n_folds ?? "—"} folds)
+            </span>
+          </div>
+          {intervals.length === 0 ? (
+            <p className="text-[var(--ink-secondary)]">No stability intervals reported.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {intervals.map((iv) => {
+                const lo = iv.ci_low ?? 0;
+                const hi = iv.ci_high ?? lo;
+                const widthPct = Math.max(2, Math.min(100, (hi - lo) * 100));
+                const leftPct = Math.max(0, Math.min(100 - widthPct, lo * 100));
+                return (
+                  <div key={`${iv.tier}-${iv.field}`} className="flex flex-col gap-1">
+                    <div className="flex justify-between font-mono-code text-[11px] tabular-nums">
+                      <span className="text-[var(--ink-primary)]">
+                        {iv.tier} · {iv.field}
+                      </span>
+                      <span className="text-[var(--ink-secondary)]">
+                        [{fmtNum(iv.ci_low, 2)}, {fmtNum(iv.ci_high, 2)}]
+                      </span>
+                    </div>
+                    <div className="relative h-1.5 w-full bg-[var(--bg-subtle)]">
+                      <div
+                        className="absolute inset-y-0 bg-[var(--ink-primary)]"
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
