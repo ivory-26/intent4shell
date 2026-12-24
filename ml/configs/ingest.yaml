@@ -1,0 +1,104 @@
+# Event-day organiser validation data ingestion configuration.
+# Hard rule: evaluation/inference ONLY. Never used for training, calibration,
+# threshold fitting, model selection, preset selection, or offline LLM calls.
+# Reference: docs/EVENT_DAY_DATA.md section 2.
+
+contract_version: "1.0.0"
+source: "event_day_input"
+provenance: "measured_event_day_input"
+evaluation_only: true
+used_for_training: false
+allow_training: false
+allow_calibration: false
+allow_threshold_fitting: false
+allow_model_selection: false
+allow_llm_calls: false
+
+formats:
+  csv:
+    extensions:
+      - ".csv"
+    encodings:
+      - "utf-8"
+      - "utf-8-sig"
+    delimiters:
+      - ","
+      - ";"
+    quoting: "rfc4180"
+  tsv:
+    extensions:
+      - ".tsv"
+    encodings:
+      - "utf-8"
+      - "utf-8-sig"
+    delimiters:
+      - "\t"
+    quoting: "rfc4180"
+  json:
+    extensions:
+      - ".json"
+    encodings:
+      - "utf-8"
+      - "utf-8-sig"
+    shapes:
+      - "array_of_objects"
+      - "object_with_items_array"
+
+column_matching:
+  case_insensitive: true
+  trim_whitespace: true
+  require_exactly_one_text_match: true
+  ignore_extra_columns: true
+  count_ignored_columns: true
+  keep_duplicate_texts: true
+
+columns:
+  text:
+    required: true
+    aliases:
+      - "text"
+      - "message"
+      - "customer_message"
+      - "query"
+      - "utterance"
+      - "input"
+      - "body"
+  id:
+    required: false
+    auto_prefix: "row_"
+    auto_pad_width: 4
+    aliases:
+      - "id"
+      - "ticket_id"
+      - "row_id"
+      - "message_id"
+  label:
+    required: false
+    exact_label_set_ref: "contracts/label_map.json"
+    preserve_label_strings: true
+    unknown_label_action: "mark_label_valid_false"
+    aliases:
+      - "label"
+      - "intent"
+      - "intent_name"
+      - "category"
+      - "label_name"
+      - "true_intent"
+  metadata:
+    required: false
+    aliases:
+      - "note"
+
+limits:
+  max_text_len: 2000
+  max_batch_items: 500
+  max_file_bytes: 5242880
+  chunk_size_min: 24
+  chunk_size_max: 100
+
+outputs:
+  incoming_dir: "data/incoming"
+  summary_report: "artifacts/reports/event_input_summary.json"
+  predictions_csv: "artifacts/reports/event_input_predictions.csv"
+  neutralize_csv_formulas: true
+  persist_to_feedback_db: false
