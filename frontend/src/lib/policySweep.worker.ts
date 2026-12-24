@@ -15,10 +15,9 @@ export interface PolicySweepWorkerRequest {
   queueMap: QueueMapData;
 }
 
-export interface PolicySweepWorkerResponse {
-  requestId: number;
-  summary: DatasetSweepSummary;
-}
+export type PolicySweepWorkerResponse =
+  | { requestId: number; ok: true; summary: DatasetSweepSummary }
+  | { requestId: number; ok: false; error: string };
 
 const workerScope = self as unknown as {
   onmessage: ((event: MessageEvent<PolicySweepWorkerRequest>) => void) | null;
@@ -27,6 +26,12 @@ const workerScope = self as unknown as {
 
 workerScope.onmessage = (event) => {
   const { requestId, records, policy, labelMap, queueMap } = event.data;
-  const summary = evaluateDatasetSweep(records, policy, labelMap, queueMap);
-  workerScope.postMessage({ requestId, summary });
+  try {
+    const summary = evaluateDatasetSweep(records, policy, labelMap, queueMap);
+    workerScope.postMessage({ requestId, ok: true, summary });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Policy sweep worker failed.";
+    workerScope.postMessage({ requestId, ok: false, error: message });
+  }
 };

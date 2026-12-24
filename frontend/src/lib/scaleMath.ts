@@ -1,3 +1,5 @@
+import type { RiskTier } from "./types";
+
 export interface ScaleProjectionInput {
   messagesPerDay: number;
   measuredRpsPerReplica: number;
@@ -6,10 +8,11 @@ export interface ScaleProjectionInput {
   humanEscalateRate: number;
   expectedCostPerMessage: number;
   wrongAutoRouteRate?: number;
+  wrongAutoRouteRateByTier?: Partial<Record<RiskTier, number>>;
   minutesPerReview: number;
   agentShiftHours?: number;
   peakMultiplier?: number;
-  headroomFactor?: number;
+  targetUtilization?: number;
 }
 
 export interface ScaleProjectionOutput {
@@ -20,6 +23,7 @@ export interface ScaleProjectionOutput {
   agentAssistPerDay: number;
   humanEscalatedPerDay: number;
   reviewsPerDay: number;
+  wrongAutoRoutesByTier: Record<RiskTier, number>;
   wrongAutoRoutesPerDay: number;
   agentHoursPerDay: number;
   fteNeeded: number;
@@ -40,8 +44,8 @@ function clampUnit(value: number): number {
 
 /**
  * Projects daily throughput, CPU replica count, review staffing, and expected
- * cost for 1k..500k msgs/day. All measured inputs must be supplied externally
- * from k6_summary.json / eval_summary.json (zero hardcoded benchmarks).
+ * cost for 1k..500k msgs/day per docs/EVALUATION.md §10.
+ * All measured inputs must be supplied externally (zero hardcoded benchmarks).
  */
 export function computeScaleProjection(
   input: ScaleProjectionInput,
@@ -52,7 +56,6 @@ export function computeScaleProjection(
   const assistRate = clampUnit(input.agentAssistRate);
   const escalateRate = clampUnit(input.humanEscalateRate);
   const costPerMsg = clampNonNegative(input.expectedCostPerMessage);
-  const wrongAutoRate = clampUnit(input.wrongAutoRouteRate ?? 0);
   const minutesPerReview = clampNonNegative(input.minutesPerReview);
   const shiftHours =
     Number.isFinite(input.agentShiftHours) && (input.agentShiftHours ?? 0) > 0
@@ -62,24 +65,49 @@ export function computeScaleProjection(
     Number.isFinite(input.peakMultiplier) && (input.peakMultiplier ?? 0) >= 1
       ? (input.peakMultiplier as number)
       : 3;
-  const headroomFactor =
-    Number.isFinite(input.headroomFactor) && (input.headroomFactor ?? 0) >= 1
-      ? (input.headroomFactor as number)
-      : 1.5;
+  const targetUtilization =
+    Number.isFinite(input.targetUtilization) &&
+    (input.targetUtilization ?? 0) > 0 &&
+    (input.targetUtilization ?? 0) <= 1
+      ? (input.targetUtilization as number)
+      : 0.7;
 
   const avgRps = volume / 86_400;
   const peakRps = avgRps * peakMultiplier;
 
+  // EVALUATION.md §10: replicas = ceil(peak_rps / (R_measured * 0.70))
+  const effectiveRpsPerReplica = rpsPerReplica * targetUtilization;
   const replicasNeeded =
-    peakRps <= 0 || rpsPerReplica <= 0
+    peakRps <= 0 || effectiveRpsPerReplica <= 0
       ? 0
-      : Math.max(1, Math.ceil((peakRps * headroomFactor) / rpsPerReplica));
+      : Math.max(1, Math.ceil(peakRps / effectiveRpsPerReplica));
 
   const autoRoutedPerDay = volume * autoRate;
   const agentAssistPerDay = volume * assistRate;
   const humanEscalatedPerDay = volume * escalateRate;
   const reviewsPerDay = agentAssistPerDay + humanEscalatedPerDay;
-  const wrongAutoRoutesPerDay = autoRoutedPerDay * wrongAutoRate;
+
+  const byTierRates = input.wrongAutoRouteRateByTier;
+  let wrongAutoRoutesByTier: Record<RiskTier, number>;
+  if (byTierRates) {
+    wrongAutoRoutesByTier = {
+      HIGH: autoRoutedPerDay * clampUnit(byTierRates.HIGH ?? 0),
+      MEDIUM: autoRoutedPerDay * clampUnit(byTierRates.MEDIUM ?? 0),
+      LOW: autoRoutedPerDay * clampUnit(byTierRates.LOW ?? 0),
+    };
+  } else {
+    const fallbackRate = clampUnit(input.wrongAutoRouteRate ?? 0);
+    wrongAutoRoutesByTier = {
+      HIGH: 0,
+      MEDIUM: 0,
+      LOW: autoRoutedPerDay * fallbackRate,
+    };
+  }
+
+  const wrongAutoRoutesPerDay =
+    wrongAutoRoutesByTier.HIGH +
+    wrongAutoRoutesByTier.MEDIUM +
+    wrongAutoRoutesByTier.LOW;
 
   const agentHoursPerDay = (reviewsPerDay * minutesPerReview) / 60;
   const fteNeeded = agentHoursPerDay / shiftHours;
@@ -97,6 +125,7 @@ export function computeScaleProjection(
     agentAssistPerDay,
     humanEscalatedPerDay,
     reviewsPerDay,
+    wrongAutoRoutesByTier,
     wrongAutoRoutesPerDay,
     agentHoursPerDay,
     fteNeeded,

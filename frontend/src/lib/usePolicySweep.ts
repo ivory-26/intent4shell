@@ -14,12 +14,18 @@ export function usePolicySweep(params: {
   policy: PolicyConfig | null;
   labelMap: LabelMapData | null;
   queueMap: QueueMapData | null;
-}): { summary: DatasetSweepSummary | null; isComputing: boolean } {
+}): {
+  summary: DatasetSweepSummary | null;
+  isComputing: boolean;
+  error: string | null;
+} {
   const { records, policy, labelMap, queueMap } = params;
   const [summary, setSummary] = useState<DatasetSweepSummary | null>(null);
   const [isComputing, setIsComputing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof Worker === "undefined") return;
@@ -28,29 +34,55 @@ export function usePolicySweep(params: {
       { type: "module" },
     );
     workerRef.current = worker;
+
     worker.onmessage = (event: MessageEvent<PolicySweepWorkerResponse>) => {
-      if (event.data.requestId === reqIdRef.current) {
+      if (event.data.requestId !== reqIdRef.current) return;
+      if (event.data.ok) {
         setSummary(event.data.summary);
-        setIsComputing(false);
+        setError(null);
+      } else {
+        setSummary(null);
+        setError(event.data.error);
       }
+      setIsComputing(false);
     };
+
+    worker.onerror = (event) => {
+      reqIdRef.current += 1;
+      setIsComputing(false);
+      setError(event.message || "Policy sweep worker encountered an error.");
+    };
+
     return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       worker.terminate();
       workerRef.current = null;
     };
   }, []);
 
   useEffect(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
     if (!policy || !labelMap || !queueMap || records.length === 0) {
+      reqIdRef.current += 1;
       setSummary(null);
+      setError(null);
       setIsComputing(false);
       return;
     }
 
     const nextId = ++reqIdRef.current;
-    const rafId = requestAnimationFrame(() => {
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
       if (workerRef.current) {
         setIsComputing(true);
+        setError(null);
         workerRef.current.postMessage({
           requestId: nextId,
           records,
@@ -59,13 +91,26 @@ export function usePolicySweep(params: {
           queueMap,
         });
       } else {
-        setSummary(evaluateDatasetSweep(records, policy, labelMap, queueMap));
+        try {
+          setSummary(evaluateDatasetSweep(records, policy, labelMap, queueMap));
+          setError(null);
+        } catch (err) {
+          setSummary(null);
+          setError(
+            err instanceof Error ? err.message : "Policy sweep failed.",
+          );
+        }
         setIsComputing(false);
       }
     });
 
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
   }, [records, policy, labelMap, queueMap]);
 
-  return { summary, isComputing };
+  return { summary, isComputing, error };
 }
