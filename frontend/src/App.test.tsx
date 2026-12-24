@@ -45,8 +45,8 @@ describe("App shell", () => {
     expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
 
-    // Enter console via Let's Start
-    fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
+    // Enter console via Open Console top-bar link
+    fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
@@ -140,7 +140,7 @@ describe("App shell", () => {
     ).toBeNull();
 
     // Entering console shows top mock banner without redundant badge/commit row
-    fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
+    fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     await waitFor(() => {
       expect(
         screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),

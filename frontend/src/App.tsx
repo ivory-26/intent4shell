@@ -137,15 +137,18 @@ export function App() {
               IntentFit
             </button>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => selectTab("triage")}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--bg-inverse)] bg-[var(--bg-inverse)] px-3.5 text-sm font-medium text-[var(--ink-inverse)] hover:opacity-90"
+            <div className="inline-flex items-stretch gap-0">
+              <a
+                href="#triage"
+                onClick={(event) => {
+                  event.preventDefault();
+                  selectTab("triage");
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-none border border-[var(--ink-primary)] bg-transparent px-3 text-sm font-medium text-[var(--ink-primary)] transition-colors motion-reduce:transition-none hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-[var(--ink-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] sm:px-4"
               >
-                <span>Let&apos;s Start</span>
+                <span>Open Console</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </button>
+              </a>
 
               <button
                 type="button"
@@ -154,7 +157,7 @@ export function App() {
                   theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
                 }
                 aria-pressed={theme === "dark"}
-                className="inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-none border border-l-0 border-[var(--ink-primary)] bg-transparent text-[var(--ink-primary)] transition-colors motion-reduce:transition-none hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-[var(--ink-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]"
               >
                 {theme === "dark" ? (
                   <Sun className="h-4 w-4" aria-hidden="true" />

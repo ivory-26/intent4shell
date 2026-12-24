@@ -171,8 +171,8 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();
 
-    // Let's Start -> #triage (console shell without Overview tab / Commit / Demo only notice)
-    fireEvent.click(screen.getAllByRole("button", { name: /let's start/i })[0]);
+    // Open Console -> #triage (console shell without Overview tab / Commit / Demo only notice)
+    fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
