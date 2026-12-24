@@ -70,7 +70,14 @@ class Settings(BaseModel):
     max_batch_items: int = Field(default=500, ge=1, le=5000)
     max_body_bytes: int = Field(default=5_242_880, ge=1024, le=52_428_800)
     max_csv_bytes: int = Field(default=5_242_880, ge=1024, le=52_428_800)
+    json_body_bytes_default: int = Field(default=65_536, ge=1024, le=5_242_880)
     rate_limit_enabled: bool = True
+    rate_limit_per_ip_rps: float = Field(default=10.0, gt=0.0, le=1000.0)
+    rate_limit_per_ip_burst: int = Field(default=20, ge=1, le=5000)
+    rate_limit_global_rps: float = Field(default=50.0, gt=0.0, le=5000.0)
+    rate_limit_global_burst: int = Field(default=100, ge=1, le=10000)
+    max_in_flight_requests: int = Field(default=32, ge=1, le=512)
+    trust_proxy_headers: bool = False
     otel_enabled: bool = False
     docs_enabled: bool = True
     admin_token: str | None = None
@@ -112,6 +119,7 @@ class Settings(BaseModel):
             ("STORE_FEEDBACK_NOTE", "store_feedback_note"),
             ("MICRO_BATCH_ENABLED", "micro_batch_enabled"),
             ("RATE_LIMIT_ENABLED", "rate_limit_enabled"),
+            ("TRUST_PROXY_HEADERS", "trust_proxy_headers"),
             ("OTEL_ENABLED", "otel_enabled"),
             ("DOCS_ENABLED", "docs_enabled"),
         )
@@ -151,6 +159,10 @@ class Settings(BaseModel):
             ("MAX_BATCH_ITEMS", "max_batch_items"),
             ("MAX_BODY_BYTES", "max_body_bytes"),
             ("MAX_CSV_BYTES", "max_csv_bytes"),
+            ("JSON_BODY_BYTES_DEFAULT", "json_body_bytes_default"),
+            ("RATE_LIMIT_PER_IP_BURST", "rate_limit_per_ip_burst"),
+            ("RATE_LIMIT_GLOBAL_BURST", "rate_limit_global_burst"),
+            ("MAX_IN_FLIGHT_REQUESTS", "max_in_flight_requests"),
         )
         for env_key, field_name in int_fields:
             if env_key in src and src[env_key].strip() != "":
@@ -158,5 +170,16 @@ class Settings(BaseModel):
                     kwargs[field_name] = int(src[env_key].strip())
                 except ValueError as exc:
                     raise ValueError(f"{env_key} must be an integer, got {src[env_key]!r}") from exc
+
+        float_fields = (
+            ("RATE_LIMIT_PER_IP_RPS", "rate_limit_per_ip_rps"),
+            ("RATE_LIMIT_GLOBAL_RPS", "rate_limit_global_rps"),
+        )
+        for env_key, field_name in float_fields:
+            if env_key in src and src[env_key].strip() != "":
+                try:
+                    kwargs[field_name] = float(src[env_key].strip())
+                except ValueError as exc:
+                    raise ValueError(f"{env_key} must be a number, got {src[env_key]!r}") from exc
 
         return cls.model_validate(kwargs)

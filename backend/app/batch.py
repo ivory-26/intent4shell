@@ -388,6 +388,8 @@ def run_batch(
     settings: Settings,
     request_id_factory: Callable[[], str],
     chunk_size: int = BATCH_CHUNK_SIZE,
+    request_started: float | None = None,
+    on_inference_chunk: Callable[[int, float], None] | None = None,
 ) -> BatchResponse:
     """Validate each row, run chunked inference, and aggregate summary + scored metrics."""
     results: list[BatchItemResult | None] = [None] * len(rows)
@@ -423,13 +425,18 @@ def run_batch(
     queue_counts: Counter[str] = Counter()
     labeled_pairs: list[tuple[str, RouteResponse]] = []
 
+    batch_enqueued_at = request_started if request_started is not None else time.perf_counter()
     step = max(1, chunk_size)
     for start in range(0, len(valid_entries), step):
         chunk = valid_entries[start : start + step]
         texts = [entry[1].text or "" for entry in chunk]
         t0 = time.perf_counter()
+        # Real wait from request arrival (or batch start) until this chunk enters inference.
+        wait_s = max(0.0, t0 - batch_enqueued_at)
         inference_result = engine.predict_logits(texts, model=model)
         per_item_ms = ((time.perf_counter() - t0) * 1000.0) / len(chunk)
+        if on_inference_chunk is not None:
+            on_inference_chunk(len(chunk), wait_s)
 
         for local_i, (orig_idx, row) in enumerate(chunk):
             pred = route_logits(

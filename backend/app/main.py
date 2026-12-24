@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator, Callable
@@ -23,6 +24,16 @@ from backend.app.batch import (
 )
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
+from backend.app.middleware import (
+    InFlightLimiter,
+    JsonBodyLimitMiddleware,
+    RateLimiter,
+    apply_security_headers,
+    extract_client_ip,
+    read_body_capped,
+    replay_request,
+)
+from backend.app.reports import ReportStore
 from backend.app.router import PolicyManager, compute_delta_flags, route_logits
 from backend.app.routes_feedback_policy import router as feedback_policy_router
 from backend.app.store import PredictionStore, hash_text
@@ -116,40 +127,95 @@ def _record_prediction_safe(
         )
 
 
-async def _read_body_capped(request: Request, max_bytes: int) -> bytes | None:
-    """Stream request body up to ``max_bytes``; return ``None`` if exceeded."""
-    content_length = request.headers.get("content-length")
-    if content_length is not None:
-        try:
-            if int(content_length) > max_bytes:
-                return None
-        except ValueError:
-            pass
-    chunks: list[bytes] = []
-    total = 0
-    async for chunk in request.stream():
-        total += len(chunk)
-        if total > max_bytes:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
 _MULTIPART_OVERHEAD_BYTES = 64 * 1024
+_RATE_LIMITED_PATHS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/v1/route"),
+        ("POST", "/v1/compare"),
+        ("POST", "/v1/route/batch"),
+        ("POST", "/v1/feedback"),
+        ("PUT", "/v1/policy"),
+    }
+)
+_SMALL_JSON_CAP_PATHS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/v1/route"),
+        ("POST", "/v1/compare"),
+        ("POST", "/v1/feedback"),
+        ("PUT", "/v1/policy"),
+    }
+)
+_INFERENCE_PATHS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/v1/route"),
+        ("POST", "/v1/compare"),
+        ("POST", "/v1/route/batch"),
+    }
+)
 
 
-def _replay_request(request: Request, body: bytes) -> Request:
-    """Build a Request that replays already-bounded body bytes without mutating private attrs."""
-    sent = False
+def _accepts_gzip(header: str) -> bool:
+    """Parse HTTP Accept-Encoding q-values so ``gzip;q=0`` does not trigger gzip."""
+    if not header:
+        return False
+    for part in header.split(","):
+        token_parts = [p.strip().lower() for p in part.split(";") if p.strip()]
+        if not token_parts or token_parts[0] != "gzip":
+            continue
+        q_val = 1.0
+        for param in token_parts[1:]:
+            if param.startswith("q="):
+                try:
+                    q_val = float(param[2:].strip())
+                except ValueError:
+                    q_val = 0.0
+                break
+        return q_val > 0.0
+    return False
 
-    async def _receive() -> dict[str, Any]:
-        nonlocal sent
-        if not sent:
-            sent = True
-            return {"type": "http.request", "body": body, "more_body": False}
-        return {"type": "http.disconnect"}
 
-    return Request(request.scope, receive=_receive)
+def _finalize_response(
+    response: Response,
+    *,
+    request: Request,
+    rid: str,
+    started: float,
+    metrics: MetricsRegistry,
+    logger: Any,
+) -> Response:
+    elapsed_s = max(0.0, time.perf_counter() - started)
+    response.headers["X-Request-ID"] = rid
+    apply_security_headers(response, path=request.url.path)
+    route = request.scope.get("route")
+    if route is not None:
+        route_path = getattr(route, "path", "unmatched")
+    elif (request.method, request.url.path) in _RATE_LIMITED_PATHS:
+        route_path = request.url.path
+    else:
+        route_path = "unmatched"
+    metrics.http_requests_total.labels(
+        method=request.method,
+        route=route_path,
+        status=str(response.status_code),
+    ).inc()
+    metrics.http_request_duration_seconds.labels(
+        method=request.method,
+        route=route_path,
+    ).observe(elapsed_s)
+    log_fields: dict[str, Any] = {
+        "method": request.method,
+        "route": route_path,
+        "status": response.status_code,
+        "latency_ms": round(elapsed_s * 1000.0, 3),
+    }
+    log_model = getattr(request.state, "log_model", None)
+    log_action = getattr(request.state, "log_action", None)
+    if log_model is not None:
+        log_fields["model"] = log_model
+    if log_action is not None:
+        log_fields["action"] = log_action
+    log_event(logger, "http.request", request_id=rid, **log_fields)
+    return response
 
 
 def _require_ready(application: FastAPI) -> JSONResponse | None:
@@ -209,6 +275,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
 
         application.state.policy_manager = PolicyManager(engine.policies)
+        report_store = ReportStore()
+        report_store.load(cfg.artifacts_dir / "reports")
+        application.state.report_store = report_store
+
         store: PredictionStore | None = None
         readiness_reasons: list[str] = []
         storage_ready = True
@@ -224,6 +294,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 application.state.prediction_recorder = store.record_prediction
             except Exception as exc:
                 # Routing fails open, while /readyz reports 503 until storage initializes.
+                metrics.store_errors_total.labels(operation="initialize").inc()
                 log_event(logger, "store.init_failed", exc_type=type(exc).__name__)
                 application.state.prediction_store = None
                 application.state.prediction_recorder = None
@@ -241,11 +312,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger,
             "startup.ready",
             models_loaded=sorted(engine.models.keys()),
+            reports_loaded=report_store.loaded_names(),
             runtime_mode="stub" if cfg.inference_stub else cfg.runtime_mode,
         )
+
+        stop_lag_monitor = asyncio.Event()
+
+        async def _monitor_event_loop_lag() -> None:
+            interval = 0.25
+            loop = asyncio.get_running_loop()
+            while not stop_lag_monitor.is_set():
+                expected = loop.time() + interval
+                try:
+                    await asyncio.wait_for(stop_lag_monitor.wait(), timeout=interval)
+                    break
+                except asyncio.TimeoutError:
+                    lag = max(0.0, loop.time() - expected)
+                    metrics.event_loop_lag_seconds.set(lag)
+
+        lag_task = asyncio.create_task(_monitor_event_loop_lag())
         try:
             yield
         finally:
+            stop_lag_monitor.set()
+            lag_task.cancel()
+            try:
+                await lag_task
+            except asyncio.CancelledError:
+                pass
             application.state.ready = False
             application.state.readiness_reasons = ["shutting_down"]
             metrics.service_ready.set(0)
@@ -263,6 +357,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    rate_limiter = RateLimiter(
+        enabled=cfg.rate_limit_enabled,
+        per_ip_rps=cfg.rate_limit_per_ip_rps,
+        per_ip_burst=cfg.rate_limit_per_ip_burst,
+        global_rps=cfg.rate_limit_global_rps,
+        global_burst=cfg.rate_limit_global_burst,
+    )
+    in_flight_limiter = InFlightLimiter(max_in_flight=cfg.max_in_flight_requests)
+    application.state.rate_limiter = rate_limiter
+    application.state.in_flight_limiter = in_flight_limiter
+    application.state.report_store = ReportStore()
     application.state.settings = cfg
     application.state.logger = logger
     application.state.engine = engine
@@ -275,34 +380,87 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.readiness_reasons = ["starting"]
 
     application.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(cfg.cors_origins),
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Request-ID", "Authorization"],
-        expose_headers=["X-Request-ID"],
+        JsonBodyLimitMiddleware,
+        paths=_SMALL_JSON_CAP_PATHS,
+        max_bytes=cfg.json_body_bytes_default,
     )
 
     @application.middleware("http")
-    async def request_id_middleware(
+    async def request_guard_middleware(
         request: Request, call_next: Callable[[Request], Any]
     ) -> Response:
         incoming = request.headers.get("X-Request-ID", "").strip()
         rid = incoming if REQUEST_ID_PATTERN.match(incoming) else generate_request_id()
         token = set_request_id(rid)
+        t_start = time.perf_counter()
+        request.state.request_started = t_start
+        route_key = (request.method, request.url.path)
+        acquired_slot = False
+        response: Response
+
         try:
-            response: Response = await call_next(request)
+            if route_key in _RATE_LIMITED_PATHS:
+                client_ip = extract_client_ip(request, trust_proxy=cfg.trust_proxy_headers)
+                allowed, retry_after = rate_limiter.allow(client_ip)
+                if not allowed:
+                    response = _error_response(
+                        status_code=429,
+                        code="RATE_LIMITED",
+                        message="Rate limit exceeded. Retry later.",
+                        request_id=rid,
+                    )
+                    response.headers["Retry-After"] = str(retry_after)
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+
+            if route_key in _INFERENCE_PATHS:
+                if not in_flight_limiter.acquire():
+                    response = _error_response(
+                        status_code=503,
+                        code="OVERLOADED",
+                        message="Server busy; try again shortly.",
+                        request_id=rid,
+                    )
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+                acquired_slot = True
+
+            try:
+                response = await call_next(request)
+            except Exception:
+                # Handle unexpected exceptions inside the middleware so X-Request-ID,
+                # security headers, metrics, and sanitized traceback logs are always emitted.
+                logger.error("request.unhandled_error", exc_info=True, extra={"request_id": rid})
+                response = _error_response(
+                    status_code=500,
+                    code="INTERNAL_ERROR",
+                    message="Internal server error.",
+                    request_id=rid,
+                )
+            return _finalize_response(
+                response,
+                request=request,
+                rid=rid,
+                started=t_start,
+                metrics=metrics,
+                logger=logger,
+            )
         finally:
+            if acquired_slot:
+                in_flight_limiter.release()
             reset_request_id(token)
-        response.headers["X-Request-ID"] = rid
-        route = request.scope.get("route")
-        route_path = getattr(route, "path", "unmatched") if route is not None else "unmatched"
-        metrics.http_requests_total.labels(
-            method=request.method,
-            route=route_path,
-            status=str(response.status_code),
-        ).inc()
-        return response
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(
@@ -375,7 +533,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
         tags=["routing"],
     )
-    def route_single(body: RouteRequest) -> RouteResponse | JSONResponse:
+    def route_single(body: RouteRequest, request: Request) -> RouteResponse | JSONResponse:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
@@ -398,8 +556,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rid = get_request_id() or generate_request_id()
 
         t0 = time.perf_counter()
+        wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
         inference_result = engine.predict_logits([body.text], model=body.model)
         latency_ms = (time.perf_counter() - t0) * 1000.0
+        metrics.record_inference_call(body.model, batch_size=1, wait_s=wait_s)
 
         resp = route_logits(
             inference_result.logits[0],
@@ -418,6 +578,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             text_sha256=hash_text(body.text, cfg.text_hash_salt),
             logger=logger,
         )
+        metrics.record_routing(body.model, resp)
+        request.state.log_model = body.model
+        request.state.log_action = resp.action
         log_event(
             logger,
             "route.ok",
@@ -438,7 +601,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
         tags=["routing"],
     )
-    def compare_models(body: CompareRequest) -> CompareResponse | JSONResponse:
+    def compare_models(body: CompareRequest, request: Request) -> CompareResponse | JSONResponse:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
@@ -462,8 +625,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         base_snap = policy_manager.snapshot("baseline")
         t0 = time.perf_counter()
+        base_wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
         base_inf = engine.predict_logits([body.text], model="baseline")
         base_ms = (time.perf_counter() - t0) * 1000.0
+        metrics.record_inference_call("baseline", batch_size=1, wait_s=base_wait_s)
         baseline_resp = route_logits(
             base_inf.logits[0],
             model="baseline",
@@ -477,8 +642,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         tuned_snap = policy_manager.snapshot("tuned")
         t1 = time.perf_counter()
+        tuned_wait_s = max(0.0, t1 - t0)
         tuned_inf = engine.predict_logits([body.text], model="tuned")
         tuned_ms = (time.perf_counter() - t1) * 1000.0
+        metrics.record_inference_call("tuned", batch_size=1, wait_s=tuned_wait_s)
         tuned_resp = route_logits(
             tuned_inf.logits[0],
             model="tuned",
@@ -498,6 +665,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             text_sha256=hash_text(body.text, cfg.text_hash_salt),
             logger=logger,
         )
+        metrics.record_routing("baseline", baseline_resp)
+        metrics.record_routing("tuned", tuned_resp)
+        request.state.log_model = "tuned"
+        request.state.log_action = tuned_resp.action
         delta_flags = compute_delta_flags(baseline_resp, tuned_resp)
         log_event(
             logger,
@@ -534,7 +705,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             if content_type.startswith("multipart/form-data"):
-                raw_body = await _read_body_capped(
+                raw_body = await read_body_capped(
                     request, cfg.max_csv_bytes + _MULTIPART_OVERHEAD_BYTES
                 )
                 if raw_body is None:
@@ -543,7 +714,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         code="PAYLOAD_TOO_LARGE",
                         message=f"Upload exceeds MAX_CSV_BYTES={cfg.max_csv_bytes}.",
                     )
-                form = await _replay_request(request, raw_body).form()
+                try:
+                    form = await replay_request(request, raw_body).form(max_files=1, max_fields=4)
+                except Exception:
+                    return _error_response(
+                        status_code=422,
+                        code="VALIDATION_ERROR",
+                        message="Invalid multipart upload (max 1 file and 4 fields).",
+                    )
                 try:
                     upload = form.get("file")
                     if upload is None or not hasattr(upload, "read"):
@@ -576,7 +754,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 finally:
                     await form.close()
             else:
-                raw_body = await _read_body_capped(request, cfg.max_body_bytes)
+                raw_body = await read_body_capped(request, cfg.max_body_bytes)
                 if raw_body is None:
                     return _error_response(
                         status_code=413,
@@ -646,7 +824,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             snapshot=snapshot,
             settings=cfg,
             request_id_factory=generate_request_id,
+            request_started=getattr(request.state, "request_started", None),
+            on_inference_chunk=lambda size, wait_s: metrics.record_inference_call(
+                model_name, batch_size=size, wait_s=wait_s
+            ),
         )
+        for item in resp.results:
+            if item.ok and item.prediction is not None:
+                metrics.record_routing(model_name, item.prediction)
+        request.state.log_model = model_name
+        request.state.log_action = "batch"
         log_event(
             logger,
             "batch.ok",
@@ -658,7 +845,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return resp
 
+    @application.get(
+        "/v1/reports/{name}",
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["reports"],
+    )
+    def get_report(name: str, request: Request) -> Response:
+        store_ref: ReportStore = application.state.report_store
+        cached = store_ref.get(name)
+        if cached is None:
+            return _error_response(
+                status_code=404,
+                code="NOT_FOUND",
+                message="Report not found.",
+            )
+        accept_encoding = request.headers.get("accept-encoding", "")
+        if _accepts_gzip(accept_encoding):
+            return Response(
+                content=cached.gzip_bytes,
+                media_type="application/json",
+                headers={
+                    "Content-Encoding": "gzip",
+                    "Vary": "Accept-Encoding",
+                },
+            )
+        return Response(
+            content=cached.raw_bytes,
+            media_type="application/json",
+            headers={"Vary": "Accept-Encoding"},
+        )
+
+    @application.get("/metrics", tags=["observability"])
+    def prometheus_metrics() -> Response:
+        payload, content_type = metrics.render()
+        return Response(content=payload, media_type=content_type)
+
     application.include_router(feedback_policy_router)
+
+    # Register CORSMiddleware LAST so it is outermost (LIFO) and wraps 429/413/503/500 responses.
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(cfg.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-Request-ID", "Authorization", "X-Admin-Token"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
 
     return application
 

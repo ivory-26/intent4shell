@@ -1,0 +1,91 @@
+"""Startup-loaded allowlisted report store with precompressed gzip support.
+
+Enforces ``docs/CONTRACTS.md`` §3.2 & §7: report names are resolved strictly via
+an in-memory allowlist dict loaded at startup — never via user-controlled paths.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from backend.app.schemas import REPORT_ALLOWLIST
+
+_ALLOWLIST_SET = frozenset(REPORT_ALLOWLIST)
+
+
+@dataclass(frozen=True)
+class CachedReport:
+    name: str
+    raw_bytes: bytes
+    gzip_bytes: bytes
+
+
+def _is_within(base_dir: Path, target: Path) -> bool:
+    try:
+        target.resolve().relative_to(base_dir.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+class ReportStore:
+    """In-memory allowlisted cache of JSON reports loaded from ``artifacts/reports``."""
+
+    def __init__(self) -> None:
+        self._reports: dict[str, CachedReport] = {}
+
+    def load(self, reports_dir: Path) -> None:
+        """Load allowlisted ``.json.gz`` (preferred) or ``.json`` files with containment check."""
+        loaded: dict[str, CachedReport] = {}
+        if not reports_dir.is_dir():
+            self._reports = loaded
+            return
+
+        for name in REPORT_ALLOWLIST:
+            gz_path = reports_dir / f"{name}.json.gz"
+            json_path = reports_dir / f"{name}.json"
+
+            # Prefer precompressed .json.gz if present and contained within reports_dir.
+            if gz_path.is_file() and _is_within(reports_dir, gz_path):
+                try:
+                    gz_bytes = gz_path.read_bytes()
+                    raw_bytes = gzip.decompress(gz_bytes)
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        loaded[name] = CachedReport(
+                            name=name,
+                            raw_bytes=raw_bytes,
+                            gzip_bytes=gz_bytes,
+                        )
+                        continue
+                except Exception:
+                    pass
+
+            if json_path.is_file() and _is_within(reports_dir, json_path):
+                try:
+                    raw_bytes = json_path.read_bytes()
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
+                    if not isinstance(parsed, dict):
+                        continue
+                    gz_bytes = gzip.compress(raw_bytes, compresslevel=6)
+                    loaded[name] = CachedReport(
+                        name=name,
+                        raw_bytes=raw_bytes,
+                        gzip_bytes=gz_bytes,
+                    )
+                except Exception:
+                    continue
+
+        self._reports = loaded
+
+    def get(self, name: str) -> CachedReport | None:
+        """Return a cached allowlisted report, or ``None`` for unknown/missing keys."""
+        if name not in _ALLOWLIST_SET:
+            return None
+        return self._reports.get(name)
+
+    def loaded_names(self) -> list[str]:
+        return sorted(self._reports.keys())
