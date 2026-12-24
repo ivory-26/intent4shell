@@ -12,10 +12,10 @@
 ## Decision
 
 1. Exclude `vitest.config.ts` from `frontend/tsconfig.json` `include` (`["src", "vite.config.ts"]`). All application source, tests under `src/`, and `vite.config.ts` remain strictly type-checked by `tsc --noEmit` with zero `baseUrl`.
-2. Use a BuildKit bind mount (`RUN --mount=type=bind,source=.,target=/src if [ -d /src/contracts ]; then cp -r /src/contracts ./contracts; fi`) in `frontend/Dockerfile` (`node:26-alpine` builder -> `nginxinc/nginx-unprivileged:1.27-alpine`) so the image builds cleanly both before and after `contracts/` is present.
+2. Use a BuildKit bind mount (`RUN --mount=type=bind,source=.,target=/src if [ -d /src/contracts ]; then cp -r /src/contracts ./contracts; fi`) in `frontend/Dockerfile` (`node:26-alpine` builder -> `nginxinc/nginx-unprivileged:1.27-alpine`) so the builder automatically copies `contracts/` when present. Because `sync-contracts.mjs` fails fast by default, building without `contracts/` requires `ALLOW_MISSING_CONTRACTS=1`.
 
 ## Consequences
 
 - `npm run qa` (`typecheck && test && build`) stays green without downgrading Vite 8, React 19, or TypeScript 7.
-- Once `contracts/` is present on `main`, `docker build -f frontend/Dockerfile .` automatically copies and syncs real contracts into `public/contracts/` inside the builder stage.
+- `contracts/` is present on `main` post-PR #26, so `docker build -f frontend/Dockerfile .` automatically copies and syncs real contracts into `public/contracts/` inside the builder stage (without `contracts/`, pass `ALLOW_MISSING_CONTRACTS=1`).
 - Re-include `vitest.config.ts` in `tsconfig.json` once Vitest aligns its bundled Vite types with Vite 8.
