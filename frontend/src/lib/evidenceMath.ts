@@ -56,9 +56,10 @@ export function applyPolicyPreset(
   const energyDelta = preset === "conservative" ? -0.6 : 0.6;
   const next = structuredClone(base);
   for (const tier of ["HIGH", "MEDIUM", "LOW"] as const) {
+    const assistFloor = base.tier_thresholds[tier].assist_min_p1;
     next.tier_thresholds[tier].auto_min_p1 = clamp(
       base.tier_thresholds[tier].auto_min_p1 + delta,
-      0.5,
+      Math.max(0.5, assistFloor),
       0.99,
     );
     next.tier_thresholds[tier].auto_min_margin = clamp(

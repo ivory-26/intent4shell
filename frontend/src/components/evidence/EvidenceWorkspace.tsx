@@ -173,7 +173,10 @@ export function EvidenceWorkspace() {
   );
 
   const primaryProvenance = provenanceBadgeLabel(
-    reports.evalSummary?.provenance ?? reports.k6?.provenance ?? (apiMode === "mock" ? "illustrative" : null),
+    reports.evalSummary?.provenance ??
+      reports.k6?.provenance ??
+      reports.eventSummary?.provenance ??
+      (apiMode === "mock" ? "illustrative" : null),
   );
 
   return (

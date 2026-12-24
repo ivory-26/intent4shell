@@ -306,6 +306,7 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
                 <th className="px-4 py-2 text-right">AUROC</th>
                 <th className="px-4 py-2 text-right">FPR@95%TPR</th>
                 <th className="px-4 py-2 text-right">TPR@1%FPR</th>
+                <th className="px-4 py-2 text-right">Recall @ Thr</th>
                 <th className="px-4 py-2 text-right">ID Flag Rate</th>
               </tr>
             </thead>
@@ -316,6 +317,7 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
                   <td className="px-4 py-2 text-right">{fmtNum(row.auroc, 3)}</td>
                   <td className="px-4 py-2 text-right">{fmtPct(row.fpr_at_95_tpr)}</td>
                   <td className="px-4 py-2 text-right">{fmtPct(row.tpr_at_1_fpr)}</td>
+                  <td className="px-4 py-2 text-right">{fmtPct(row.recall_at_operating_threshold)}</td>
                   <td className="px-4 py-2 text-right">{fmtPct(row.id_flag_rate)}</td>
                 </tr>
               ))}

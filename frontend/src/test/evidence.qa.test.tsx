@@ -3,6 +3,7 @@ import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AblationTrainingPanel } from "@/components/evidence/AblationTrainingPanel";
 import { EvidenceWorkspace } from "@/components/evidence/EvidenceWorkspace";
 import { PolicyWorkbenchPanel } from "@/components/evidence/PolicyWorkbenchPanel";
 import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
@@ -112,6 +113,8 @@ describe("EvidenceWorkspace QA", () => {
     expect(screen.getByRole("region", { name: "Nested-CV stability bands" })).toBeTruthy();
     expect(screen.getByText("No changes from active policy")).toBeTruthy();
     expect(screen.getByRole("table", { name: "Risk-coverage data table" })).toBeTruthy();
+    expect(screen.getByText("Recall @ Thr")).toBeTruthy();
+    expect(screen.getAllByTestId("augmentation-example").length).toBeGreaterThan(3);
     expect(screen.getByRole("region", { name: /volume scaling calculator/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /failure gallery/i })).toBeTruthy();
 
@@ -204,6 +207,39 @@ describe("EvidenceWorkspace QA", () => {
       expect(screen.getByLabelText("Event-day evidence summary")).toBeTruthy();
     });
     expect(screen.getAllByText(/only_event\.csv/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Verified Artifact")).toBeTruthy();
+  });
+
+  it("switches training rung/fold selector and clamps HIGH auto_min_p1 floor to assist_min_p1", () => {
+    render(
+      <AblationTrainingPanel
+        ablation={null}
+        augmentation={null}
+        trainingLog={{
+          entries: [
+            { rung: 0, fold: 0, epoch: 1, train_loss: 0.9, val_loss: 0.8 },
+            { rung: 4, fold: 1, epoch: 1, train_loss: 0.5, val_loss: 0.4 },
+          ],
+          runs: [],
+        }}
+      />,
+    );
+    const select = screen.getByLabelText("Training rung and fold") as HTMLSelectElement;
+    expect(select.value).toBe("4:1");
+    fireEvent.change(select, { target: { value: "0:0" } });
+    expect(select.value).toBe("0:0");
+
+    render(
+      <PolicyWorkbenchPanel
+        basePolicy={policy}
+        evalSummary={evalSummary}
+        records={[]}
+        labelMap={null}
+        queueMap={null}
+      />,
+    );
+    const highSlider = screen.getByLabelText(/HIGH auto_min_p1/i) as HTMLInputElement;
+    expect(Number(highSlider.min)).toBeGreaterThanOrEqual(policy.tier_thresholds.HIGH.assist_min_p1);
   });
 
   it("sends full multi-tier overlay payload on PUT /v1/policy", async () => {

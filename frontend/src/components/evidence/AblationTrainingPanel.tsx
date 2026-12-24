@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -25,11 +26,39 @@ export function AblationTrainingPanel({
   trainingLog,
   augmentation,
 }: AblationTrainingPanelProps) {
-  const lossData = (trainingLog?.entries ?? []).map((e) => ({
-    epoch: `E${e.epoch}`,
-    trainLoss: e.train_loss ?? null,
-    valLoss: e.val_loss ?? null,
-  }));
+  const seriesOptions = useMemo(() => {
+    const map = new Map<string, { key: string; rung: number; fold: number; label: string }>();
+    for (const e of trainingLog?.entries ?? []) {
+      const fold = e.fold ?? 0;
+      const key = `${e.rung}:${fold}`;
+      if (!map.has(key)) {
+        map.set(key, { key, rung: e.rung, fold, label: `Rung ${e.rung} · Fold ${fold}` });
+      }
+    }
+    return [...map.values()].sort((a, b) => b.rung - a.rung || a.fold - b.fold);
+  }, [trainingLog]);
+
+  const [selectedSeries, setSelectedSeries] = useState<string>("");
+  useEffect(() => {
+    if (seriesOptions.length > 0 && !seriesOptions.some((o) => o.key === selectedSeries)) {
+      setSelectedSeries(seriesOptions[0].key);
+    }
+  }, [seriesOptions, selectedSeries]);
+
+  const activeSeries =
+    seriesOptions.find((o) => o.key === selectedSeries) ?? seriesOptions[0] ?? null;
+
+  const lossData = useMemo(() => {
+    if (!trainingLog?.entries || !activeSeries) return [];
+    return trainingLog.entries
+      .filter((e) => e.rung === activeSeries.rung && (e.fold ?? 0) === activeSeries.fold)
+      .sort((a, b) => a.epoch - b.epoch)
+      .map((e) => ({
+        epoch: `E${e.epoch}`,
+        trainLoss: e.train_loss ?? null,
+        valLoss: e.val_loss ?? null,
+      }));
+  }, [trainingLog, activeSeries]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -100,9 +129,28 @@ export function AblationTrainingPanel({
               <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
                 Training Loss Curve
               </h2>
-              <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
-                seed={trainingLog.seed ?? "—"} · {provenanceBadgeLabel(trainingLog.provenance)}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {seriesOptions.length > 0 ? (
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+                    <span>Series</span>
+                    <select
+                      aria-label="Training rung and fold"
+                      value={activeSeries?.key ?? ""}
+                      onChange={(e) => setSelectedSeries(e.target.value)}
+                      className="min-h-[44px] cursor-pointer rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 font-mono-code text-[11px] text-[var(--ink-primary)]"
+                    >
+                      {seriesOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+                  seed={trainingLog.seed ?? "—"} · {provenanceBadgeLabel(trainingLog.provenance)}
+                </span>
+              </div>
             </div>
             {lossData.length > 0 ? (
               <div className="h-[200px] w-full">
@@ -183,10 +231,11 @@ export function AblationTrainingPanel({
             <p className="text-xs text-[var(--ink-secondary)]">
               Excluded splits: {(augmentation.never_on ?? ["val", "test", "oos"]).join(", ")}. Labels unchanged.
             </p>
-            <div className="flex flex-col gap-2">
-              {(augmentation.examples ?? []).slice(0, 3).map((ex, i) => (
+            <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+              {(augmentation.examples ?? []).map((ex, i) => (
                 <div
                   key={`${ex.intent}-${i}`}
+                  data-testid="augmentation-example"
                   className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-xs"
                 >
                   <div className="mb-1 flex items-center justify-between font-mono-code text-[10px] text-[var(--ink-muted)]">

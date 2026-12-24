@@ -80,6 +80,7 @@ export function PolicyWorkbenchPanel({
   const diffRows = useMemo(() => computePolicyDiff(basePolicy, draft), [basePolicy, draft]);
   const stability = evalSummary?.policy?.tuned?.nested_cv_stability;
   const intervals = stability?.threshold_intervals ?? [];
+  const highAutoMinFloor = Math.max(0.5, draft.tier_thresholds.HIGH.assist_min_p1);
 
   const handlePreset = (nextPreset: PolicyPresetId) => {
     setPreset(nextPreset);
@@ -180,19 +181,20 @@ export function PolicyWorkbenchPanel({
           <input
             id="pw-high-p1"
             type="range"
-            min={0.5}
+            min={highAutoMinFloor}
             max={0.99}
             step={0.01}
-            value={draft.tier_thresholds.HIGH.auto_min_p1}
-            onChange={(e) =>
+            value={Math.max(highAutoMinFloor, draft.tier_thresholds.HIGH.auto_min_p1)}
+            onChange={(e) => {
+              const nextVal = Math.max(highAutoMinFloor, Number(e.target.value));
               setDraft((prev) => ({
                 ...prev,
                 tier_thresholds: {
                   ...prev.tier_thresholds,
-                  HIGH: { ...prev.tier_thresholds.HIGH, auto_min_p1: Number(e.target.value) },
+                  HIGH: { ...prev.tier_thresholds.HIGH, auto_min_p1: nextVal },
                 },
-              }))
-            }
+              }));
+            }}
             className="min-h-[44px] cursor-pointer accent-[var(--ink-primary)]"
           />
         </div>
