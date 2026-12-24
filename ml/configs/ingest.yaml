@@ -3,7 +3,7 @@
 # threshold fitting, model selection, preset selection, or offline LLM calls.
 # Reference: docs/EVENT_DAY_DATA.md section 2.
 
-contract_version: "1.0.0"
+contract_version: "1.1.0"
 source: "event_day_input"
 provenance: "measured_event_day_input"
 evaluation_only: true

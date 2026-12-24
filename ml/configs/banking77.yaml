@@ -1,8 +1,8 @@
 # BANKING77 ML data audit and reproducible split configuration (Issue #2).
-# Frozen contract reference: contracts/v1.0.0 (splits.schema.json, label_map.json, queue_map.json).
+# Frozen contract reference: contracts v1.1.0 (ADR-0018 deterministic regeneration).
 
-contract_version: "1.0.0"
-schema_version: "1.0.0"
+contract_version: "1.1.0"
+schema_version: "1.1.0"
 seed: 42
 max_length: 128
 
@@ -60,7 +60,9 @@ paths:
   label_map: "contracts/label_map.json"
   queue_map: "contracts/queue_map.json"
   splits_schema: "contracts/splits.schema.json"
-  splits_template: "contracts/splits.json"
-  splits_out: "contracts/splits.json"
+  # Compact tracked contract holding recipe + expected SHA-256 hashes (IDs null).
+  splits_contract: "contracts/splits.json"
+  # Complete regenerated manifest with full IDs (gitignored, never committed).
+  splits_out: "artifacts/splits.json"
   audit_report_out: "artifacts/reports/data_audit.json"
   cache_dir: "ml/.cache"

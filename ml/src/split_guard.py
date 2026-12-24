@@ -76,6 +76,7 @@ class GuardedSplitLoader:
             schema_path=schema_path,
             require_complete=True,
             enforce_role_policies=True,
+            manifest_form="complete",
             id_prefix=id_prefix,
             expected_revision=expected_revision,
         )

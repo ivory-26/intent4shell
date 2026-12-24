@@ -38,6 +38,50 @@ EXPECTED_TEST_COUNT = 3080
 EXPECTED_N_FOLDS = 5
 EXPECTED_SEED = 42
 DEFAULT_ID_PREFIX = "banking77"
+EXPECTED_HASH_FIELDS: tuple[str, ...] = (
+    "roles.val.ids_sha256",
+    "roles.train_fit.ids_sha256",
+    "roles.test.ids_sha256",
+    "folds.fold_assignment_sha256",
+    "folds.folds[].ids_sha256",
+    "split_manifest_sha256",
+)
+SEMANTIC_DIGEST_EXCLUDED_FIELDS: tuple[str, ...] = (
+    "split_manifest_sha256",
+    "generated_at",
+    "generated_by",
+)
+DELIVERY_SPEC: dict[str, Any] = {
+    "mode": "deterministic_regeneration",
+    "tracked_fields": list(EXPECTED_HASH_FIELDS),
+    "generated_manifest": {
+        "path": "artifacts/splits.json",
+        "gitignored": True,
+        "contains_ids": True,
+        "schema": "contracts/splits.schema.json",
+    },
+    "regenerate": {
+        "command": (
+            "python ml/src/data_audit.py --config ml/configs/banking77.yaml "
+            "--out artifacts/splits.json --verify-contract contracts/splits.json"
+        ),
+        "entrypoint": "ml/src/data_audit.py",
+        "inputs": ["dataset.id", "dataset.revision", "seed", "protocol", "folds"],
+        "pinned_environment": "ml/requirements.txt",
+    },
+    "verify": {
+        "fail_fast": True,
+        "compare_fields": list(EXPECTED_HASH_FIELDS),
+    },
+}
+DEFAULT_GENERATED_BY = (
+    "ml/src/data_audit.py (contract v1.1.0; seed=42, stratified_holdout + 5-fold StratifiedKFold)"
+)
+DEFAULT_COMPACT_GENERATED_BY = (
+    "ml/src/data_audit.py (contract v1.1.0; expected hashes populated for ADR-0018 "
+    "deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
+)
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 ROLE_POLICIES: dict[str, dict[str, Any]] = {
     "val": {
@@ -138,22 +182,90 @@ def parse_source_id(sample_id: str, prefix: str = DEFAULT_ID_PREFIX) -> tuple[st
     return match.group(1), int(match.group(2))
 
 
+def _require_hex64(value: Any, field_name: str) -> str:
+    if not isinstance(value, str) or not _HEX64_RE.fullmatch(value):
+        raise SplitValidationError(
+            f"{field_name} must be a non-null 64-char lowercase hex SHA-256, got {value!r}."
+        )
+    return value
+
+
+def _require_populated_ids(ids: Any, field_name: str) -> list[str]:
+    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+        raise SplitValidationError(
+            f"{field_name} must be a populated list of string IDs (compact manifests are rejected)."
+        )
+    return ids
+
+
 def compute_fold_assignment_sha256(folds_list: Sequence[dict[str, Any]]) -> str:
-    """Compute canonical SHA-256 over the ordered fold ID assignments."""
+    """Compute canonical SHA-256 over {'0': fold0_ids, ..., '4': fold4_ids}."""
     ordered = sorted(folds_list, key=lambda item: item["fold"])
-    payload = [
-        {"fold": item["fold"], "ids": item["ids"], "ids_sha256": item["ids_sha256"]}
+    fold_numbers = [item.get("fold") for item in ordered]
+    if any(isinstance(n, bool) or not isinstance(n, int) for n in fold_numbers):
+        raise SplitValidationError(f"Fold indices must be integers, got {fold_numbers!r}.")
+    if fold_numbers != list(range(EXPECTED_N_FOLDS)):
+        raise SplitValidationError(f"Fold numbers must be unique 0..4, got {fold_numbers!r}.")
+    payload = {
+        str(item["fold"]): _require_populated_ids(item.get("ids"), f"folds[{item['fold']}].ids")
         for item in ordered
-    ]
+    }
     return sha256_json(payload)
 
 
 def compute_semantic_manifest_digest(manifest: dict[str, Any]) -> str:
-    """Hash all semantic manifest content, excluding self-hash and volatile generated_at."""
+    """Hash the complete populated manifest omitting split_manifest_sha256, generated_at, generated_by."""
+    if not isinstance(manifest, dict):
+        raise SplitValidationError("Split manifest root must be a JSON object.")
+    if manifest.get("status") != "complete":
+        raise SplitValidationError(
+            "compute_semantic_manifest_digest requires a complete populated manifest."
+        )
+    roles = manifest.get("roles")
+    if not isinstance(roles, dict):
+        raise SplitValidationError("Split manifest missing roles object.")
+    for role_name in ("val", "train_fit", "test"):
+        role_obj = roles.get(role_name)
+        if not isinstance(role_obj, dict):
+            raise SplitValidationError(f"Split manifest missing role {role_name!r}.")
+        _require_populated_ids(role_obj.get("ids"), f"roles.{role_name}.ids")
+    folds_block = manifest.get("folds")
+    folds_list = folds_block.get("folds") if isinstance(folds_block, dict) else None
+    if not isinstance(folds_list, list) or len(folds_list) != EXPECTED_N_FOLDS:
+        raise SplitValidationError("Split manifest must contain 5 fold entries.")
+    for fold_entry in folds_list:
+        if not isinstance(fold_entry, dict):
+            raise SplitValidationError("Each fold entry must be an object.")
+        _require_populated_ids(fold_entry.get("ids"), f"folds.folds[{fold_entry.get('fold')}].ids")
+
     semantic = copy.deepcopy(manifest)
-    semantic.pop("split_manifest_sha256", None)
-    semantic.pop("generated_at", None)
+    for excluded in SEMANTIC_DIGEST_EXCLUDED_FIELDS:
+        semantic.pop(excluded, None)
     return sha256_json(semantic)
+
+
+def extract_expected_split_hashes(manifest: dict[str, Any]) -> dict[str, str | None]:
+    """Return all ten expected split digest fields keyed canonically."""
+    if not isinstance(manifest, dict):
+        raise SplitValidationError("Split manifest root must be a JSON object.")
+    roles = manifest.get("roles")
+    folds_block = manifest.get("folds")
+    folds_list = folds_block.get("folds") if isinstance(folds_block, dict) else None
+    if not isinstance(roles, dict) or not isinstance(folds_list, list):
+        raise SplitValidationError("Split manifest missing roles or folds section.")
+    ordered_folds = sorted(folds_list, key=lambda item: item["fold"])
+    if [f.get("fold") for f in ordered_folds] != list(range(EXPECTED_N_FOLDS)):
+        raise SplitValidationError("Fold entries must cover unique indices 0..4.")
+    hashes: dict[str, str | None] = {
+        "roles.val.ids_sha256": roles["val"].get("ids_sha256"),
+        "roles.train_fit.ids_sha256": roles["train_fit"].get("ids_sha256"),
+        "roles.test.ids_sha256": roles["test"].get("ids_sha256"),
+    }
+    for fold_entry in ordered_folds:
+        hashes[f"folds.folds[{fold_entry['fold']}].ids_sha256"] = fold_entry.get("ids_sha256")
+    hashes["folds.fold_assignment_sha256"] = folds_block.get("fold_assignment_sha256")
+    hashes["split_manifest_sha256"] = manifest.get("split_manifest_sha256")
+    return hashes
 
 
 def compute_stratified_split_indices(
@@ -206,7 +318,7 @@ def build_splits_manifest(
     n_folds: int = EXPECTED_N_FOLDS,
     id_prefix: str = DEFAULT_ID_PREFIX,
     generated_at: str | None = None,
-    generated_by: str = "ml/src/data_audit.py (issue #2; seed=42, stratified_holdout + 5-fold StratifiedKFold)",
+    generated_by: str = DEFAULT_GENERATED_BY,
     schema_path: Path | str | None = None,
 ) -> tuple[dict[str, Any], list[int], list[int]]:
     """Build and verify a complete BANKING77 split manifest conforming to contracts/splits.schema.json."""
@@ -291,6 +403,7 @@ def build_splits_manifest(
                 "test": EXPECTED_TEST_COUNT,
             },
         },
+        "delivery": copy.deepcopy(DELIVERY_SPEC),
         "roles": roles_block,
         "folds": {
             "n_folds": n_folds,
@@ -311,10 +424,99 @@ def build_splits_manifest(
         manifest,
         schema_path=schema_path,
         require_complete=True,
+        manifest_form="complete",
         id_prefix=id_prefix,
         expected_revision=dataset_revision,
     )
     return manifest, train_fit_idx, val_idx
+
+
+def build_compact_splits_contract(
+    full_manifest: dict[str, Any],
+    *,
+    generated_by: str = DEFAULT_COMPACT_GENERATED_BY,
+    generated_at: str | None = None,
+    schema_path: Path | str | None = None,
+    id_prefix: str = DEFAULT_ID_PREFIX,
+    expected_revision: str = EXPECTED_DATASET_REVISION,
+) -> dict[str, Any]:
+    """Derive the compact tracked contracts/splits.json (ids=null, all 10 hashes retained)."""
+    validate_splits_manifest(
+        full_manifest,
+        schema_path=schema_path,
+        require_complete=True,
+        manifest_form="complete",
+        id_prefix=id_prefix,
+        expected_revision=expected_revision,
+    )
+    compact = copy.deepcopy(full_manifest)
+    for role_name in ("val", "train_fit", "test"):
+        compact["roles"][role_name]["ids"] = None
+    for fold_entry in compact["folds"]["folds"]:
+        fold_entry["ids"] = None
+    compact["generated_at"] = generated_at
+    compact["generated_by"] = generated_by
+    validate_splits_manifest(
+        compact,
+        schema_path=schema_path,
+        require_complete=True,
+        manifest_form="compact",
+        id_prefix=id_prefix,
+        expected_revision=expected_revision,
+    )
+    return compact
+
+
+def verify_manifest_against_contract(
+    generated_manifest: Any,
+    contract_manifest: Any,
+    *,
+    schema_path: Path | str | None = None,
+    id_prefix: str = DEFAULT_ID_PREFIX,
+    expected_revision: str = EXPECTED_DATASET_REVISION,
+) -> dict[str, str]:
+    """Fail-fast compare all recipe fields and 10 SHA-256 digests against compact contract."""
+    validate_splits_manifest(
+        contract_manifest,
+        schema_path=schema_path,
+        require_complete=True,
+        enforce_role_policies=True,
+        manifest_form="compact",
+        id_prefix=id_prefix,
+        expected_revision=expected_revision,
+    )
+    validate_splits_manifest(
+        generated_manifest,
+        schema_path=schema_path,
+        require_complete=True,
+        enforce_role_policies=True,
+        manifest_form="complete",
+        id_prefix=id_prefix,
+        expected_revision=expected_revision,
+    )
+
+    mismatches: list[str] = []
+    for key in ("schema_version", "contract_version", "dataset", "seed", "protocol", "delivery"):
+        if generated_manifest[key] != contract_manifest[key]:
+            mismatches.append(f"{key}: generated does not match tracked contract")
+    for fkey in ("n_folds", "method", "seed", "source_split", "stratify_column"):
+        if generated_manifest["folds"][fkey] != contract_manifest["folds"][fkey]:
+            mismatches.append(f"folds.{fkey}: generated does not match tracked contract")
+
+    expected_hashes = extract_expected_split_hashes(contract_manifest)
+    actual_hashes = extract_expected_split_hashes(generated_manifest)
+    verified: dict[str, str] = {}
+    for field_name, exp_val in expected_hashes.items():
+        act_val = actual_hashes[field_name]
+        if act_val != exp_val:
+            mismatches.append(f"{field_name}: expected={exp_val!r}, actual={act_val!r}")
+        else:
+            verified[field_name] = _require_hex64(act_val, field_name)
+    if mismatches:
+        raise SplitValidationError(
+            "Generated split manifest failed contract verification: " + "; ".join(mismatches)
+        )
+    return verified
 
 
 def _default_schema_path() -> Path:
@@ -357,10 +559,15 @@ def validate_splits_manifest(
     schema_path: Path | str | None = None,
     require_complete: bool = True,
     enforce_role_policies: bool = True,
+    manifest_form: str = "complete",
     id_prefix: str = DEFAULT_ID_PREFIX,
     expected_revision: str = EXPECTED_DATASET_REVISION,
 ) -> None:
-    """Strictly validate schema, role policies, disjointness, coverage, fold integrity, and hashes."""
+    """Strictly validate schema, delivery metadata, role policies, IDs, folds, and hashes."""
+    if manifest_form not in ("complete", "compact"):
+        raise SplitValidationError(
+            f"Unsupported manifest_form {manifest_form!r}; expected 'complete' or 'compact'."
+        )
     if not isinstance(manifest, dict):
         raise SplitValidationError("Split manifest root must be a JSON object.")
 
@@ -379,6 +586,11 @@ def validate_splits_manifest(
             f"Dataset revision mismatch: manifest={ds_rev!r}, expected={expected_revision!r}."
         )
 
+    if manifest.get("delivery") != DELIVERY_SPEC:
+        raise SplitValidationError(
+            "Split manifest delivery block does not match the frozen v1.1.0 contract spec."
+        )
+
     if enforce_role_policies:
         for role_name, expected in ROLE_POLICIES.items():
             actual = manifest["roles"][role_name]
@@ -392,8 +604,51 @@ def validate_splits_manifest(
     status = manifest["status"]
     if require_complete and status != "complete":
         raise SplitValidationError(f"Split manifest status must be 'complete', got {status!r}.")
-    if status != "complete":
+
+    if manifest_form == "compact":
+        for role_name in ("val", "train_fit", "test"):
+            if manifest["roles"][role_name].get("ids") is not None:
+                raise SplitValidationError(
+                    f"Compact split contract role {role_name!r} must keep ids=null."
+                )
+        folds_list = manifest["folds"]["folds"]
+        fold_numbers = [f["fold"] for f in folds_list]
+        if sorted(fold_numbers) != list(range(EXPECTED_N_FOLDS)):
+            raise SplitValidationError(f"Fold numbers must be unique 0..4, got {fold_numbers!r}.")
+        for fold_entry in folds_list:
+            if fold_entry.get("ids") is not None:
+                raise SplitValidationError(
+                    f"Compact split contract fold {fold_entry['fold']} must keep ids=null."
+                )
+        if status != "complete":
+            return
+        generated_at = manifest.get("generated_at")
+        if generated_at is not None and (
+            not isinstance(generated_at, str) or not _ISO_UTC_RE.match(generated_at)
+        ):
+            raise SplitValidationError(
+                f"Compact contract generated_at must be null or ISO-8601, got {generated_at!r}."
+            )
+        expected_hashes = extract_expected_split_hashes(manifest)
+        for field_name, digest in expected_hashes.items():
+            _require_hex64(digest, field_name)
         return
+
+    if status != "complete":
+        raise SplitValidationError(
+            f"Complete split manifest requires status='complete', got {status!r}."
+        )
+
+    roles = manifest["roles"]
+    for role_name in ("val", "train_fit", "test"):
+        role_obj = roles[role_name]
+        if not isinstance(role_obj.get("ids"), list) or not isinstance(
+            role_obj.get("ids_sha256"), str
+        ):
+            raise SplitValidationError(
+                f"Role {role_name!r} missing populated ids or ids_sha256 "
+                "(compact contracts cannot be used as complete manifests)."
+            )
 
     generated_at = manifest.get("generated_at")
     if not isinstance(generated_at, str) or not _ISO_UTC_RE.match(generated_at):
@@ -401,7 +656,6 @@ def validate_splits_manifest(
             f"Complete manifest requires ISO-8601 generated_at, got {generated_at!r}."
         )
 
-    roles = manifest["roles"]
     parsed_by_role: dict[str, set[tuple[str, int]]] = {}
     for role_name, src_split, expected_len, bound in (
         ("val", "train", EXPECTED_VAL_COUNT, EXPECTED_TRAIN_COUNT),

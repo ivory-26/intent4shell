@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 EXPECTED_DATASET_ID = "PolyAI/banking77"
 EXPECTED_DATASET_REVISION = "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
 EXPECTED_NUM_LABELS = 77
@@ -127,7 +127,9 @@ def validate_banking77_config(cfg: dict[str, Any]) -> None:
         if key not in cfg:
             raise ContractValidationError(f"banking77 config missing required key: {key}")
     if cfg["contract_version"] != CONTRACT_VERSION or cfg["schema_version"] != CONTRACT_VERSION:
-        raise ContractValidationError("Config contract_version/schema_version must be '1.0.0'.")
+        raise ContractValidationError(
+            f"Config contract_version/schema_version must be {CONTRACT_VERSION!r}."
+        )
     if cfg["seed"] != 42 or isinstance(cfg["seed"], bool):
         raise ContractValidationError(f"Config seed must be integer 42, got {cfg['seed']!r}.")
     if cfg["max_length"] != 128 or isinstance(cfg["max_length"], bool):
@@ -176,11 +178,35 @@ def validate_banking77_config(cfg: dict[str, Any]) -> None:
     ):
         raise ContractValidationError("splits counts/folds/fold_seed do not match frozen protocol.")
 
+    paths = cfg["paths"]
+    if not isinstance(paths, dict):
+        raise ContractValidationError("paths section must be a mapping.")
+    for req_path_key in (
+        "label_map",
+        "queue_map",
+        "splits_schema",
+        "splits_contract",
+        "splits_out",
+        "audit_report_out",
+    ):
+        if not isinstance(paths.get(req_path_key), str) or not paths[req_path_key].strip():
+            raise ContractValidationError(f"paths.{req_path_key} must be a non-empty string.")
+    if Path(paths["splits_out"]).as_posix() == Path(paths["splits_contract"]).as_posix():
+        raise ContractValidationError(
+            "paths.splits_out must not overwrite the compact tracked paths.splits_contract."
+        )
+    if Path(paths["splits_out"]).as_posix().endswith("contracts/splits.json"):
+        raise ContractValidationError(
+            "paths.splits_out must never point to tracked contracts/splits.json."
+        )
+
 
 def validate_ingest_config(cfg: dict[str, Any]) -> None:
     """Validate ml/configs/ingest.yaml enforces eval-only rules and documented aliases."""
     if cfg.get("contract_version") != CONTRACT_VERSION:
-        raise ContractValidationError("ingest config contract_version must be '1.0.0'.")
+        raise ContractValidationError(
+            f"ingest config contract_version must be {CONTRACT_VERSION!r}."
+        )
     if cfg.get("source") != "event_day_input":
         raise ContractValidationError("ingest config source must be 'event_day_input'.")
     if cfg.get("evaluation_only") is not True or cfg.get("used_for_training") is not False:
@@ -227,7 +253,7 @@ def validate_label_map(obj: Any) -> dict[str, str]:
     if not isinstance(obj, dict):
         raise ContractValidationError("label_map must be a JSON object.")
     if obj.get("contract_version") != CONTRACT_VERSION:
-        raise ContractValidationError("label_map contract_version must be '1.0.0'.")
+        raise ContractValidationError(f"label_map contract_version must be {CONTRACT_VERSION!r}.")
     if obj.get("dataset") != EXPECTED_DATASET_ID:
         raise ContractValidationError(f"label_map dataset must be {EXPECTED_DATASET_ID!r}.")
     if obj.get("dataset_revision") != EXPECTED_DATASET_REVISION:
@@ -281,7 +307,7 @@ def validate_queue_map(obj: Any, label_map: dict[str, Any] | None = None) -> dic
     if not isinstance(obj, dict):
         raise ContractValidationError("queue_map must be a JSON object.")
     if obj.get("contract_version") != CONTRACT_VERSION:
-        raise ContractValidationError("queue_map contract_version must be '1.0.0'.")
+        raise ContractValidationError(f"queue_map contract_version must be {CONTRACT_VERSION!r}.")
     if obj.get("num_queues") != EXPECTED_NUM_QUEUES or isinstance(obj.get("num_queues"), bool):
         raise ContractValidationError("queue_map num_queues must be integer 8.")
     if obj.get("num_labels") != EXPECTED_NUM_LABELS or isinstance(obj.get("num_labels"), bool):
