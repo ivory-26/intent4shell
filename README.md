@@ -1,5 +1,7 @@
 # IntentFit — Uncertainty-Aware Fintech Support Routing
 
+[![CI status](https://github.com/ivory-26/intent4shell/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ivory-26/intent4shell/actions/workflows/ci.yml)
+
 **Fine-tuned DistilBERT over BANKING77 (77 intents) that routes support tickets to the right team, abstains when uncertain, and explains why — with leak-free calibration evidence.**
 
 > **Status (2026-12-24):** design, contracts, and documentation locked. Implementation and measured results are **PENDING** and will be filled from generated artifacts before the Friday freeze. No result numbers are claimed in this README until they exist in `artifacts/reports/`.
@@ -122,13 +124,36 @@ bash scripts/install-hooks.sh      # or: make install-hooks
 # 2. Configuration (no secrets committed)
 cp .env.example .env
 
-# 3. Implementation commands (added as lanes land; see docs/RUNBOOK.md)
-#    make contracts-check      # validate contracts/schemas/mocks
-#    make test                 # backend unit tests (stub mode)
-#    make up                   # local Docker Compose (Nginx SPA + FastAPI ONNX + SQLite)
-#    make bench                # graded k6 benchmarks, 3 serving modes
-#    make docs-check           # link + required-file check
+# 3. Repo gates that work now (no lane code required; run after step 1)
+make verify                        # hooks-check + docs-check + contracts-check
 ```
+
+**Makefile command surface** (single entry point; lane details are in
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md)):
+
+| Target | What it does |
+|---|---|
+| `make help` | Lists all targets and variables. |
+| `make install-hooks` | Runs `scripts/install-hooks.sh`; sets `core.hooksPath=.githooks` for the tracked commit-size guard. |
+| `make hooks-check` | Verifies `core.hooksPath` is `.githooks`. |
+| `make docs-check` | Runs `scripts/docs-check.sh`: required docs exist and relative Markdown links resolve. |
+| `make contracts-check` | Runs `scripts/check_contracts.py`: contracts/schemas, maps, splits, policy, OpenAPI, golden precedence cases, canonical names. |
+| `make test` | Backend pytest in stub mode (`INFERENCE_STUB=true FEEDBACK_STORAGE=disabled`); needs `backend/tests/`. |
+| `make ml-test` | ML pytest suite (`ml/tests/`). |
+| `make typecheck` | Frontend TypeScript typecheck (`frontend/`). |
+| `make build-fe` | Frontend production build (`frontend/`). |
+| `make up` / `make down` | Start/stop local Docker Compose (Nginx SPA + FastAPI ONNX + SQLite) via `infra-eval/docker-compose.yml`. |
+| `make bench` | Graded k6 benchmarks (`infra-eval/k6/`); optional quick mode: `make bench BENCH_ARGS=--quick`. |
+| `make preflight` | Runs `infra-eval/preflight.sh` (accepts `PREFLIGHT_ARGS=...`); see [`docs/RUNBOOK.md`](docs/RUNBOOK.md) §9. |
+| `make demo-reset` | Resets the policy overlay, clears the feedback DB, and restarts the backend (`scripts/demo_reset.py`). |
+| `make ingest-event FILE=<path> [LABELED=auto]` | Event-day inference only (`ml/src/ingest_event.py`); see [`docs/EVENT_DAY_DATA.md`](docs/EVENT_DAY_DATA.md). |
+| `make verify` | `hooks-check` + `docs-check` + `contracts-check`; works now, no lane code required. |
+
+Targets that invoke lane scripts or paths (`backend/tests`, `ml/tests`, `frontend/`, `infra-eval/...`,
+`scripts/demo_reset.py`, `ml/src/ingest_event.py`) become runnable as those lanes land;
+`make verify` works now. Override the interpreter with `make <target> PYTHON=python3`.
+GitHub Actions runs the repository gates plus lane jobs on PRs and `main` — see
+[`docs/CI.md`](docs/CI.md).
 
 The full sequence for training, export, deployment, the Friday freeze, and Saturday
 evaluation is in [`docs/RUNBOOK.md`](docs/RUNBOOK.md).

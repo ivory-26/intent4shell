@@ -21,6 +21,7 @@ required=(
   docs/DECISIONS.md
   docs/LIMITATIONS_AND_FAILURES.md
   docs/RUNBOOK.md
+  docs/CI.md
   docs/EVENT_DAY_DATA.md
   docs/SECURITY_PRIVACY.md
   docs/API_EXAMPLES.md
