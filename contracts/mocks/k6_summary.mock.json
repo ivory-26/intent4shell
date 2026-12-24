@@ -1,0 +1,255 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T00:00:00Z",
+  "git_sha": "1a2b3c4",
+  "split": {
+    "name": "local_compose_benchmark",
+    "role": "benchmark",
+    "n": 9,
+    "source": "local Docker Compose k6 v2 sequential mode runs",
+    "ids_sha256": "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"
+  },
+  "config_sha256": "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  "seed": 42,
+  "provenance": "illustrative",
+  "hardware": {
+    "cpu_model": "Illustrative 8-core laptop CPU",
+    "cores": 8,
+    "ram_gb": 16,
+    "os": "Linux container on Windows 11 host (illustrative)"
+  },
+  "config": {
+    "commit_sha": "1a2b3c4",
+    "feedback_storage": "disabled",
+    "obs_off": true,
+    "script_version": "k6-summary-1.0.0"
+  },
+  "modes": [
+    {
+      "mode": "pytorch_fp32",
+      "runtime": "pytorch_fp32",
+      "notes": "Bench image Dockerfile.bench; single process; illustrative values only.",
+      "stages": [
+        {
+          "label": "1x",
+          "vus": 2,
+          "duration_s": 30,
+          "warmup_excluded": true,
+          "p50_ms": 62,
+          "p90_ms": 95,
+          "p95_ms": 110,
+          "p99_ms": 140,
+          "rps": 14.5,
+          "requests": 435,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 435, "429": 0 },
+          "peak_rss_mb": 1180
+        },
+        {
+          "label": "10x",
+          "vus": 20,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 165,
+          "p90_ms": 260,
+          "p95_ms": 310,
+          "p99_ms": 420,
+          "rps": 58.0,
+          "requests": 3480,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 3480, "429": 0 },
+          "peak_rss_mb": 1720
+        },
+        {
+          "label": "50x",
+          "vus": 100,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 420,
+          "p90_ms": 690,
+          "p95_ms": 840,
+          "p99_ms": 1100,
+          "rps": 76.2,
+          "requests": 4572,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 4572, "429": 0 },
+          "peak_rss_mb": 2240
+        }
+      ]
+    },
+    {
+      "mode": "onnx_int8",
+      "runtime": "onnx_int8",
+      "notes": "No micro-batching; illustrative values only.",
+      "stages": [
+        {
+          "label": "1x",
+          "vus": 2,
+          "duration_s": 30,
+          "warmup_excluded": true,
+          "p50_ms": 18,
+          "p90_ms": 29,
+          "p95_ms": 34,
+          "p99_ms": 46,
+          "rps": 52.0,
+          "requests": 1560,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 1560, "429": 0 },
+          "peak_rss_mb": 420
+        },
+        {
+          "label": "10x",
+          "vus": 20,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 41,
+          "p90_ms": 68,
+          "p95_ms": 82,
+          "p99_ms": 110,
+          "rps": 138.0,
+          "requests": 8280,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 8280, "429": 0 },
+          "peak_rss_mb": 560
+        },
+        {
+          "label": "50x",
+          "vus": 100,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 92,
+          "p90_ms": 165,
+          "p95_ms": 205,
+          "p99_ms": 290,
+          "rps": 188.0,
+          "requests": 11280,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 11280, "429": 0 },
+          "peak_rss_mb": 690
+        }
+      ]
+    },
+    {
+      "mode": "onnx_int8_microbatch",
+      "runtime": "onnx_int8",
+      "notes": "Micro-batching on: 15 ms window, max 24; illustrative values only.",
+      "stages": [
+        {
+          "label": "1x",
+          "vus": 2,
+          "duration_s": 30,
+          "warmup_excluded": true,
+          "p50_ms": 27,
+          "p90_ms": 36,
+          "p95_ms": 41,
+          "p99_ms": 52,
+          "rps": 29.0,
+          "requests": 870,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 870, "429": 0 },
+          "peak_rss_mb": 430
+        },
+        {
+          "label": "10x",
+          "vus": 20,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 34,
+          "p90_ms": 48,
+          "p95_ms": 59,
+          "p99_ms": 80,
+          "rps": 172.0,
+          "requests": 10320,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 10320, "429": 0 },
+          "peak_rss_mb": 580
+        },
+        {
+          "label": "50x",
+          "vus": 100,
+          "duration_s": 60,
+          "warmup_excluded": true,
+          "p50_ms": 46,
+          "p90_ms": 72,
+          "p95_ms": 92,
+          "p99_ms": 135,
+          "rps": 242.0,
+          "requests": 14520,
+          "error_rate": 0,
+          "http_req_failed": 0,
+          "status_counts": { "200": 14520, "429": 0 },
+          "peak_rss_mb": 720
+        }
+      ]
+    }
+  ],
+  "environment_notes": "Illustrative mock only: all numeric values are placeholders, not measured results. Real reports merge k6 v2 handleSummary() raw JSON per mode/stage; warm-up excluded from percentiles; durations 30 s / 60 s / 60 s; endpoint /v1/route against local Docker Compose with FEEDBACK_STORAGE=disabled and observability off.",
+  "capacity": {
+    "formulas": {
+      "avg_rps": "avg_rps = volume_per_day / 86400",
+      "peak_rps": "peak_rps = avg_rps * P (P = 3 and 5 shown)",
+      "replicas": "replicas = ceil(peak_rps / (R_measured * 0.70))",
+      "reviews_per_day": "reviews_per_day = volume_per_day * escalation_rate",
+      "agent_hours_per_day": "agent_hours_per_day = reviews_per_day * AHT_minutes / 60",
+      "fte": "FTE = agent_hours_per_day / 8"
+    },
+    "measured_rps": {
+      "mode": "onnx_int8_microbatch",
+      "rps": 242.0,
+      "replicas_headroom_factor": 0.70,
+      "source_stage_label": "50x"
+    },
+    "projection_assumptions": {
+      "escalation_rate": 0.20,
+      "aht_minutes": 6.0
+    },
+    "projections": [
+      {
+        "volume_per_day": 1000,
+        "avg_rps": 0.0116,
+        "peak_rps_3x": 0.0347,
+        "peak_rps_5x": 0.0579,
+        "replicas_3x": 1,
+        "replicas_5x": 1,
+        "reviews_per_day": 200,
+        "agent_hours_per_day": 20,
+        "fte": 2.5,
+        "cost_units_per_day": 242.9
+      },
+      {
+        "volume_per_day": 100000,
+        "avg_rps": 1.1574,
+        "peak_rps_3x": 3.4722,
+        "peak_rps_5x": 5.787,
+        "replicas_3x": 1,
+        "replicas_5x": 1,
+        "reviews_per_day": 20000,
+        "agent_hours_per_day": 2000,
+        "fte": 250,
+        "cost_units_per_day": 24290
+      },
+      {
+        "volume_per_day": 500000,
+        "avg_rps": 5.787,
+        "peak_rps_3x": 17.3611,
+        "peak_rps_5x": 28.9352,
+        "replicas_3x": 1,
+        "replicas_5x": 1,
+        "reviews_per_day": 100000,
+        "agent_hours_per_day": 10000,
+        "fte": 1250,
+        "cost_units_per_day": 121450
+      }
+    ],
+    "note": "Illustrative placeholder inputs only; replace with measured R_measured, escalation rate, and expected cost per message before quoting projections. Projected volumes are never presented as measured."
+  }
+}
