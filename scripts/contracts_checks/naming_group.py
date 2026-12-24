@@ -8,7 +8,7 @@ def _scan_contracts_forbidden():
     if not CONTRACTS.is_dir():
         return ["missing contracts directory"]
     patterns = [
-        ("Option B", re.compile(r"option\s+b\b", re.IGNORECASE), None),
+        ("retired ambiguous naming", re.compile(r"option\s+b\b", re.IGNORECASE), None),
         ("standin.yaml", None, "standin.yaml"),
         ("organizer.yaml", None, "organizer.yaml"),
         ("baseline_mock/", None, "baseline_mock/"),
