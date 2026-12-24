@@ -126,7 +126,9 @@ describe("LandingView & Overview routing QA", () => {
     });
 
     expect(document.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
     const bodyText = document.body.textContent ?? "";
     expect(bodyText).not.toMatch(/\b\d{2}\.\d+%\s*(accuracy|f1|ece)/i);
@@ -160,20 +162,24 @@ describe("LandingView & Overview routing QA", () => {
       window.location.hash = "#main-content";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
-    // Launch Triage Console -> #triage
-    fireEvent.click(screen.getByRole("button", { name: /launch triage console/i }));
+    // Try Live Triage -> #triage
+    fireEvent.click(screen.getByRole("button", { name: /try live triage/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
 
     // Brand link returns to #overview
     fireEvent.click(screen.getByRole("button", { name: "IntentFit" }));
     expect(window.location.hash).toBe("#overview");
-    expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Send every support message to the right place/i),
+    ).toBeTruthy();
 
     // Launchpad Batch -> #batch
-    fireEvent.click(screen.getByRole("button", { name: /02 \/ BATCH LEDGER/i }));
+    fireEvent.click(screen.getByRole("button", { name: /02 \/ BATCH/i }));
     expect(window.location.hash).toBe("#batch");
     expect(
       screen.getByRole("heading", { level: 1, name: "Batch Routing Ledger" }),
@@ -182,7 +188,11 @@ describe("LandingView & Overview routing QA", () => {
     // Overview tab returns -> #overview
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(window.location.hash).toBe("#overview");
-    await waitFor(() => expect(screen.getByText(/Confidence-gated intent routing/i)).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Send every support message to the right place/i),
+      ).toBeTruthy(),
+    );
   });
 
   it("updates ribbon counts and schematic detail dynamically for alternate contract inputs", async () => {

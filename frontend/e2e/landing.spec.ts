@@ -46,8 +46,8 @@ test.describe("Landing & Overview page", () => {
     await page.getByRole("button", { name: /switch to light mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Launch Triage Console -> #triage, then Overview -> #overview
-    await page.getByRole("button", { name: /launch triage console/i }).click();
+    // Try Live Triage -> #triage, then Overview -> #overview
+    await page.getByRole("button", { name: /try live triage/i }).click();
     await expect(page).toHaveURL(/#triage$/);
     await expect(page.locator("h1")).toHaveCount(1);
 
