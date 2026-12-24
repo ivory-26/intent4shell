@@ -1,0 +1,221 @@
+id,text,source,subtype
+far_weather_001,Will it rain in Seattle tomorrow afternoon?,synthetic_authored_draft,far_weather
+far_weather_002,What is the humidity forecast for Lisbon this weekend?,synthetic_authored_draft,far_weather
+far_weather_003,Is there a heatwave advisory active in central Texas right now?,synthetic_authored_draft,far_weather
+far_weather_004,How cold does it usually get in Reykjavik during November?,synthetic_authored_draft,far_weather
+far_weather_005,Show me the hourly wind speed near Lake Michigan.,synthetic_authored_draft,far_weather
+far_weather_006,Are thunderstorms expected before sunset in Dublin?,synthetic_authored_draft,far_weather
+far_weather_007,What was the snowfall total in Denver last January?,synthetic_authored_draft,far_weather
+far_weather_008,Tell me the UV index in Sydney for midday today.,synthetic_authored_draft,far_weather
+far_weather_009,When does the monsoon season usually taper off in Mumbai?,synthetic_authored_draft,far_weather
+far_weather_010,Do I need an umbrella in Tokyo tonight?,synthetic_authored_draft,far_weather
+far_weather_011,What time is sunrise in Anchorage next Monday?,synthetic_authored_draft,far_weather
+far_weather_012,Is fog delaying morning ferries in San Francisco bay?,synthetic_authored_draft,far_weather
+far_weather_013,How strong is the pollen count in Atlanta this spring?,synthetic_authored_draft,far_weather
+far_weather_014,Compare average rainfall between Vancouver and Portland.,synthetic_authored_draft,far_weather
+far_weather_015,Is the air quality index unhealthy in Lahore today?,synthetic_authored_draft,far_weather
+far_weather_016,Give me the barometric pressure trend over Zurich.,synthetic_authored_draft,far_weather
+far_weather_017,Are mountain roads near Aspen icy this evening?,synthetic_authored_draft,far_weather
+far_weather_018,When is the next high tide along Brighton beach?,synthetic_authored_draft,far_weather
+far_travel_001,Which gate does flight BA284 depart from at Heathrow?,synthetic_authored_draft,far_travel
+far_travel_002,Can I bring a folding umbrella inside my carry-on backpack?,synthetic_authored_draft,far_travel
+far_travel_003,How early should I arrive at Charles de Gaulle for a domestic train?,synthetic_authored_draft,far_travel
+far_travel_004,Is window seat 14A available on the overnight bus to Edinburgh?,synthetic_authored_draft,far_travel
+far_travel_005,Where can I rent a bicycle near Amsterdam Centraal station?,synthetic_authored_draft,far_travel
+far_travel_006,Do I need a plug adapter for wall outlets in Singapore?,synthetic_authored_draft,far_travel
+far_travel_007,How long is the ferry crossing from Dover to Calais?,synthetic_authored_draft,far_travel
+far_travel_008,What is the checked luggage weight allowance on Amtrak trains?,synthetic_authored_draft,far_travel
+far_travel_009,Find a quiet hotel walking distance from Kyoto Station.,synthetic_authored_draft,far_travel
+far_travel_010,Does Munich airport offer short-stay nap pods inside terminal two?,synthetic_authored_draft,far_travel
+far_travel_011,How do I validate a paper tram ticket in Prague?,synthetic_authored_draft,far_travel
+far_travel_012,Are pets permitted in standard Eurostar carriages?,synthetic_authored_draft,far_travel
+far_travel_013,What documents do kids need for a road trip across Canada?,synthetic_authored_draft,far_travel
+far_travel_014,Recommend a scenic hiking trail near Banff townsite.,synthetic_authored_draft,far_travel
+far_travel_015,Is the funicular railway in Bergen operating after nine pm?,synthetic_authored_draft,far_travel
+far_travel_016,Where is the lost luggage desk inside Schiphol arrivals?,synthetic_authored_draft,far_travel
+far_travel_017,Can I extend my museum timed-entry slot by one hour?,synthetic_authored_draft,far_travel
+far_travel_018,How frequent are night buses heading toward O'Hare airport?,synthetic_authored_draft,far_travel
+far_commerce_001,My toaster arrived dented inside the cardboard box.,synthetic_authored_draft,far_commerce
+far_commerce_002,Do these running shoes fit true to size for wide feet?,synthetic_authored_draft,far_commerce
+far_commerce_003,How do I return a winter coat without the original paper receipt?,synthetic_authored_draft,far_commerce
+far_commerce_004,Is the stainless steel kettle dishwasher safe on the top rack?,synthetic_authored_draft,far_commerce
+far_commerce_005,My grocery courier left the eggs cracked on the porch.,synthetic_authored_draft,far_commerce
+far_commerce_006,When will the walnut desk frame be back in warehouse stock?,synthetic_authored_draft,far_commerce
+far_commerce_007,Track the parcel number ending in 7742 with your courier.,synthetic_authored_draft,far_commerce
+far_commerce_008,Does this sofa come with removable linen cushion covers?,synthetic_authored_draft,far_commerce
+far_commerce_009,I received medium headphones instead of the large earcup version.,synthetic_authored_draft,far_commerce
+far_commerce_010,What is the warranty period on your brushless cordless drill?,synthetic_authored_draft,far_commerce
+far_commerce_011,Can I change the engraving text on my mug before it ships?,synthetic_authored_draft,far_commerce
+far_commerce_012,How much oven space do I need for a cast-iron Dutch oven?,synthetic_authored_draft,far_commerce
+far_commerce_013,Why did my coffee grinder stop spinning after two months?,synthetic_authored_draft,far_commerce
+far_commerce_014,Do you sell replacement bristles for the sonic toothbrush?,synthetic_authored_draft,far_commerce
+far_commerce_015,Is curbside pickup open on Sunday mornings at the west store?,synthetic_authored_draft,far_commerce
+far_commerce_016,My houseplant soil arrived with tiny gnats inside the bag.,synthetic_authored_draft,far_commerce
+far_commerce_017,Can I assemble the bookshelf using only a Phillips screwdriver?,synthetic_authored_draft,far_commerce
+far_commerce_018,Suggest a vegetarian pasta dinner that cooks in twenty minutes.,synthetic_authored_draft,far_commerce
+far_tech_001,How do I stop my laptop fan from running loud during idle sleep?,synthetic_authored_draft,far_tech
+far_tech_002,Git rebase stopped with a merge conflict in two stylesheet files.,synthetic_authored_draft,far_tech
+far_tech_003,Why does my Bluetooth headset crackle when I walk into the kitchen?,synthetic_authored_draft,far_tech
+far_tech_004,What keyboard shortcut splits a terminal pane vertically in tmux?,synthetic_authored_draft,far_tech
+far_tech_005,My monitor flickers at 144Hz over an older HDMI cable.,synthetic_authored_draft,far_tech
+far_tech_006,How do I export bookmarks from Firefox into a plain HTML file?,synthetic_authored_draft,far_tech
+far_tech_007,Which Linux command displays disk usage sorted by folder size?,synthetic_authored_draft,far_tech
+far_tech_008,My mechanical keyboard double-types the letter e sometimes.,synthetic_authored_draft,far_tech
+far_tech_009,How can I rotate a PDF page permanently without losing text search?,synthetic_authored_draft,far_tech
+far_tech_010,Why is Docker Desktop using six gigabytes of RAM while idle?,synthetic_authored_draft,far_tech
+far_tech_011,Turn off autoplay previews inside my desktop video player.,synthetic_authored_draft,far_tech
+far_tech_012,How do I mount a USB flash drive read-only on Ubuntu?,synthetic_authored_draft,far_tech
+far_tech_013,My smart bulb keeps blinking green after a router restart.,synthetic_authored_draft,far_tech
+far_tech_014,Show the SQL query to deduplicate rows keeping the latest timestamp.,synthetic_authored_draft,far_tech
+far_tech_015,Can I shrink a large PNG screenshot without blurring small text?,synthetic_authored_draft,far_tech
+far_tech_016,My webcam looks washed out under warm ceiling lamps.,synthetic_authored_draft,far_tech
+far_tech_017,What causes high ping spikes on home Wi-Fi during video calls?,synthetic_authored_draft,far_tech
+far_tech_018,How do I schedule a cron job for the first Monday of each month?,synthetic_authored_draft,far_tech
+far_unrelated_001,Write a haiku about cedar trees standing in winter mist.,synthetic_authored_draft,far_unrelated
+far_unrelated_002,How many players are on a rugby union field at kickoff?,synthetic_authored_draft,far_unrelated
+far_unrelated_003,Who composed the Brandenburg Concertos in the eighteenth century?,synthetic_authored_draft,far_unrelated
+far_unrelated_004,What is the difference between baking soda and baking powder?,synthetic_authored_draft,far_unrelated
+far_unrelated_005,Give me three gentle stretches for stiff shoulders after desk work.,synthetic_authored_draft,far_unrelated
+far_unrelated_006,How often should I water a snake plant in low indoor light?,synthetic_authored_draft,far_unrelated
+far_unrelated_007,Which planet has the shortest solar day in our solar system?,synthetic_authored_draft,far_unrelated
+far_unrelated_008,Explain how sourdough starter cultures react to cooler room temps.,synthetic_authored_draft,far_unrelated
+far_unrelated_009,What chord progression works well for an acoustic folk chorus?,synthetic_authored_draft,far_unrelated
+far_unrelated_010,Why do maple leaves turn crimson before dropping in autumn?,synthetic_authored_draft,far_unrelated
+far_unrelated_011,How do chess players prevent the scholar's mate opening trap?,synthetic_authored_draft,far_unrelated
+far_unrelated_012,Recommend two classic mystery novels set on islands.,synthetic_authored_draft,far_unrelated
+far_unrelated_013,What brush stiffness is best for acrylic impasto landscapes?,synthetic_authored_draft,far_unrelated
+far_unrelated_014,How long should I steep oolong tea leaves on the second infusion?,synthetic_authored_draft,far_unrelated
+far_unrelated_015,Which knot keeps a hammock strap tight around a smooth oak trunk?,synthetic_authored_draft,far_unrelated
+far_unrelated_016,Why does bread crust crack cleanly when baked inside a steamy oven?,synthetic_authored_draft,far_unrelated
+far_unrelated_017,What is the boiling point of water at three thousand meters altitude?,synthetic_authored_draft,far_unrelated
+far_unrelated_018,Tell me a fun trivia fact about deep-sea octopuses.,synthetic_authored_draft,far_unrelated
+far_unrelated_019,How do I remove candle wax spilled onto a wool carpet?,synthetic_authored_draft,far_unrelated
+far_gibberish_001,asdfghjkl qwerty zxcvbnm 12345,synthetic_authored_draft,far_gibberish
+far_gibberish_002,blorp zink frazzle qux wibble wobble,synthetic_authored_draft,far_gibberish
+far_gibberish_003,??? !!! ... --- /// ===,synthetic_authored_draft,far_gibberish
+far_gibberish_004,x9q2 m7p4 k1v8 z3n6 r5t0,synthetic_authored_draft,far_gibberish
+far_gibberish_005,lorem ipsum dolor sit amet consectetur adipiscing,synthetic_authored_draft,far_gibberish
+far_gibberish_006,hello test ping 1 2 3 testing echo,synthetic_authored_draft,far_gibberish
+far_gibberish_007,zzz yyy xxx www vvv uuu ttt,synthetic_authored_draft,far_gibberish
+far_gibberish_008,flumoxed gribble snerk plop twang,synthetic_authored_draft,far_gibberish
+far_gibberish_009,00000000 99999999 44444444,synthetic_authored_draft,far_gibberish
+far_gibberish_010,bzzz krrr pfft mmmm nnnn,synthetic_authored_draft,far_gibberish
+far_gibberish_011,alpha bravo charlie delta echo foxtrot,synthetic_authored_draft,far_gibberish
+far_gibberish_012,banana banana purple refrigerator clarinet,synthetic_authored_draft,far_gibberish
+far_gibberish_013,na na na na hey hey goodbye test,synthetic_authored_draft,far_gibberish
+far_gibberish_014,jqxz vkwp bfgm yldt,synthetic_authored_draft,far_gibberish
+far_gibberish_015,++++ ==== ~~~~ ^^^^,synthetic_authored_draft,far_gibberish
+far_gibberish_016,foobar baz quux corge grault,synthetic_authored_draft,far_gibberish
+far_gibberish_017,shrug emoji shrug blank ping,synthetic_authored_draft,far_gibberish
+far_gibberish_018,7f3a 9c1b 2e4d 8a0f,synthetic_authored_draft,far_gibberish
+far_gibberish_019,plugh xyzzy frobozz snork,synthetic_authored_draft,far_gibberish
+near_loans_001,What APR would I qualify for on a thirty-year fixed mortgage?,synthetic_authored_draft,near_loans
+near_loans_002,Can I refinance my auto loan after twelve on-time monthly payments?,synthetic_authored_draft,near_loans
+near_loans_003,Do you offer personal loans with no early prepayment penalty?,synthetic_authored_draft,near_loans
+near_loans_004,How does my debt-to-income ratio affect home equity line approval?,synthetic_authored_draft,near_loans
+near_loans_005,Are student loan consolidation applications open for graduate borrowers?,synthetic_authored_draft,near_loans
+near_loans_006,Where do I upload two years of W-2 forms for mortgage underwriting?,synthetic_authored_draft,near_loans
+near_loans_007,Can a cosigner be removed from my car financing agreement later?,synthetic_authored_draft,near_loans
+near_loans_008,What is the difference between a fixed-rate and adjustable mortgage?,synthetic_authored_draft,near_loans
+near_loans_009,How many points can I buy down to lower my home loan interest rate?,synthetic_authored_draft,near_loans
+near_loans_010,Do you pause loan repayments during an approved medical forbearance?,synthetic_authored_draft,near_loans
+near_loans_011,What escrow cushion is required for property taxes on a new loan?,synthetic_authored_draft,near_loans
+near_loans_012,Can I apply for a small business equipment financing line here?,synthetic_authored_draft,near_loans
+near_loans_013,How long does a mortgage pre-approval letter stay valid?,synthetic_authored_draft,near_loans
+near_loans_014,Will applying for a HELOC trigger a hard credit inquiry?,synthetic_authored_draft,near_loans
+near_loans_015,Do you offer gap financing between selling and buying a house?,synthetic_authored_draft,near_loans
+near_loans_016,What appraisal fee applies to a duplex refinance application?,synthetic_authored_draft,near_loans
+near_loans_017,Can I make biweekly principal-only payments on my mortgage?,synthetic_authored_draft,near_loans
+near_loans_018,When does private mortgage insurance automatically drop off a loan?,synthetic_authored_draft,near_loans
+near_investments_001,Can I buy fractional shares of index ETFs inside an IRA?,synthetic_authored_draft,near_investments
+near_investments_002,How do I roll over my old employer 401k plan without penalties?,synthetic_authored_draft,near_investments
+near_investments_003,Do you support automatic dividend reinvestment on blue-chip stocks?,synthetic_authored_draft,near_investments
+near_investments_004,What expense ratio does your total bond market mutual fund charge?,synthetic_authored_draft,near_investments
+near_investments_005,Are Treasury bills auctioned directly through the brokerage tab?,synthetic_authored_draft,near_investments
+near_investments_006,Can I place a good-til-cancelled limit sell order on NASDAQ equities?,synthetic_authored_draft,near_investments
+near_investments_007,How does tax-loss harvesting work across my taxable portfolio?,synthetic_authored_draft,near_investments
+near_investments_008,What is the annual contribution limit for a Roth IRA this year?,synthetic_authored_draft,near_investments
+near_investments_009,Do you allow covered call options trading at level two approval?,synthetic_authored_draft,near_investments
+near_investments_010,Why is my mutual fund order queued until market close at four pm?,synthetic_authored_draft,near_investments
+near_investments_011,Can I transfer my stock positions in-kind via ACATS from another broker?,synthetic_authored_draft,near_investments
+near_investments_012,How are municipal bond coupons taxed at the state level?,synthetic_authored_draft,near_investments
+near_investments_013,Do you offer robo-advisor portfolio rebalancing quarterly?,synthetic_authored_draft,near_investments
+near_investments_014,What minimum deposit opens a high-yield certificate of deposit ladder?,synthetic_authored_draft,near_investments
+near_investments_015,Can I designate my spouse as primary beneficiary on my pension?,synthetic_authored_draft,near_investments
+near_investments_016,Are fractional bonds eligible for margin collateral requirements?,synthetic_authored_draft,near_investments
+near_investments_017,Where can I download my annual brokerage capital gains summary?,synthetic_authored_draft,near_investments
+near_investments_018,How quickly do settled equity sale proceeds clear under T+1?,synthetic_authored_draft,near_investments
+near_crypto_001,Which Ethereum Layer-2 network has lower gas fees for staking?,synthetic_authored_draft,near_crypto
+near_crypto_002,How do I import my twelve-word seed phrase into a hardware wallet?,synthetic_authored_draft,near_crypto
+near_crypto_003,Why is my on-chain Bitcoin transaction still stuck in the mempool?,synthetic_authored_draft,near_crypto
+near_crypto_004,Do you support USDC deposits on the Solana blockchain?,synthetic_authored_draft,near_crypto
+near_crypto_005,What validator slashing risk applies when delegating staked tokens?,synthetic_authored_draft,near_crypto
+near_crypto_006,Can I bridge wrapped assets across Polygon and Arbitrum directly?,synthetic_authored_draft,near_crypto
+near_crypto_007,Where do I verify the Merkle proof of reserves for cold storage?,synthetic_authored_draft,near_crypto
+near_crypto_008,Is NFT minting supported inside the decentralized wallet browser?,synthetic_authored_draft,near_crypto
+near_crypto_009,How many block confirmations are needed before an ERC-20 deposit clears?,synthetic_authored_draft,near_crypto
+near_crypto_010,What happens if I lose the recovery key to a self-custody wallet?,synthetic_authored_draft,near_crypto
+near_crypto_011,Do you calculate FIFO or HIFO cost basis for crypto swaps?,synthetic_authored_draft,near_crypto
+near_crypto_012,Can I run a lightning node channel directly from my wallet balance?,synthetic_authored_draft,near_crypto
+near_crypto_013,Why did my smart contract token swap revert with slippage exceeded?,synthetic_authored_draft,near_crypto
+near_crypto_014,Are staking rewards paid daily or compounded per epoch?,synthetic_authored_draft,near_crypto
+near_crypto_015,Do you blacklist wallet addresses flagged by blockchain analytics?,synthetic_authored_draft,near_crypto
+near_crypto_016,What minimum amount is required to unstake pooled ETH balances?,synthetic_authored_draft,near_crypto
+near_crypto_017,Can I whitelist a cold-storage address for outbound crypto sends?,synthetic_authored_draft,near_crypto
+near_crypto_018,Is perpetual futures leverage available for retail crypto accounts?,synthetic_authored_draft,near_crypto
+near_insurance_001,Does your comprehensive auto policy cover windshield stone chips?,synthetic_authored_draft,near_insurance
+near_insurance_002,How do I file a renters insurance claim after a pipe leak?,synthetic_authored_draft,near_insurance
+near_insurance_003,What deductible applies to emergency dental care while traveling?,synthetic_authored_draft,near_insurance
+near_insurance_004,Can I add my partner as a named driver on our car insurance policy?,synthetic_authored_draft,near_insurance
+near_insurance_005,Does term life insurance require a paramedical blood test?,synthetic_authored_draft,near_insurance
+near_insurance_006,Where do I upload veterinarian invoices for pet insurance review?,synthetic_authored_draft,near_insurance
+near_insurance_007,Are natural flood events excluded under standard homeowners policies?,synthetic_authored_draft,near_insurance
+near_insurance_008,How does a no-claims bonus transfer from my previous insurer?,synthetic_authored_draft,near_insurance
+near_insurance_009,Can I bundle umbrella liability coverage with my home policy?,synthetic_authored_draft,near_insurance
+near_insurance_010,What is the waiting period before pre-existing conditions are covered?,synthetic_authored_draft,near_insurance
+near_insurance_011,Do you offer gadget breakdown cover for cracked laptop screens?,synthetic_authored_draft,near_insurance
+near_insurance_012,How do I download a proof-of-insurance certificate for registration?,synthetic_authored_draft,near_insurance
+near_insurance_013,Does trip cancellation cover airline strikes announced last week?,synthetic_authored_draft,near_insurance
+near_insurance_014,Will a speeding ticket raise my renewal premium next autumn?,synthetic_authored_draft,near_insurance
+near_insurance_015,Can I choose monthly installments for my annual landlord insurance?,synthetic_authored_draft,near_insurance
+near_insurance_016,What depreciation formula is used to value stolen camera gear?,synthetic_authored_draft,near_insurance
+near_insurance_017,Is roadside towing included within fifty miles of my home address?,synthetic_authored_draft,near_insurance
+near_insurance_018,How long do adjusters take to inspect hail damage on a roof?,synthetic_authored_draft,near_insurance
+near_tax_001,Where can I download my Form 1099-INT for federal tax filing?,synthetic_authored_draft,near_tax
+near_tax_002,Do you automatically withhold backup tax on nonresident dividends?,synthetic_authored_draft,near_tax
+near_tax_003,Can I claim home office deductions on my quarterly estimated taxes?,synthetic_authored_draft,near_tax
+near_tax_004,When is the deadline to file a W-8BEN treaty exemption renewal?,synthetic_authored_draft,near_tax
+near_tax_005,How do I categorize freelance software invoices for VAT returns?,synthetic_authored_draft,near_tax
+near_tax_006,Are municipal tax rebates issued as paper checks or direct credits?,synthetic_authored_draft,near_tax
+near_tax_007,Can a certified accountant link directly to export my ledger CSV?,synthetic_authored_draft,near_tax
+near_tax_008,What is the filing deadline for corporate franchise tax extensions?,synthetic_authored_draft,near_tax
+near_tax_009,How do I report foreign rental income on my annual self-assessment?,synthetic_authored_draft,near_tax
+near_tax_010,Does your app generate a tax-ready mileage log for business trips?,synthetic_authored_draft,near_tax
+near_tax_011,Can I pay federal payroll tax deposits through your tax portal?,synthetic_authored_draft,near_tax
+near_tax_012,Why does my tax summary list gross proceeds instead of net gain?,synthetic_authored_draft,near_tax
+near_tax_013,Are charitable donation receipts deductible without itemizing?,synthetic_authored_draft,near_tax
+near_tax_014,How do I amend a prior year tax return after receiving a late K-1?,synthetic_authored_draft,near_tax
+near_tax_015,Do sole proprietors need a separate EIN for quarterly sales tax?,synthetic_authored_draft,near_tax
+near_tax_016,Can I defer capital gains using a qualified opportunity zone fund?,synthetic_authored_draft,near_tax
+near_tax_017,Where do I enter my tax identification number for EU withholding?,synthetic_authored_draft,near_tax
+near_tax_018,What penalty applies for underpaying estimated self-employment taxes?,synthetic_authored_draft,near_tax
+near_branch_001,Which downtown branch has a notary public available on Fridays?,synthetic_authored_draft,near_branch
+near_branch_002,How do I book a private safe deposit box at the main vault?,synthetic_authored_draft,near_branch
+near_branch_003,Are drive-thru teller lanes open during bank holidays?,synthetic_authored_draft,near_branch
+near_branch_004,Do you still offer medallion signature guarantees for stock transfers?,synthetic_authored_draft,near_branch
+near_branch_005,What identification do I need to open a joint account in person?,synthetic_authored_draft,near_branch
+near_branch_006,Is there a coin-counting lobby machine at the Oak Street branch?,synthetic_authored_draft,near_branch
+near_branch_007,Can I schedule a wealth advisory appointment with a branch banker?,synthetic_authored_draft,near_branch
+near_branch_008,Where do I pick up a cashier's check ordered before noon today?,synthetic_authored_draft,near_branch
+near_branch_009,Does the branch lobby have wheelchair-accessible teller desks?,synthetic_authored_draft,near_branch
+near_branch_010,How late is the Saturday customer service counter open downtown?,synthetic_authored_draft,near_branch
+near_branch_011,Can I drop off sealed night-deposit bags after closing hours?,synthetic_authored_draft,near_branch
+near_branch_012,Do you validate garage parking tickets for branch visitors?,synthetic_authored_draft,near_branch
+near_branch_013,What proof of address is accepted for a walk-in minor savings account?,synthetic_authored_draft,near_branch
+near_branch_014,Can two trustees visit different branches to sign estate paperwork?,synthetic_authored_draft,near_branch
+near_branch_015,Is there a Spanish-speaking banker on duty at the midtown office?,synthetic_authored_draft,near_branch
+near_branch_016,How do I request paper copies of cancelled checks from the archive?,synthetic_authored_draft,near_branch
+near_branch_017,Do branches sell foreign banknotes for immediate walk-in pickup?,synthetic_authored_draft,near_branch
+near_branch_018,Can I surrender an old safe deposit key without closing my checking?,synthetic_authored_draft,near_branch
+near_branch_019,What appointment length should I book to set up a revocable trust?,synthetic_authored_draft,near_branch
+near_branch_020,Where can I get a physical bank reference letter stamped and signed?,synthetic_authored_draft,near_branch
