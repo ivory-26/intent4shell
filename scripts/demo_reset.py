@@ -84,6 +84,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"demo-reset: live policy reset returned HTTP {status}", file=sys.stderr)
             return 1
+    else:
+        print(
+            "demo-reset: skipped live policy overlay reset "
+            "(pass --api-url or set API_BASE_URL to reset a running backend)"
+        )
     return 0
 
 

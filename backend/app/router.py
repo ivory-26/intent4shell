@@ -487,6 +487,7 @@ class PolicyManager:
             )
 
     def reset(self, model: Literal["tuned", "baseline", "both"] = "tuned") -> None:
+        """Reset effective policy to base; ``_overlay_seq`` stays monotonic to avoid version reuse."""
         with self._lock:
             targets: tuple[ModelName, ...] = ("tuned", "baseline") if model == "both" else (model,)
             for name in targets:

@@ -134,7 +134,10 @@ class PredictionStore:
         coalesce_seconds: float = 1.5,
     ) -> None:
         self.db_path = db_path
-        self.journal_mode: Literal["DELETE", "WAL"] = journal_mode
+        normalized_mode = str(journal_mode).strip().upper()
+        if normalized_mode not in {"DELETE", "WAL"}:
+            raise ValueError(f"Unsupported SQLite journal_mode: {journal_mode!r}")
+        self.journal_mode: Literal["DELETE", "WAL"] = normalized_mode  # type: ignore[assignment]
         self.retention_days = retention_days
         self.coalesce_seconds = max(0.0, float(coalesce_seconds))
         self._lock = threading.Lock()
