@@ -8,6 +8,7 @@ import {
   Pencil,
   ShieldAlert,
   Terminal,
+  X,
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -94,6 +95,11 @@ export function VerdictStrip({
   const [selectedIntent, setSelectedIntent] = useState("");
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<"json" | "curl" | null>(null);
+  const [toastDismissed, setToastDismissed] = useState(false);
+
+  useEffect(() => {
+    setToastDismissed(false);
+  }, [feedback.status, feedback.message]);
 
   useEffect(() => {
     setOverrideOpen(false);
@@ -277,25 +283,36 @@ export function VerdictStrip({
                   {`stats: ${feedbackStats.confirms} confirm · ${feedbackStats.overrides} override`}
                 </span>
               ) : null}
-              {feedback.status === "saved" ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="rounded-[var(--radius-xs)] border border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] px-2 py-1 font-mono-code font-medium text-[var(--verdict-auto-fg)]"
-                >
-                  {feedback.message ?? "Feedback recorded"}
-                </div>
-              ) : null}
-              {feedback.status === "error" ? (
-                <div
-                  role="alert"
-                  className="rounded-[var(--radius-xs)] border border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] px-2 py-1 font-mono-code font-medium text-[var(--verdict-escalate-fg)]"
-                >
-                  {feedback.message ?? "Feedback submission failed"}
-                </div>
-              ) : null}
             </div>
           </div>
+
+          {!toastDismissed && (feedback.status === "saved" || feedback.status === "error") ? (
+            <div
+              role={feedback.status === "error" ? "alert" : "status"}
+              aria-live="polite"
+              className={cn(
+                "fixed right-4 bottom-4 z-50 flex max-w-sm items-center gap-2 rounded-[var(--radius-xs)] border px-3 py-2 font-mono-code text-[12px] font-medium",
+                feedback.status === "error"
+                  ? "border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] text-[var(--verdict-escalate-fg)]"
+                  : "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] text-[var(--verdict-auto-fg)]",
+              )}
+            >
+              <span>
+                {feedback.message ??
+                  (feedback.status === "error"
+                    ? "Feedback submission failed"
+                    : "Feedback recorded")}
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setToastDismissed(true)}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] hover:opacity-75 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
 
           {overrideOpen ? (
             <form

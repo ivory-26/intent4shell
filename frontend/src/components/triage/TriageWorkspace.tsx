@@ -327,14 +327,9 @@ export function TriageWorkspace() {
         </form>
 
         <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] pt-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
-              Scenario presets (docs/DEMO_SCRIPT.md)
-            </span>
-            <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
-              verify on val
-            </span>
-          </div>
+          <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
+            Scenario presets (docs/DEMO_SCRIPT.md)
+          </span>
           <div className="flex flex-wrap gap-1.5">
             {TRIAGE_PRESETS.map((preset) => {
               const selected = activePresetId === preset.id;
@@ -342,6 +337,7 @@ export function TriageWorkspace() {
                 <button
                   key={preset.id}
                   type="button"
+                  title={preset.provenanceLabel}
                   onClick={() => handlePresetClick(preset)}
                   className={cn(
                     "min-h-[44px] rounded-[var(--radius-xs)] border px-2.5 py-1.5 text-left text-xs cursor-pointer",
@@ -361,7 +357,7 @@ export function TriageWorkspace() {
                         : "text-[var(--ink-muted)]",
                     )}
                   >
-                    {preset.categoryLabel}
+                    {`${preset.categoryLabel} · ${preset.provenanceLabel}`}
                   </span>
                 </button>
               );
