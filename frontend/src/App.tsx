@@ -3,6 +3,7 @@ import * as m from "motion/react-m";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
 import { EmptyState, OfflineBanner } from "@/components/States";
+import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
 import type { HealthzResponse } from "@/lib/types";
 
@@ -181,7 +182,7 @@ export function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6"
       >
         <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
           <section
@@ -190,13 +191,19 @@ export function App() {
             aria-labelledby={`tab-${currentTab.id}`}
             className="flex flex-col gap-4"
           >
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
-              {currentTab.label}
-            </h1>
-            <EmptyState
-              title={`Scheduled for ${currentTab.issueRef}`}
-              description={currentTab.description}
-            />
+            {activeTab === "triage" ? (
+              <TriageWorkspace />
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+                  {currentTab.label}
+                </h1>
+                <EmptyState
+                  title={`Scheduled for ${currentTab.issueRef}`}
+                  description={currentTab.description}
+                />
+              </>
+            )}
           </section>
         </ErrorBoundary>
       </main>

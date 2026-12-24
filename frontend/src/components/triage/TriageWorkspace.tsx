@@ -1,0 +1,383 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Send } from "lucide-react";
+import * as m from "motion/react-m";
+import { EmptyState, ErrorState } from "@/components/States";
+import { CompareDiffStrip } from "@/components/triage/CompareDiffStrip";
+import { ProbabilityLedger } from "@/components/triage/ProbabilityLedger";
+import { RoutingPipelineSvg } from "@/components/triage/RoutingPipelineSvg";
+import {
+  VerdictStrip,
+  type FeedbackState,
+} from "@/components/triage/VerdictStrip";
+import {
+  ApiError,
+  compareMessage,
+  getLabelMap,
+  getPolicy,
+  routeMessage,
+  submitFeedback,
+} from "@/lib/api";
+import { TRIAGE_PRESETS, type TriagePreset } from "@/lib/triagePresets";
+import { cn } from "@/lib/utils";
+import type {
+  CompareResponse,
+  PolicyConfig,
+  RouteResponse,
+} from "@/lib/types";
+
+const MAX_TEXT_LEN = 2000;
+
+type RunMode = "tuned" | "compare";
+
+function TriageSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Routing message"
+      className="flex flex-col gap-3"
+    >
+      <div className="h-[132px] animate-pulse rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]" />
+      <div className="h-[118px] animate-pulse rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]" />
+      <div className="h-[146px] animate-pulse rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]" />
+    </div>
+  );
+}
+
+export function TriageWorkspace() {
+  const [text, setText] = useState("");
+  const [runMode, setRunMode] = useState<RunMode>("tuned");
+  const [policy, setPolicy] = useState<PolicyConfig | null>(null);
+  const [intentLabels, setIntentLabels] = useState<string[]>([]);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [routeResult, setRouteResult] = useState<RouteResponse | null>(null);
+  const [compareResult, setCompareResult] = useState<CompareResponse | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState>({ status: "idle" });
+
+  const abortRef = useRef<AbortController | null>(null);
+  const lastSubmittedRef = useRef<{ text: string; mode: RunMode } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getPolicy("tuned", { signal: controller.signal })
+      .then((res) => setPolicy(res.policy))
+      .catch(() => {
+        // Non-fatal: pipeline renders cleanly without policy thresholds
+      });
+    getLabelMap({ signal: controller.signal })
+      .then((map) => {
+        const labels = Object.values(map.id2label).sort((a, b) =>
+          a.localeCompare(b),
+        );
+        setIntentLabels(labels);
+      })
+      .catch(() => {
+        // Non-fatal: override selector still allows existing top3 labels if needed
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const executeRoute = useCallback(async (message: string, mode: RunMode) => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    lastSubmittedRef.current = { text: trimmed, mode };
+
+    setStatus("loading");
+    setErrorMessage(null);
+    setFeedback({ status: "idle" });
+
+    try {
+      if (mode === "compare") {
+        const res = await compareMessage(trimmed, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setCompareResult(res);
+        setRouteResult(res.tuned);
+      } else {
+        const res = await routeMessage(
+          { text: trimmed, model: "tuned" },
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setCompareResult(null);
+        setRouteResult(res);
+      }
+      setStatus("success");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (controller.signal.aborted) return;
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to route message. Check connection and try again.";
+      setErrorMessage(msg);
+      setStatus("error");
+    }
+  }, []);
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    void executeRoute(text, runMode);
+  };
+
+  const handlePresetClick = (preset: TriagePreset) => {
+    setActivePresetId(preset.id);
+    setText(preset.text);
+    void executeRoute(preset.text, runMode);
+  };
+
+  const handleModeChange = (nextMode: RunMode) => {
+    setRunMode(nextMode);
+    if (text.trim() && status === "success") {
+      void executeRoute(text, nextMode);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      if (text.trim()) {
+        void executeRoute(text, runMode);
+      }
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!routeResult) return;
+    setFeedback({ status: "submitting", type: "confirm" });
+    try {
+      const res = await submitFeedback({
+        request_id: routeResult.request_id,
+        feedback_type: "confirm",
+      });
+      setFeedback({
+        status: "saved",
+        type: "confirm",
+        persisted: res.persisted,
+        message: res.persisted
+          ? "Confirmed & persisted"
+          : "Confirmed (storage disabled)",
+      });
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "Failed to record confirmation.";
+      setFeedback({ status: "error", type: "confirm", message });
+    }
+  };
+
+  const handleOverride = async (correctedIntent: string, note: string) => {
+    if (!routeResult) return;
+    setFeedback({ status: "submitting", type: "override" });
+    try {
+      const res = await submitFeedback({
+        request_id: routeResult.request_id,
+        feedback_type: "override",
+        corrected_intent: correctedIntent,
+        ...(note ? { note } : {}),
+      });
+      setFeedback({
+        status: "saved",
+        type: "override",
+        persisted: res.persisted,
+        message: res.persisted
+          ? `Override saved (${correctedIntent})`
+          : `Override accepted (${correctedIntent})`,
+      });
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Failed to record override.";
+      setFeedback({ status: "error", type: "override", message });
+    }
+  };
+
+  const availableLabels =
+    intentLabels.length > 0
+      ? intentLabels
+      : routeResult
+        ? routeResult.top3.map((item) => item.intent)
+        : [];
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+      {/* Left 5 cols: Triage Composer */}
+      <div className="flex flex-col gap-3 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:col-span-5">
+        <div className="flex flex-col gap-1 border-b border-[var(--border-hairline)] pb-2.5">
+          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--ink-primary)] leading-tight">
+            Support Intent Triage
+          </h1>
+          <p className="text-xs text-[var(--ink-secondary)]">
+            Route a BANKING77 support message through the calibrated 3-gate precedence policy.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label
+                htmlFor="triage-message-input"
+                className="text-xs font-medium text-[var(--ink-primary)]"
+              >
+                Customer message
+              </label>
+              <span className="font-mono-code text-[12px] text-[var(--ink-muted)]">
+                {`${text.length} / ${MAX_TEXT_LEN}`}
+              </span>
+            </div>
+            <textarea
+              id="triage-message-input"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setActivePresetId(null);
+              }}
+              onKeyDown={handleKeyDown}
+              maxLength={MAX_TEXT_LEN}
+              placeholder="Describe a banking issue (Cmd/Ctrl+Enter to route)..."
+              rows={4}
+              className="min-h-[88px] w-full resize-y rounded-[var(--radius-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] md:min-h-[108px]"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Routing evaluation mode"
+            className="grid grid-cols-2 rounded-[var(--radius-xs)] border border-[var(--border-control)] bg-[var(--bg-subtle)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={runMode === "tuned"}
+              onClick={() => handleModeChange("tuned")}
+              className={cn(
+                "min-h-[44px] rounded-[var(--radius-xs)] px-3 text-xs font-medium cursor-pointer",
+                runMode === "tuned"
+                  ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent",
+              )}
+            >
+              Tuned
+            </button>
+            <button
+              type="button"
+              aria-pressed={runMode === "compare"}
+              onClick={() => handleModeChange("compare")}
+              className={cn(
+                "min-h-[44px] rounded-[var(--radius-xs)] px-3 text-xs font-medium cursor-pointer",
+                runMode === "compare"
+                  ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent",
+              )}
+            >
+              Compare Baseline
+            </button>
+          </div>
+
+          <m.button
+            type="submit"
+            whileTap={{ scale: 0.985 }}
+            disabled={!text.trim() || status === "loading"}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-xs)] border border-[var(--bg-inverse)] bg-[var(--bg-inverse)] px-4 text-sm font-medium text-[var(--ink-inverse)] cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+          >
+            {status === "loading" ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Send className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{status === "loading" ? "Routing..." : "Route message"}</span>
+          </m.button>
+        </form>
+
+        <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] pt-3">
+          <span className="text-[12px] font-medium text-[var(--ink-secondary)]">
+            Scenario presets
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {TRIAGE_PRESETS.map((preset) => {
+              const selected = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handlePresetClick(preset)}
+                  className={cn(
+                    "min-h-[44px] rounded-[var(--radius-xs)] border px-2.5 py-1.5 text-left text-xs cursor-pointer",
+                    selected
+                      ? "border-[var(--ink-primary)] bg-[var(--bg-inverse)] text-[var(--ink-inverse)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] hover:border-[var(--border-control)]",
+                  )}
+                >
+                  <span className="block font-medium leading-tight">
+                    {preset.shortLabel}
+                  </span>
+                  <span
+                    className={cn(
+                      "block font-mono-code text-[12px] leading-tight",
+                      selected
+                        ? "text-[var(--ink-inverse)] opacity-80"
+                        : "text-[var(--ink-muted)]",
+                    )}
+                  >
+                    {preset.categoryLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Right 7 cols: Live Output Stack */}
+      <div className="flex flex-col gap-3 lg:col-span-7">
+        {status === "idle" ? (
+          <EmptyState
+            title="Ready to route"
+            description="Enter a customer support message or choose one of the five scenario presets on the left to inspect calibrated confidence, 3-gate precedence, Top-3 intents, and baseline comparisons."
+          />
+        ) : null}
+
+        {status === "loading" ? <TriageSkeleton /> : null}
+
+        {status === "error" ? (
+          <ErrorState
+            title="Routing request failed"
+            message={errorMessage ?? "Unable to complete routing request."}
+            onRetry={() => {
+              const last = lastSubmittedRef.current;
+              if (last) void executeRoute(last.text, last.mode);
+            }}
+          />
+        ) : null}
+
+        {status === "success" && routeResult ? (
+          <>
+            <VerdictStrip
+              response={routeResult}
+              intentLabels={availableLabels}
+              feedback={feedback}
+              onConfirm={() => void handleConfirm()}
+              onOverride={(intent, note) => void handleOverride(intent, note)}
+            />
+            <RoutingPipelineSvg response={routeResult} policy={policy} />
+            <ProbabilityLedger response={routeResult} />
+            {runMode === "compare" && compareResult ? (
+              <CompareDiffStrip compare={compareResult} />
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
