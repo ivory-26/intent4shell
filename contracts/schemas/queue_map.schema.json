@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intent4shell.local/contracts/schemas/queue_map.schema.json",
+  "title": "Support queue and risk tier map (contract v1.0.0)",
+  "description": "Eight support queues, three risk tiers (HIGH, MEDIUM, LOW), and a 1:1 mapping from all 77 exact label strings to queue ids.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "contract_version",
+    "num_queues",
+    "num_labels",
+    "risk_tiers",
+    "queues",
+    "intent_to_queue",
+    "design_note",
+    "queue_map_sha256"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "contract_version": { "const": "1.0.0" },
+    "num_queues": { "const": 8 },
+    "num_labels": { "const": 77 },
+    "risk_tiers": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "enum": ["HIGH", "MEDIUM", "LOW"] }
+    },
+    "queues": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "risk_tier", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "name": { "type": "string", "minLength": 1 },
+          "risk_tier": { "enum": ["HIGH", "MEDIUM", "LOW"] },
+          "description": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "intent_to_queue": {
+      "type": "object",
+      "minProperties": 77,
+      "maxProperties": 77,
+      "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+    },
+    "design_note": { "type": "string", "minLength": 1 },
+    "queue_map_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 over UTF-8 canonical JSON of {intent_to_queue, queues sorted by id} with sorted keys and compact separators."
+    }
+  }
+}
