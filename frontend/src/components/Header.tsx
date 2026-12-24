@@ -9,7 +9,7 @@ export interface HeaderProps {
   healthStatus: "loading" | "ok" | "offline";
 }
 
-function shortSha(value?: string): string {
+function shortSha(value?: string | null): string {
   if (!value) return "—";
   return value.length > 10 ? value.slice(0, 10) : value;
 }

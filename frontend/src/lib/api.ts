@@ -5,6 +5,7 @@ import type {
   CompareResponse,
   FeedbackRequest,
   FeedbackResponse,
+  FeedbackStatsResponse,
   HealthzResponse,
   ModelKey,
   PolicyOverlay,
@@ -278,6 +279,23 @@ export async function submitFeedback(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     },
+    options,
+  );
+}
+
+export async function getFeedbackStats(
+  options?: RequestOptions,
+): Promise<FeedbackStatsResponse> {
+  if (getApiMode() === "mock") {
+    throw new ApiError({
+      status: 501,
+      code: "MOCK_MODE_READ_ONLY",
+      message: "Feedback stats require a live backend.",
+    });
+  }
+  return fetchJsonWithBackoff<FeedbackStatsResponse>(
+    `${getApiBaseUrl()}/v1/feedback/stats`,
+    { method: "GET" },
     options,
   );
 }
