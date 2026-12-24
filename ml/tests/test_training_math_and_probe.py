@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from ml.src.contracts_io import atomic_write_json
 from ml.src.eval_metrics import (
     compute_classification_metrics,
     compute_ece_equal_width,
@@ -20,6 +21,12 @@ from ml.src.eval_metrics import (
     select_label_smoothing_from_auroc,
 )
 from ml.src.oos_probe import check_probe_train_overlap, load_oos_probe, split_oos_probe
+from ml.src.splits import (
+    EXPECTED_TEST_COUNT,
+    EXPECTED_TRAIN_COUNT,
+    build_compact_splits_contract,
+    build_splits_manifest,
+)
 from ml.src.train_optim import (
     build_llrd_param_group_specs,
     compute_lr_multiplier,
@@ -28,6 +35,7 @@ from ml.src.train_reports import build_training_log_report
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROBE_PATH = REPO_ROOT / "ml" / "probes" / "oos_probe.csv"
+SPLITS_SCHEMA_PATH = REPO_ROOT / "contracts" / "splits.schema.json"
 TRAINING_LOG_SCHEMA = REPO_ROOT / "contracts" / "schemas" / "training_log.schema.json"
 TRAIN_FOLD_SCRIPT = REPO_ROOT / "ml" / "src" / "train_fold.py"
 
@@ -214,7 +222,24 @@ def test_training_log_report_schema_and_duplicate_key_rejection() -> None:
         )
 
 
-def test_train_fold_dry_run_cli_all_rungs() -> None:
+def test_train_fold_dry_run_cli_all_rungs(tmp_path: Path) -> None:
+    base, remainder = divmod(EXPECTED_TRAIN_COUNT, 77)
+    labels = [cls for cls in range(77) for _ in range(base + (1 if cls < remainder else 0))]
+    full_manifest, _fit, _val = build_splits_manifest(
+        labels,
+        EXPECTED_TEST_COUNT,
+        generated_at="2026-12-24T00:00:00Z",
+        generated_by="test-fixture",
+        schema_path=SPLITS_SCHEMA_PATH,
+    )
+    compact_contract = build_compact_splits_contract(
+        full_manifest, generated_at=None, schema_path=SPLITS_SCHEMA_PATH
+    )
+    splits_path = tmp_path / "splits.json"
+    contract_path = tmp_path / "contracts_splits.json"
+    atomic_write_json(splits_path, full_manifest)
+    atomic_write_json(contract_path, compact_contract)
+
     for cfg_name in (
         "rung0_vanilla.yaml",
         "rung1_llrd_ls.yaml",
@@ -228,6 +253,10 @@ def test_train_fold_dry_run_cli_all_rungs() -> None:
                 str(TRAIN_FOLD_SCRIPT),
                 "--config",
                 str(REPO_ROOT / "ml" / "configs" / cfg_name),
+                "--splits-path",
+                str(splits_path),
+                "--contract-path",
+                str(contract_path),
                 "--dry-run",
             ],
             capture_output=True,

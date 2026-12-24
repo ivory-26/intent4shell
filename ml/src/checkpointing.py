@@ -49,8 +49,9 @@ def _atomic_torch_save(target: Path, payload: dict[str, Any]) -> str:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
-        torch.save(payload, tmp_path)
-        with tmp_path.open("rb") as fh:
+        with tmp_path.open("wb") as fh:
+            torch.save(payload, fh)
+            fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp_path, target)
     except Exception:
