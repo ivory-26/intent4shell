@@ -41,7 +41,7 @@ from ml.src.splits import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LABEL_MAP_PATH = REPO_ROOT / "contracts" / "label_map.json"
 QUEUE_MAP_PATH = REPO_ROOT / "contracts" / "queue_map.json"
-SPLITS_TEMPLATE_PATH = REPO_ROOT / "contracts" / "splits.json"
+SPLITS_CONTRACT_PATH = REPO_ROOT / "contracts" / "splits.json"
 SPLITS_SCHEMA_PATH = REPO_ROOT / "contracts" / "splits.schema.json"
 BANKING77_CFG_PATH = REPO_ROOT / "ml" / "configs" / "banking77.yaml"
 INGEST_CFG_PATH = REPO_ROOT / "ml" / "configs" / "ingest.yaml"
@@ -148,12 +148,58 @@ def test_configs_validate_and_reject_invalid_values() -> None:
     with pytest.raises(ContractValidationError, match="evaluation_only"):
         validate_ingest_config(bad_i)
 
+    bad_overwrite = copy.deepcopy(b_cfg)
+    bad_overwrite["paths"]["splits_out"] = "contracts/splits.json"
+    with pytest.raises(ContractValidationError, match="must not overwrite"):
+        validate_banking77_config(bad_overwrite)
 
-def test_splits_template_passes_pending_only_and_fails_complete() -> None:
-    template = load_json(SPLITS_TEMPLATE_PATH)
-    validate_splits_manifest(template, schema_path=SPLITS_SCHEMA_PATH, require_complete=False)
+    bad_alt_overwrite = copy.deepcopy(b_cfg)
+    bad_alt_overwrite["paths"]["splits_out"] = "/tmp/contracts/splits.json"
+    with pytest.raises(ContractValidationError, match="never point to tracked"):
+        validate_banking77_config(bad_alt_overwrite)
+
+
+def test_pending_compact_contract_passes_only_without_require_complete() -> None:
+    tracked = load_json(SPLITS_CONTRACT_PATH)
+    # Tracked contract must always remain compact (IDs null) and valid against v1.1.0 schema.
+    validate_splits_manifest(
+        tracked,
+        schema_path=SPLITS_SCHEMA_PATH,
+        require_complete=False,
+        manifest_form="compact",
+    )
+    # Synthetic pending copy must fail require_complete=True and manifest_form='complete'.
+    pending = copy.deepcopy(tracked)
+    pending["status"] = "pending_data_audit"
+    pending["split_manifest_sha256"] = None
+    pending["folds"]["fold_assignment_sha256"] = None
+    for role_name in ("val", "train_fit", "test"):
+        pending["roles"][role_name]["ids"] = None
+        pending["roles"][role_name]["ids_sha256"] = None
+    for fold_entry in pending["folds"]["folds"]:
+        fold_entry["ids"] = None
+        fold_entry["ids_sha256"] = None
+
+    validate_splits_manifest(
+        pending,
+        schema_path=SPLITS_SCHEMA_PATH,
+        require_complete=False,
+        manifest_form="compact",
+    )
     with pytest.raises(SplitValidationError, match="must be 'complete'"):
-        validate_splits_manifest(template, schema_path=SPLITS_SCHEMA_PATH, require_complete=True)
+        validate_splits_manifest(
+            pending,
+            schema_path=SPLITS_SCHEMA_PATH,
+            require_complete=True,
+            manifest_form="compact",
+        )
+    with pytest.raises(SplitValidationError, match="requires status='complete'"):
+        validate_splits_manifest(
+            pending,
+            schema_path=SPLITS_SCHEMA_PATH,
+            require_complete=False,
+            manifest_form="complete",
+        )
 
 
 def test_tiny_stratified_split_indices_deterministic() -> None:

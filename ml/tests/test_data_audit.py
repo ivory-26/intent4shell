@@ -138,6 +138,7 @@ def test_run_audit_end_to_end_reproducible_and_atomic(tmp_path: Path) -> None:
 
     out1_s = tmp_path / "r1" / "splits.json"
     out1_r = tmp_path / "r1" / "audit.json"
+    compact_contract = tmp_path / "contracts" / "splits.json"
     out2_s = tmp_path / "r2" / "splits.json"
     out2_r = tmp_path / "r2" / "audit.json"
 
@@ -145,6 +146,7 @@ def test_run_audit_end_to_end_reproducible_and_atomic(tmp_path: Path) -> None:
         BANKING77_CFG_PATH,
         splits_out=out1_s,
         report_out=out1_r,
+        write_compact_contract=compact_contract,
         base_dir=REPO_ROOT,
         generated_at="2026-12-24T01:00:00Z",
         metadata_fetcher=fake_meta,
@@ -156,6 +158,7 @@ def test_run_audit_end_to_end_reproducible_and_atomic(tmp_path: Path) -> None:
         BANKING77_CFG_PATH,
         splits_out=out2_s,
         report_out=out2_r,
+        verify_contract=compact_contract,
         base_dir=REPO_ROOT,
         generated_at="2026-12-24T02:00:00Z",
         metadata_fetcher=fake_meta,
@@ -164,7 +167,13 @@ def test_run_audit_end_to_end_reproducible_and_atomic(tmp_path: Path) -> None:
         length_encoder=fake_lengths,
     )
 
-    validate_splits_manifest(m1, schema_path=SPLITS_SCHEMA_PATH)
+    validate_splits_manifest(m1, schema_path=SPLITS_SCHEMA_PATH, manifest_form="complete")
+    validate_splits_manifest(
+        load_json(compact_contract), schema_path=SPLITS_SCHEMA_PATH, manifest_form="compact"
+    )
+    assert r1["splits"]["verified_against_contract"] is False
+    assert r2["splits"]["verified_against_contract"] is True
+    assert r2["checks"]["contract_hashes_verified"] is True
     assert m1["split_manifest_sha256"] == m2["split_manifest_sha256"]
     assert m1["folds"] == m2["folds"]
     assert r1["splits"]["hashes"] == r2["splits"]["hashes"]
@@ -196,6 +205,7 @@ def test_run_audit_end_to_end_reproducible_and_atomic(tmp_path: Path) -> None:
             BANKING77_CFG_PATH,
             splits_out=sentinel_path,
             report_out=tmp_path / "protected" / "audit.json",
+            verify_contract=compact_contract,
             base_dir=REPO_ROOT,
             metadata_fetcher=bad_meta,
             train_reader=_mock_train_data,
