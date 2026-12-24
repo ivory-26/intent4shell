@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "status": "pending_data_audit",
+  "dataset": {
+    "id": "PolyAI/banking77",
+    "revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
+    "license": "CC-BY-4.0",
+    "num_labels": 77,
+    "source_splits": {
+      "train": 10003,
+      "test": 3080
+    }
+  },
+  "seed": 42,
+  "protocol": {
+    "method": "stratified_holdout",
+    "source_split": "train",
+    "stratify_column": "label",
+    "shuffle": true,
+    "train_fraction": 0.9,
+    "val_fraction": 0.1,
+    "expected_counts": {
+      "train": 10003,
+      "train_fit": 9003,
+      "val": 1000,
+      "test": 3080
+    }
+  },
+  "roles": {
+    "val": {
+      "role": "selection",
+      "source_split": "train",
+      "size_expected": 1000,
+      "allowed_uses": [
+        "fold_selection",
+        "soup_selection",
+        "epoch_choice",
+        "int8_parity_gate",
+        "preset_verification",
+        "optimism_check"
+      ],
+      "forbidden_uses": [
+        "training",
+        "calibration_fitting",
+        "threshold_fitting",
+        "energy_threshold_fitting",
+        "headline_reporting"
+      ],
+      "ids": null,
+      "ids_sha256": null
+    },
+    "train_fit": {
+      "role": "oof_fit",
+      "source_split": "train",
+      "size_expected": 9003,
+      "allowed_uses": [
+        "model_training",
+        "oof_calibration",
+        "oof_threshold_fitting",
+        "oof_energy_quantile",
+        "error_taxonomy",
+        "noisy_label_audit",
+        "augmentation"
+      ],
+      "forbidden_uses": [
+        "test_access",
+        "headline_reporting"
+      ],
+      "ids": null,
+      "ids_sha256": null
+    },
+    "test": {
+      "role": "sealed_test",
+      "source_split": "test",
+      "size_expected": 3080,
+      "allowed_uses": [
+        "single_reporting_pass_after_freeze"
+      ],
+      "forbidden_uses": [
+        "training",
+        "early_stopping",
+        "model_selection",
+        "soup_selection",
+        "epoch_choice",
+        "calibration_fitting",
+        "threshold_fitting",
+        "energy_threshold_fitting",
+        "int8_parity_gate",
+        "preset_selection",
+        "augmentation",
+        "any_tuning",
+        "noisy_label_audit"
+      ],
+      "ids": null,
+      "ids_sha256": null
+    }
+  },
+  "folds": {
+    "n_folds": 5,
+    "method": "StratifiedKFold",
+    "seed": 42,
+    "source_split": "train_fit",
+    "stratify_column": "label",
+    "fold_assignment_sha256": null,
+    "folds": [
+      {
+        "fold": 0,
+        "ids": null,
+        "ids_sha256": null
+      },
+      {
+        "fold": 1,
+        "ids": null,
+        "ids_sha256": null
+      },
+      {
+        "fold": 2,
+        "ids": null,
+        "ids_sha256": null
+      },
+      {
+        "fold": 3,
+        "ids": null,
+        "ids_sha256": null
+      },
+      {
+        "fold": 4,
+        "ids": null,
+        "ids_sha256": null
+      }
+    ]
+  },
+  "split_manifest_sha256": null,
+  "generated_at": null,
+  "generated_by": "placeholder frozen by contracts v1.0.0; exact row IDs and hashes are filled by the ML lane data-audit issue (#2)"
+}

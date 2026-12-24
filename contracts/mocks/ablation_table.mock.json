@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T12:00:00Z",
+  "git_sha": "0000000000000000000000000000000000000000",
+  "split": {
+    "name": "val",
+    "role": "selection",
+    "n": 1000,
+    "source": "PolyAI/banking77 train (stratified 90/10, seed 42)"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 42,
+  "provenance": "illustrative",
+  "rows": [
+    {
+      "rung": 0,
+      "name": "Vanilla fine-tune (Rung 0, raw softmax)",
+      "additions": [],
+      "config_path": "ml/configs/rung0_vanilla.yaml",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "pending",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": 0.912,
+        "accuracy_top3": 0.984,
+        "macro_f1": 0.905,
+        "weighted_f1": 0.913,
+        "ece15": 0.045,
+        "nll": 0.32
+      },
+      "samples": {
+        "n_train": 9003,
+        "n_eval": 1000
+      },
+      "notes": "Illustrative placeholder values only; pending real run output."
+    },
+    {
+      "rung": 1,
+      "name": "Rung 1 - LLRD, cosine schedule, label smoothing",
+      "additions": [
+        "LLRD (decay 0.90, head LR 2e-5 to 3e-5)",
+        "cosine schedule with 8-10% warmup",
+        "label smoothing 0.05"
+      ],
+      "config_path": "ml/configs/rung1_llrd_ls.yaml",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "pending",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": 0.9185,
+        "accuracy_top3": 0.986,
+        "macro_f1": 0.912,
+        "weighted_f1": 0.919,
+        "ece15": 0.032,
+        "nll": 0.265
+      },
+      "samples": {
+        "n_train": 9003,
+        "n_eval": 1000
+      },
+      "notes": "Illustrative placeholder values only; pending real run output."
+    },
+    {
+      "rung": 2,
+      "name": "Rung 2 - R-Drop",
+      "additions": [
+        "R-Drop: 0.5*(CE1+CE2) + (alpha/2)*KL_sym(p1||p2), alpha in {0.5, 1.0}"
+      ],
+      "config_path": "ml/configs/rung2_rdrop.yaml",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "pending",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": 0.922,
+        "accuracy_top3": 0.9875,
+        "macro_f1": 0.916,
+        "weighted_f1": 0.9225,
+        "ece15": 0.028,
+        "nll": 0.248
+      },
+      "samples": {
+        "n_train": 9003,
+        "n_eval": 1000
+      },
+      "notes": "Illustrative placeholder values only; pending real run output."
+    },
+    {
+      "rung": 3,
+      "name": "Rung 3 - Mild class weighting",
+      "additions": [
+        "mild class weighting 1/sqrt(count) or light focal loss"
+      ],
+      "config_path": "ml/configs/rung3_classweight.yaml",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "pending",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": 0.923,
+        "accuracy_top3": 0.988,
+        "macro_f1": 0.919,
+        "weighted_f1": 0.924,
+        "ece15": 0.026,
+        "nll": 0.242
+      },
+      "samples": {
+        "n_train": 9003,
+        "n_eval": 1000
+      },
+      "notes": "Illustrative placeholder values only; pending real run output."
+    },
+    {
+      "rung": 4,
+      "name": "Rung 4 - Train-fold noise augmentation",
+      "additions": [
+        "train-fold-only noise augmentation (10-15% of training rows per fold; labels unchanged)",
+        "typo/keyboard-neighbor swap, contraction/expansion, dropped punctuation"
+      ],
+      "config_path": "ml/configs/rung4_aug.yaml",
+      "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "pending",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": 0.925,
+        "accuracy_top3": 0.9885,
+        "macro_f1": 0.921,
+        "weighted_f1": 0.9255,
+        "ece15": 0.024,
+        "nll": 0.236
+      },
+      "samples": {
+        "n_train": 9003,
+        "n_eval": 1000
+      },
+      "notes": "Illustrative placeholder values only; pending real run output."
+    },
+    {
+      "rung": 5,
+      "name": "Rung 5 - SupCon auxiliary loss",
+      "additions": [
+        "SupCon auxiliary loss"
+      ],
+      "config_path": "ml/configs/rung5_supcon.yaml",
+      "config_sha256": null,
+      "status": "not_run",
+      "split": "val",
+      "metrics": {
+        "accuracy_top1": null,
+        "accuracy_top3": null,
+        "macro_f1": null,
+        "weighted_f1": null,
+        "ece15": null,
+        "nll": null
+      },
+      "notes": "Not run (skipped per locked plan); no metrics reported."
+    }
+  ],
+  "baseline": {
+    "rung": 0,
+    "name": "Vanilla fine-tune (Rung 0, raw softmax)",
+    "config_path": "ml/configs/rung0_vanilla.yaml",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "tuned": {
+    "rung": 4,
+    "name": "Rung 4 - Train-fold noise augmentation",
+    "config_path": "ml/configs/rung4_aug.yaml",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "winner": {
+    "selected_rung": 4,
+    "selected_name": "Rung 4 - Train-fold noise augmentation",
+    "selection_split": "val",
+    "rule": "Best val Macro-F1 without ECE regression; illustrative placeholder only.",
+    "notes": "Illustrative shape only; not a real selection result."
+  }
+}

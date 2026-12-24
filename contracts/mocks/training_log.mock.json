@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T12:00:00Z",
+  "git_sha": "0000000000000000000000000000000000000000",
+  "split": {
+    "name": "train_fit",
+    "role": "5-fold training and OOF",
+    "n": 9003,
+    "source": "PolyAI/banking77 train (stratified 90/10, seed 42)"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 42,
+  "provenance": "illustrative",
+  "entries": [
+    {
+      "rung": 0,
+      "fold": 0,
+      "epoch": 1,
+      "train_loss": 0.8421,
+      "val_loss": 0.715,
+      "val_acc": 0.814,
+      "lr": 0.00002,
+      "epoch_time_s": 31.4,
+      "gpu": "Kaggle T4 x2 (placeholder)",
+      "seed": 42,
+      "config_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "wall_time_s": 42.7,
+      "params": {
+        "total": 67012685,
+        "trainable": 67012685
+      }
+    },
+    {
+      "rung": 0,
+      "fold": 0,
+      "epoch": 2,
+      "train_loss": 0.6032,
+      "val_loss": 0.562,
+      "val_acc": 0.861,
+      "lr": 0.0000115,
+      "epoch_time_s": 31.1,
+      "gpu": "Kaggle T4 x2 (placeholder)",
+      "seed": 42,
+      "config_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "wall_time_s": 85.3,
+      "params": {
+        "total": 67012685,
+        "trainable": 67012685
+      }
+    }
+  ],
+  "runs": [
+    {
+      "rung": 0,
+      "fold": 0,
+      "config_path": "ml/configs/rung0_vanilla.yaml",
+      "config_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "seed": 42,
+      "gpu": "Kaggle T4 x2 (placeholder)",
+      "status": "pending",
+      "epochs_completed": 2,
+      "wall_time_s": 85.3,
+      "best_epoch": 2,
+      "best_val_loss": 0.562,
+      "notes": "Illustrative shape only; replace with real training run output."
+    }
+  ]
+}

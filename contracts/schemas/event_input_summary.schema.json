@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "SplitInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string" },
+        "n": { "type": "integer", "minimum": 0 },
+        "source": { "type": "string" },
+        "ids_sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "CountByRiskTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": { "type": "integer", "minimum": 0 },
+        "MEDIUM": { "type": "integer", "minimum": 0 },
+        "LOW": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ColumnMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "id", "label"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "id": { "type": ["string", "null"] },
+        "label": { "type": ["string", "null"] },
+        "ignored_columns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "ActionCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["AUTO_ROUTE", "AGENT_ASSIST", "HUMAN_ESCALATE"],
+      "properties": {
+        "AUTO_ROUTE": { "type": "integer", "minimum": 0 },
+        "AGENT_ASSIST": { "type": "integer", "minimum": 0 },
+        "HUMAN_ESCALATE": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ConfidenceQuantiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["p50", "p90", "p95", "p99"],
+      "properties": {
+        "p50": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p90": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p95": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p99": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "LabelMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["matched", "unmatched", "label_valid_false"],
+      "properties": {
+        "matched": { "type": "integer", "minimum": 0 },
+        "unmatched": { "type": "integer", "minimum": 0 },
+        "label_valid_false": { "type": "integer", "minimum": 0 },
+        "labels_present": { "type": "boolean" }
+      }
+    },
+    "ScoredMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accuracy_top1",
+        "accuracy_top3",
+        "macro_f1",
+        "weighted_f1",
+        "ece15",
+        "auto_route_precision",
+        "coverage"
+      ],
+      "properties": {
+        "accuracy_top1": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "accuracy_top3": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "macro_f1": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "weighted_f1": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "ece15": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "auto_route_precision": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "coverage": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_version",
+    "generated_at",
+    "git_sha",
+    "split",
+    "config_sha256",
+    "seed",
+    "provenance",
+    "source",
+    "used_for_training",
+    "received_at",
+    "file_name",
+    "file_sha256",
+    "format",
+    "n",
+    "n_errors",
+    "column_mapping",
+    "model",
+    "model_version",
+    "policy_version",
+    "runtime_used",
+    "actions",
+    "tiers",
+    "queues",
+    "confidence_quantiles",
+    "review_rate",
+    "label_match"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "contract_version": { "const": "1.0.0" },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "git_sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "split": { "$ref": "#/$defs/SplitInfo" },
+    "config_sha256": { "$ref": "#/$defs/Sha256" },
+    "seed": { "type": "integer" },
+    "provenance": {
+      "type": "string",
+      "enum": ["measured_event_day_input", "illustrative"]
+    },
+    "source": { "const": "event_day_input" },
+    "used_for_training": { "const": false },
+    "received_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "file_name": { "type": "string", "minLength": 1 },
+    "file_sha256": { "$ref": "#/$defs/Sha256" },
+    "format": { "type": "string", "enum": ["csv", "tsv", "json"] },
+    "n": { "type": "integer", "minimum": 0 },
+    "n_errors": { "type": "integer", "minimum": 0 },
+    "column_mapping": { "$ref": "#/$defs/ColumnMapping" },
+    "model": { "type": "string", "enum": ["tuned", "baseline"] },
+    "model_version": { "type": "string", "minLength": 1 },
+    "policy_version": { "type": "string", "minLength": 1 },
+    "runtime_used": { "type": "string", "minLength": 1 },
+    "actions": { "$ref": "#/$defs/ActionCounts" },
+    "tiers": { "$ref": "#/$defs/CountByRiskTier" },
+    "queues": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "confidence_quantiles": { "$ref": "#/$defs/ConfidenceQuantiles" },
+    "review_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "label_match": { "$ref": "#/$defs/LabelMatch" },
+    "scored": {
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/ScoredMetrics" }
+      ]
+    }
+  }
+}

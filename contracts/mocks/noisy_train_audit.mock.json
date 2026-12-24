@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "generated_at": "2026-12-24T12:00:00Z",
+  "git_sha": "0000000000000000000000000000000000000000",
+  "split": {
+    "name": "train_fit",
+    "role": "OOF audit (5-fold, seed 42)",
+    "n": 9003,
+    "source": "PolyAI/banking77 train"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 42,
+  "provenance": "illustrative",
+  "status": "audited_no_downweighting",
+  "inspected_top_fraction": 0.03,
+  "downweight_factor_range": {
+    "min": 0.3,
+    "max": 0.5
+  },
+  "candidates_inspected": [
+    {
+      "sample_id": "tf_placeholder_0001",
+      "text_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "true_intent": "card_not_working",
+      "predicted_intent": "contactless_not_working",
+      "oof_loss": 2.63,
+      "genuine_suspected_mislabel": false,
+      "downweight": null,
+      "note": "Ambiguous phrasing; both intents are plausible, kept as a genuine hard example."
+    },
+    {
+      "sample_id": "tf_placeholder_0002",
+      "text_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "true_intent": "Refund_not_showing_up",
+      "predicted_intent": "request_refund",
+      "oof_loss": 2.41,
+      "genuine_suspected_mislabel": false,
+      "downweight": null,
+      "note": "Refund status versus refund request phrasing; label is plausible, not flagged."
+    },
+    {
+      "sample_id": "tf_placeholder_0003",
+      "text_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "true_intent": "pending_card_payment",
+      "predicted_intent": "pending_top_up",
+      "oof_loss": 2.17,
+      "genuine_suspected_mislabel": false,
+      "downweight": null,
+      "note": "Hard cross-queue confusion; no clear label error found on inspection."
+    },
+    {
+      "sample_id": "tf_placeholder_0004",
+      "text_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "true_intent": "pin_blocked",
+      "predicted_intent": "change_pin",
+      "oof_loss": 1.96,
+      "genuine_suspected_mislabel": true,
+      "downweight": null,
+      "note": "Suspected label noise (text reads like a PIN change request); inspected only and left at full weight under the audit-only outcome."
+    }
+  ],
+  "summary": {
+    "n_inspected": 4,
+    "n_suspected": 1,
+    "n_downweighted": 0
+  },
+  "treatment_control_delta": {
+    "split": "val",
+    "metric": "accuracy_top1",
+    "control_value": null,
+    "treatment_value": null,
+    "delta": null,
+    "ci_low": null,
+    "ci_high": null,
+    "conclusion": "not_run: audit-only outcome with no downweighting applied; no treatment/control comparison was run."
+  },
+  "guardrails": {
+    "tail_class_recall_delta": null,
+    "high_tier_recall_delta": null
+  },
+  "notes": "Illustrative shape only; placeholder candidates and null deltas, not a real audit result."
+}

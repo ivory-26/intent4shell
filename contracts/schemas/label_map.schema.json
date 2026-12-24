@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intent4shell.local/contracts/schemas/label_map.schema.json",
+  "title": "BANKING77 label map (contract v1.0.0)",
+  "description": "Exact HuggingFace ClassLabel names for PolyAI/banking77 in index order. Strings must never be normalized; Refund_not_showing_up and reverted_card_payment? keep their exact spelling.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "contract_version",
+    "num_labels",
+    "dataset",
+    "dataset_revision",
+    "label_order_source",
+    "id2label",
+    "label2id",
+    "label_map_sha256"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "contract_version": { "const": "1.0.0" },
+    "num_labels": { "const": 77 },
+    "dataset": { "const": "PolyAI/banking77" },
+    "dataset_revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Pinned HuggingFace dataset revision SHA."
+    },
+    "label_order_source": { "type": "string", "minLength": 1 },
+    "raw_label_strings_policy": { "type": "string", "minLength": 1 },
+    "id2label": {
+      "type": "object",
+      "minProperties": 77,
+      "maxProperties": 77,
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "label2id": {
+      "type": "object",
+      "minProperties": 77,
+      "maxProperties": 77,
+      "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 76 }
+    },
+    "label_map_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 over UTF-8 canonical JSON of id2label: json.dumps(id2label, sort_keys=True, separators=(',', ':'), ensure_ascii=False)."
+    }
+  }
+}

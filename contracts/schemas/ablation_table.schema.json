@@ -1,0 +1,289 @@
+{
+  "$defs": {
+    "split": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "rungMetrics": {
+      "type": "object",
+      "properties": {
+        "accuracy_top1": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accuracy_top3": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "macro_f1": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "weighted_f1": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ece15": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "nll": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "accuracy_top1",
+        "accuracy_top3",
+        "macro_f1",
+        "weighted_f1",
+        "ece15",
+        "nll"
+      ],
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "sampleCounts": {
+      "type": "object",
+      "properties": {
+        "n_train": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "n_eval": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "rungRow": {
+      "type": "object",
+      "properties": {
+        "rung": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "additions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "config_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "measured",
+            "not_run",
+            "pending"
+          ]
+        },
+        "split": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metrics": {
+          "$ref": "#/$defs/rungMetrics"
+        },
+        "samples": {
+          "$ref": "#/$defs/sampleCounts"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rung",
+        "name",
+        "additions",
+        "config_path",
+        "config_sha256",
+        "status",
+        "split",
+        "metrics"
+      ],
+      "additionalProperties": false
+    },
+    "modelRef": {
+      "type": "object",
+      "properties": {
+        "rung": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "name": {
+          "type": "string"
+        },
+        "config_path": {
+          "type": "string"
+        },
+        "config_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "rung"
+      ],
+      "additionalProperties": false
+    },
+    "winner": {
+      "type": "object",
+      "properties": {
+        "selected_rung": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "selected_name": {
+          "type": "string"
+        },
+        "selection_split": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "selected_rung"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "git_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "split": {
+      "$ref": "#/$defs/split"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "provenance": {
+      "type": "string",
+      "enum": [
+        "measured",
+        "projected",
+        "illustrative"
+      ]
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "$ref": "#/$defs/rungRow"
+      }
+    },
+    "baseline": {
+      "$ref": "#/$defs/modelRef"
+    },
+    "tuned": {
+      "$ref": "#/$defs/modelRef"
+    },
+    "winner": {
+      "$ref": "#/$defs/winner"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_version",
+    "generated_at",
+    "git_sha",
+    "split",
+    "config_sha256",
+    "seed",
+    "provenance",
+    "rows"
+  ],
+  "additionalProperties": false
+}

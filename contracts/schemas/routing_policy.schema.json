@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RoutingPolicy",
+  "description": "Routing policy contract for IntentFit / intent4shell v1.0.0. Validates both the illustrative template at contracts/routing_policy.json and the fitted per-model runtime policies at artifacts/policy/routing_policy.{tuned,baseline}.json. The illustrative template keeps reported_oof_metrics_per_tier values null and split_manifest_sha256 null; fitted policies carry measured OOF metrics and a 64-hex split manifest SHA-256. Semantic invariants not expressible with the allowed declarative keywords: per tier assist_min_p1 <= auto_min_p1; policies are applied with the exact decision precedence in docs/CONTRACTS.md section 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "model_version",
+    "calibration",
+    "oos_guardrail",
+    "cost_matrix",
+    "tier_thresholds",
+    "cross_queue_check",
+    "reported_oof_metrics_per_tier",
+    "splits",
+    "cost_tier_source",
+    "threshold_tier_source"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version of this document envelope."
+    },
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Frozen contract version."
+    },
+    "model_version": {
+      "type": "string",
+      "pattern": "^(tuned|baseline|template)-[A-Za-z0-9._-]+$",
+      "description": "Model or template identifier: template-v1.0.0 for the illustrative template; fitted policies use tuned-* or baseline-* (for example tuned-rung4 or baseline-rung0)."
+    },
+    "provenance": {
+      "type": "string",
+      "enum": ["illustrative", "measured", "projected"],
+      "description": "Provenance of numeric values in this document; the template is illustrative, fitted policies are measured."
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "temperature", "fit_source", "fit_split"],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["temperature"]
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 20.0,
+          "description": "Temperature T for p = softmax(z / T); bounds 0.05..20."
+        },
+        "fit_source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Calibration fit source: 'oof' for 5-fold OOF on train_fit (or the documented LOFO-soup OOF variant when a soup ships)."
+        },
+        "fit_split": {
+          "type": "string",
+          "const": "train_fit"
+        }
+      },
+      "description": "Temperature-scaling calibration fitted on OOF predictions from train_fit (never val or test)."
+    },
+    "oos_guardrail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "method", "energy_temperature", "energy_threshold", "threshold_quantile", "fit_split"],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["energy"]
+        },
+        "energy_temperature": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 20.0,
+          "description": "Temperature T_e in E = -T_e * ln(sum(exp(z_i / T_e))) computed on raw logits; default 1.0."
+        },
+        "energy_threshold": {
+          "type": "number",
+          "description": "OOS flag threshold: flagged when E > energy_threshold (strict)."
+        },
+        "threshold_quantile": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Quantile of OOF energy on train_fit used to set energy_threshold; default 0.95."
+        },
+        "fit_split": {
+          "type": "string",
+          "const": "train_fit"
+        }
+      },
+      "description": "Energy-based OOS guardrail. Energy uses raw logits with temperature T_e and is higher for more OOS-like inputs."
+    },
+    "cost_matrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wrong_auto_route", "missed_oos_auto_route", "unnecessary_agent_assist", "unnecessary_human_escalate"],
+      "properties": {
+        "wrong_auto_route": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["HIGH", "MEDIUM", "LOW"],
+          "properties": {
+            "HIGH": {"$ref": "#/$defs/cost"},
+            "MEDIUM": {"$ref": "#/$defs/cost"},
+            "LOW": {"$ref": "#/$defs/cost"}
+          },
+          "description": "Cost charged to a wrong AUTO_ROUTE indexed by the TRUE queue's risk tier."
+        },
+        "missed_oos_auto_route": {"$ref": "#/$defs/cost"},
+        "unnecessary_agent_assist": {"$ref": "#/$defs/cost"},
+        "unnecessary_human_escalate": {"$ref": "#/$defs/cost"}
+      },
+      "description": "Cost matrix in cost units (one unit = one unnecessary agent/human touch); each cost is bounded 0..100."
+    },
+    "tier_thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": {"$ref": "#/$defs/tierThresholds"},
+        "MEDIUM": {"$ref": "#/$defs/tierThresholds"},
+        "LOW": {"$ref": "#/$defs/tierThresholds"}
+      },
+      "description": "Decision gates per risk tier. Risk tiers are exactly HIGH, MEDIUM, LOW. Semantic invariant (not expressible declaratively): assist_min_p1 <= auto_min_p1 for each tier."
+    },
+    "cross_queue_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "max_margin_for_dual_intent_flag", "escalate_if_either_queue_high_risk"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "max_margin_for_dual_intent_flag": {"type": "number", "minimum": 0, "maximum": 1},
+        "escalate_if_either_queue_high_risk": {"type": "boolean"}
+      },
+      "description": "Cross-queue conflict rule: conflict when queue(top1) != queue(top2) and margin <= max_margin_for_dual_intent_flag."
+    },
+    "reported_oof_metrics_per_tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["HIGH", "MEDIUM", "LOW"],
+      "properties": {
+        "HIGH": {"$ref": "#/$defs/tierMetrics"},
+        "MEDIUM": {"$ref": "#/$defs/tierMetrics"},
+        "LOW": {"$ref": "#/$defs/tierMetrics"}
+      },
+      "description": "Reported OOF metrics per tier. Each metric is a number or null; the illustrative template uses nulls because no model has been fitted yet, fitted policies carry measured values."
+    },
+    "splits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest", "seed", "split_manifest_sha256", "calibration_split", "threshold_fit_split", "selection_split", "test_eval_count"],
+      "properties": {
+        "manifest": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical value: contracts/splits.json."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Split seed; frozen value 42."
+        },
+        "split_manifest_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of contracts/splits.json. Null in the illustrative template; fitted policies pin the 64-hex digest."
+        },
+        "calibration_split": {"type": "string", "const": "train_fit"},
+        "threshold_fit_split": {"type": "string", "const": "train_fit"},
+        "selection_split": {"type": "string", "const": "val"},
+        "test_eval_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of sealed test evaluations performed; 0 until the single post-freeze evaluation."
+        }
+      },
+      "description": "Split metadata for calibration and threshold fitting; calibration and thresholds fit only on train_fit OOF, selection only on val, test stays sealed."
+    },
+    "cost_tier_source": {
+      "type": "string",
+      "const": "true_queue"
+    },
+    "threshold_tier_source": {
+      "type": "string",
+      "const": "predicted_top1_queue"
+    }
+  },
+  "$defs": {
+    "cost": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "tierThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["auto_min_p1", "auto_min_margin", "auto_max_entropy", "assist_min_p1"],
+      "properties": {
+        "auto_min_p1": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_min_margin": {"type": "number", "minimum": 0, "maximum": 1},
+        "auto_max_entropy": {"type": "number", "minimum": 0, "maximum": 1},
+        "assist_min_p1": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "description": "Tier gate thresholds. All four values are probabilities or caps in 0..1. Semantic invariant: assist_min_p1 <= auto_min_p1 (cannot be expressed declaratively; enforced by policy validation)."
+    },
+    "tierMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["precision", "coverage", "expected_cost"],
+      "properties": {
+        "precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "expected_cost": {"type": ["number", "null"], "minimum": 0}
+      },
+      "description": "Per-tier OOF metrics; each may be null before fit or a measured number."
+    }
+  }
+}

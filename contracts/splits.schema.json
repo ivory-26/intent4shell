@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intent4shell.local/contracts/splits.schema.json",
+  "title": "BANKING77 split manifest (contract v1.0.0)",
+  "description": "Three-role split protocol: val (selection only), train_fit (5-fold OOF fitting), and sealed test (single report-only pass after freeze). Exact row IDs and hashes are filled by the ML lane data-audit issue; the contract freezes seed 42, the stratified 90/10 split of the BANKING77 train portion, and 5-fold StratifiedKFold inside train_fit.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "contract_version",
+    "status",
+    "dataset",
+    "seed",
+    "protocol",
+    "roles",
+    "folds",
+    "split_manifest_sha256",
+    "generated_at",
+    "generated_by"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "contract_version": { "const": "1.0.0" },
+    "status": { "enum": ["pending_data_audit", "complete"] },
+    "dataset": {
+      "type": "object",
+      "required": ["id", "revision", "license", "num_labels", "source_splits"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "PolyAI/banking77" },
+        "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "license": { "const": "CC-BY-4.0" },
+        "num_labels": { "const": 77 },
+        "source_splits": {
+          "type": "object",
+          "required": ["train", "test"],
+          "additionalProperties": false,
+          "properties": {
+            "train": { "const": 10003 },
+            "test": { "const": 3080 }
+          }
+        }
+      }
+    },
+    "seed": { "const": 42 },
+    "protocol": {
+      "type": "object",
+      "required": ["method", "source_split", "stratify_column", "shuffle", "train_fraction", "val_fraction", "expected_counts"],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "const": "stratified_holdout" },
+        "source_split": { "const": "train" },
+        "stratify_column": { "const": "label" },
+        "shuffle": { "const": true },
+        "train_fraction": { "const": 0.9 },
+        "val_fraction": { "const": 0.1 },
+        "expected_counts": {
+          "type": "object",
+          "required": ["train", "train_fit", "val", "test"],
+          "additionalProperties": false,
+          "properties": {
+            "train": { "const": 10003 },
+            "train_fit": { "const": 9003 },
+            "val": { "const": 1000 },
+            "test": { "const": 3080 }
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "required": ["val", "train_fit", "test"],
+      "additionalProperties": false,
+      "properties": {
+        "val": { "$ref": "#/$defs/role" },
+        "train_fit": { "$ref": "#/$defs/role" },
+        "test": { "$ref": "#/$defs/role" }
+      }
+    },
+    "folds": {
+      "type": "object",
+      "required": ["n_folds", "method", "seed", "source_split", "stratify_column", "fold_assignment_sha256", "folds"],
+      "additionalProperties": false,
+      "properties": {
+        "n_folds": { "const": 5 },
+        "method": { "const": "StratifiedKFold" },
+        "seed": { "const": 42 },
+        "source_split": { "const": "train_fit" },
+        "stratify_column": { "const": "label" },
+        "fold_assignment_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "folds": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["fold", "ids", "ids_sha256"],
+            "additionalProperties": false,
+            "properties": {
+              "fold": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "ids": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+              "ids_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    "split_manifest_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "generated_at": { "type": ["string", "null"] },
+    "generated_by": { "type": "string", "minLength": 1 }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "required": ["role", "source_split", "size_expected", "allowed_uses", "forbidden_uses", "ids", "ids_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "role": { "enum": ["selection", "oof_fit", "sealed_test"] },
+        "source_split": { "enum": ["train", "test"] },
+        "size_expected": { "type": "integer", "minimum": 1 },
+        "allowed_uses": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "forbidden_uses": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "ids": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+        "ids_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 SHELL := /bin/sh
+PYTHON ?= python
 
-.PHONY: install-hooks hooks-check docs-check verify
+.PHONY: install-hooks hooks-check docs-check contracts-check verify
 
 install-hooks:
 	bash scripts/install-hooks.sh
@@ -12,5 +13,8 @@ hooks-check:
 docs-check:
 	@bash scripts/docs-check.sh
 
-verify: hooks-check docs-check
+contracts-check:
+	@$(PYTHON) scripts/check_contracts.py
+
+verify: hooks-check docs-check contracts-check
 	@echo "verify: ok"

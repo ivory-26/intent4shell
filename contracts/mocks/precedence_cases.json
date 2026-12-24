@@ -1,0 +1,495 @@
+{
+  "contract_version": "1.0.0",
+  "description": "Golden routing precedence cases for the frozen v1.0.0 decision rules (OOS guardrail, cross-queue conflict, tier gates, and reason-code ordering), shared by Python pytest and TypeScript vitest tests.",
+  "signal_definitions": "margin = p1 - p2; oos_flagged = oos_guardrail.enabled && energy_score > oos_guardrail.energy_threshold (strict >); cross_queue_conflict = cross_queue_check.enabled && queue(top1) != queue(top2) && margin <= cross_queue_check.max_margin_for_dual_intent_flag. Tier thresholds are looked up from the predicted top-1 queue's risk tier unless noted.",
+  "policy_merge_rule": "Each case uses the top-level policy; if policy_override is present, each named top-level section (tier_thresholds, cross_queue_check, oos_guardrail) replaces that entire section of the base policy. No deep merging inside a replaced section.",
+  "policy": {
+    "tier_thresholds": {
+      "HIGH": {"auto_min_p1": 0.90, "auto_min_margin": 0.20, "auto_max_entropy": 0.35, "assist_min_p1": 0.55},
+      "MEDIUM": {"auto_min_p1": 0.80, "auto_min_margin": 0.15, "auto_max_entropy": 0.45, "assist_min_p1": 0.45},
+      "LOW": {"auto_min_p1": 0.70, "auto_min_margin": 0.10, "auto_max_entropy": 0.55, "assist_min_p1": 0.35}
+    },
+    "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.10, "escalate_if_either_queue_high_risk": true},
+    "oos_guardrail": {"enabled": true, "energy_threshold": -6.0}
+  },
+  "cases": [
+    {
+      "id": "oos_energy_above_threshold_escalates",
+      "description": "Energy strictly above the threshold escalates as OOS even when confidence, margin, and entropy would pass all HIGH-tier gates.",
+      "tags": ["oos", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.95,
+      "top2": "lost_or_stolen_card",
+      "p2": 0.01,
+      "entropy_norm": 0.10,
+      "energy_score": -5.5,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_OOS_HIGH_ENERGY"]}
+    },
+    {
+      "id": "oos_energy_equal_threshold_auto_routes",
+      "description": "Energy exactly equal to the threshold is not flagged because the OOS comparison is strict >; gates pass for AUTO_ROUTE.",
+      "tags": ["oos", "oos_boundary_equal", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.93,
+      "top2": "card_not_working",
+      "p2": 0.02,
+      "entropy_norm": 0.10,
+      "energy_score": -6.0,
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "oos_precedes_cross_queue_high_risk",
+      "description": "OOS rule runs before the cross-queue rule: a cross-queue MEDIUM/HIGH dual-intent case above the energy threshold yields the OOS reason code.",
+      "tags": ["oos", "oos_precedence_over_cross_queue", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.50,
+      "top2": "compromised_card",
+      "p2": 0.44,
+      "entropy_norm": 0.30,
+      "energy_score": -5.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_OOS_HIGH_ENERGY"]}
+    },
+    {
+      "id": "oos_disabled_falls_through_to_auto_route",
+      "description": "When the OOS guardrail is disabled, a high energy score is ignored and the case falls through to tier gates, which pass for AUTO_ROUTE.",
+      "tags": ["oos_disabled", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.85,
+      "top2": "exchange_via_app",
+      "p2": 0.05,
+      "entropy_norm": 0.30,
+      "energy_score": -2.0,
+      "policy_override": {
+        "oos_guardrail": {"enabled": false, "energy_threshold": -6.0}
+      },
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "cross_queue_medium_top1_high_top2_escalates",
+      "description": "Cross-queue conflict with MEDIUM top-1 and HIGH top-2 escalates to human review because either queue is HIGH risk.",
+      "tags": ["cross_queue_high", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.53,
+      "top2": "compromised_card",
+      "p2": 0.46,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "cross_queue_high_top1_medium_top2_escalates",
+      "description": "Cross-queue conflict with HIGH top-1 and MEDIUM top-2 escalates to human review because the top-1 queue is HIGH risk. The cap is raised to 0.30 because with p1 + p2 <= 1 a HIGH top-1 clearing the HIGH assist floor 0.55 cannot fall within the base 0.10 cap.",
+      "tags": ["cross_queue_high", "high_tier", "medium_tier"],
+      "top1": "compromised_card",
+      "p1": 0.60,
+      "top2": "card_swallowed",
+      "p2": 0.35,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.30, "escalate_if_either_queue_high_risk": true}
+      },
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "cross_queue_two_high_queues_escalates",
+      "description": "Cross-queue conflict between two different HIGH-risk queues escalates to human review. The cap is raised to 0.30 so p1 0.60 clears the HIGH assist floor 0.55 while remaining in conflict under p1 + p2 <= 1.",
+      "tags": ["cross_queue_high", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.60,
+      "top2": "pin_blocked",
+      "p2": 0.35,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.30, "escalate_if_either_queue_high_risk": true}
+      },
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "cross_queue_medium_medium_assists",
+      "description": "Cross-queue conflict between two different MEDIUM-risk queues routes to AGENT_ASSIST when p1 clears the MEDIUM assist floor.",
+      "tags": ["cross_queue_non_high", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.52,
+      "top2": "declined_card_payment",
+      "p2": 0.44,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "cross_queue_medium_low_assists",
+      "description": "Cross-queue conflict between a MEDIUM top-1 queue and a LOW top-2 queue routes to AGENT_ASSIST because neither queue is HIGH risk.",
+      "tags": ["cross_queue_non_high", "medium_tier", "low_tier"],
+      "top1": "declined_card_payment",
+      "p1": 0.48,
+      "top2": "exchange_rate",
+      "p2": 0.42,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "cross_queue_low_low_assists",
+      "description": "Cross-queue conflict between two different LOW-risk queues routes to AGENT_ASSIST when p1 clears the LOW assist floor.",
+      "tags": ["cross_queue_non_high", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.45,
+      "top2": "activate_my_card",
+      "p2": 0.40,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "cross_queue_margin_above_cap_auto_routes",
+      "description": "Different queues with margin well above the dual-intent cap are not a cross-queue conflict; MEDIUM tier gates pass for AUTO_ROUTE even with a HIGH top-2.",
+      "tags": ["cross_queue_margin_above_cap", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.85,
+      "top2": "compromised_card",
+      "p2": 0.10,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "cross_queue_margin_equal_cap_triggers_conflict",
+      "description": "Cross-queue conflict comparison is <=: with an overridden cap of 0.125, exact margin 0.5 - 0.375 = 0.125 still triggers the cross-queue conflict branch.",
+      "tags": ["margin_conflict_boundary", "cross_queue_non_high", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "activate_my_card",
+      "p2": 0.375,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.125, "escalate_if_either_queue_high_risk": true}
+      },
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "cross_queue_margin_just_above_cap_no_conflict",
+      "description": "With margin 0.111 just above the 0.10 dual-intent cap, two LOW queues are not a conflict; gates fail only on p1 below the LOW auto floor.",
+      "tags": ["cross_queue_margin_above_cap", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "activate_my_card",
+      "p2": 0.389,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "cross_queue_disabled_falls_through_to_gates",
+      "description": "With the cross-queue check disabled, a small-margin MEDIUM/HIGH dual-intent case does not conflict and falls through to MEDIUM gates, failing margin and p1.",
+      "tags": ["cross_queue_disabled", "medium_tier", "high_tier", "reason_code_combination"],
+      "top1": "card_swallowed",
+      "p1": 0.53,
+      "top2": "compromised_card",
+      "p2": 0.45,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "policy_override": {
+        "cross_queue_check": {"enabled": false, "max_margin_for_dual_intent_flag": 0.10, "escalate_if_either_queue_high_risk": true}
+      },
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN", "AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "cross_queue_high_risk_flag_false_still_escalates",
+      "description": "Per docs/CONTRACTS.md section 4, HIGH-risk cross-queue escalation is unconditional once p1 clears the assist floor: with escalate_if_either_queue_high_risk false, a MEDIUM/HIGH conflict still escalates.",
+      "tags": ["cross_queue_high", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.53,
+      "top2": "compromised_card",
+      "p2": 0.46,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "cross_queue_check": {"enabled": true, "max_margin_for_dual_intent_flag": 0.10, "escalate_if_either_queue_high_risk": false}
+      },
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "cross_queue_below_assist_floor_before_high_risk",
+      "description": "Cross-queue conflict with p1 0.40 below the MEDIUM assist floor 0.45 escalates with the below-assist-floor code, even though the top-2 queue is HIGH risk.",
+      "tags": ["assist_floor_cross_queue", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.40,
+      "top2": "compromised_card",
+      "p2": 0.33,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_BELOW_ASSIST_FLOOR"]}
+    },
+    {
+      "id": "cross_queue_p1_equal_assist_floor_high_risk",
+      "description": "Cross-queue conflict with p1 exactly at the MEDIUM assist floor 0.45 passes the floor check and then escalates as HIGH_RISK because the top-2 queue is HIGH.",
+      "tags": ["assist_floor_cross_queue", "assist_floor_equal", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.45,
+      "top2": "compromised_card",
+      "p2": 0.40,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "cross_queue_p1_equal_assist_floor_low_queue_assists",
+      "description": "Cross-queue conflict with p1 exactly at the LOW assist floor 0.35 passes the floor check and routes to AGENT_ASSIST because neither queue is HIGH risk.",
+      "tags": ["assist_floor_cross_queue", "assist_floor_equal", "cross_queue_non_high", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.35,
+      "top2": "activate_my_card",
+      "p2": 0.30,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "same_queue_p1_below_assist_floor_escalates",
+      "description": "Same-queue top-1 and top-2 is never a cross-queue conflict; p1 0.40 below the MEDIUM assist floor 0.45 escalates on the p1 floor.",
+      "tags": ["assist_floor_same_queue", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.40,
+      "top2": "card_not_working",
+      "p2": 0.28,
+      "entropy_norm": 0.40,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_P1_BELOW_ASSIST_FLOOR"]}
+    },
+    {
+      "id": "same_queue_p1_equal_assist_floor_assists_with_low_margin_p1",
+      "description": "Same-queue p1 exactly at the MEDIUM assist floor 0.45 with failed auto gates routes to AGENT_ASSIST (not human) with LOW_MARGIN before P1_BELOW_AUTO_FLOOR.",
+      "tags": ["assist_floor_same_queue", "assist_floor_equal", "reason_code_combination", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.45,
+      "top2": "card_not_working",
+      "p2": 0.40,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN", "AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "high_tier_p1_below_assist_floor_escalates",
+      "description": "On a HIGH-risk top-1 queue, p1 0.52 is below the HIGH assist floor 0.55 and escalates to human review even with a wide margin and low entropy.",
+      "tags": ["assist_floor_same_queue", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.52,
+      "top2": "lost_or_stolen_card",
+      "p2": 0.30,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_P1_BELOW_ASSIST_FLOOR"]}
+    },
+    {
+      "id": "medium_tier_same_p1_above_assist_floor_assists",
+      "description": "The same p1 0.52 on a MEDIUM-risk top-1 queue clears its assist floor 0.45, so failed auto gates yield AGENT_ASSIST with P1_BELOW_AUTO_FLOOR only.",
+      "tags": ["assist_floor_same_queue", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.52,
+      "top2": "card_not_working",
+      "p2": 0.30,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "gate_p1_equal_auto_min_auto_routes",
+      "description": "p1 exactly equal to the HIGH tier auto_min_p1 0.90 passes the >= floor along with margin and entropy, yielding AUTO_ROUTE.",
+      "tags": ["gate_p1_boundary", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.90,
+      "top2": "lost_or_stolen_card",
+      "p2": 0.05,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "gate_p1_below_auto_min_assists",
+      "description": "p1 0.89 slightly below the HIGH tier auto_min_p1 0.90 fails only the p1 gate while above the assist floor, yielding AGENT_ASSIST with P1_BELOW_AUTO_FLOOR.",
+      "tags": ["near_boundary", "p1_below_auto_floor", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.89,
+      "top2": "lost_or_stolen_card",
+      "p2": 0.05,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "gate_margin_equal_auto_min_auto_routes",
+      "description": "With LOW tier auto_min_p1 lowered to 0.50 and auto_min_margin 0.125, exact margin 0.5 - 0.375 = 0.125 passes the >= gate and AUTO_ROUTEs.",
+      "tags": ["gate_margin_boundary", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "exchange_via_app",
+      "p2": 0.375,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "tier_thresholds": {
+          "HIGH": {"auto_min_p1": 0.90, "auto_min_margin": 0.20, "auto_max_entropy": 0.35, "assist_min_p1": 0.55},
+          "MEDIUM": {"auto_min_p1": 0.80, "auto_min_margin": 0.15, "auto_max_entropy": 0.45, "assist_min_p1": 0.45},
+          "LOW": {"auto_min_p1": 0.50, "auto_min_margin": 0.125, "auto_max_entropy": 0.55, "assist_min_p1": 0.35}
+        }
+      },
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "gate_margin_below_auto_min_assists",
+      "description": "With the same LOW tier override, exact margin 0.5 - 0.4375 = 0.0625 is below auto_min_margin 0.125 while p1 and entropy pass, yielding AGENT_ASSIST_LOW_MARGIN.",
+      "tags": ["near_boundary", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "exchange_via_app",
+      "p2": 0.4375,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "policy_override": {
+        "tier_thresholds": {
+          "HIGH": {"auto_min_p1": 0.90, "auto_min_margin": 0.20, "auto_max_entropy": 0.35, "assist_min_p1": 0.55},
+          "MEDIUM": {"auto_min_p1": 0.80, "auto_min_margin": 0.15, "auto_max_entropy": 0.45, "assist_min_p1": 0.45},
+          "LOW": {"auto_min_p1": 0.50, "auto_min_margin": 0.125, "auto_max_entropy": 0.55, "assist_min_p1": 0.35}
+        }
+      },
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN"]}
+    },
+    {
+      "id": "gate_entropy_equal_auto_max_auto_routes",
+      "description": "entropy_norm exactly equal to the MEDIUM tier auto_max_entropy 0.45 passes the <= cap, yielding AUTO_ROUTE.",
+      "tags": ["gate_entropy_boundary", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.85,
+      "top2": "card_not_working",
+      "p2": 0.05,
+      "entropy_norm": 0.45,
+      "energy_score": -8.0,
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "gate_entropy_above_auto_max_assists",
+      "description": "entropy_norm 0.46 just above the MEDIUM tier auto_max_entropy 0.45 fails only the entropy gate while above the assist floor, yielding AGENT_ASSIST_HIGH_ENTROPY.",
+      "tags": ["near_boundary", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.85,
+      "top2": "card_not_working",
+      "p2": 0.05,
+      "entropy_norm": 0.46,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_HIGH_ENTROPY"]}
+    },
+    {
+      "id": "gate_all_three_fail_reason_code_order",
+      "description": "All three MEDIUM gates fail with p1 above the assist floor; reason codes appear in fixed order LOW_MARGIN, HIGH_ENTROPY, P1_BELOW_AUTO_FLOOR.",
+      "tags": ["reason_code_combination", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.52,
+      "top2": "card_not_working",
+      "p2": 0.40,
+      "entropy_norm": 0.60,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN", "AGENT_ASSIST_HIGH_ENTROPY", "AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "gate_low_margin_and_high_entropy_reason_order",
+      "description": "With the LOW tier override, p1 passes the auto floor while margin and entropy both fail, pinning order LOW_MARGIN before HIGH_ENTROPY.",
+      "tags": ["reason_code_combination", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "exchange_via_app",
+      "p2": 0.4375,
+      "entropy_norm": 0.60,
+      "energy_score": -8.0,
+      "policy_override": {
+        "tier_thresholds": {
+          "HIGH": {"auto_min_p1": 0.90, "auto_min_margin": 0.20, "auto_max_entropy": 0.35, "assist_min_p1": 0.55},
+          "MEDIUM": {"auto_min_p1": 0.80, "auto_min_margin": 0.15, "auto_max_entropy": 0.45, "assist_min_p1": 0.45},
+          "LOW": {"auto_min_p1": 0.50, "auto_min_margin": 0.125, "auto_max_entropy": 0.55, "assist_min_p1": 0.35}
+        }
+      },
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN", "AGENT_ASSIST_HIGH_ENTROPY"]}
+    },
+    {
+      "id": "gate_high_entropy_and_p1_below_reason_order",
+      "description": "MEDIUM tier case where margin passes but entropy and p1 fail, pinning order HIGH_ENTROPY before P1_BELOW_AUTO_FLOOR.",
+      "tags": ["reason_code_combination", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.70,
+      "top2": "card_not_working",
+      "p2": 0.25,
+      "entropy_norm": 0.50,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_HIGH_ENTROPY", "AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    },
+    {
+      "id": "tie_same_queue_margin_zero_assists",
+      "description": "Exact tie p1 == p2 == 0.5 within one LOW-risk queue is not cross-queue; with LOW auto_min_p1 overridden to 0.50 and auto_min_margin 0.125, p1 passes but margin 0 fails the margin gate, yielding AGENT_ASSIST_LOW_MARGIN only.",
+      "tags": ["tie_same_queue", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.5,
+      "top2": "exchange_via_app",
+      "p2": 0.5,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "policy_override": {
+        "tier_thresholds": {
+          "HIGH": {"auto_min_p1": 0.90, "auto_min_margin": 0.20, "auto_max_entropy": 0.35, "assist_min_p1": 0.55},
+          "MEDIUM": {"auto_min_p1": 0.80, "auto_min_margin": 0.15, "auto_max_entropy": 0.45, "assist_min_p1": 0.45},
+          "LOW": {"auto_min_p1": 0.50, "auto_min_margin": 0.125, "auto_max_entropy": 0.55, "assist_min_p1": 0.35}
+        }
+      },
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_LOW_MARGIN"]}
+    },
+    {
+      "id": "tie_cross_queue_medium_medium_assists",
+      "description": "Exact tie p1 == p2 == 0.5 across two MEDIUM queues has margin 0 <= cap, so it is a cross-queue conflict and routes to AGENT_ASSIST.",
+      "tags": ["tie_cross_queue", "cross_queue_non_high", "medium_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.5,
+      "top2": "declined_card_payment",
+      "p2": 0.5,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"]}
+    },
+    {
+      "id": "tie_cross_queue_medium_top1_high_top2_escalates",
+      "description": "Exact tie p1 == p2 == 0.48 with a MEDIUM top-1 queue and HIGH top-2 queue is a cross-queue conflict; p1 clears the MEDIUM assist floor, so the HIGH-risk rule escalates.",
+      "tags": ["tie_cross_queue", "cross_queue_high", "medium_tier", "high_tier"],
+      "top1": "card_swallowed",
+      "p1": 0.48,
+      "top2": "compromised_card",
+      "p2": 0.48,
+      "entropy_norm": 0.20,
+      "energy_score": -8.0,
+      "expected": {"action": "HUMAN_ESCALATE", "reason_codes": ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"]}
+    },
+    {
+      "id": "tier_low_queue_passes_auto_route",
+      "description": "Signals p1 0.75, margin 0.70, entropy 0.30 pass all LOW tier thresholds from the top-1 queue exchange_rate, yielding AUTO_ROUTE.",
+      "tags": ["tier_threshold_from_top1_queue", "low_tier"],
+      "top1": "exchange_rate",
+      "p1": 0.75,
+      "top2": "exchange_via_app",
+      "p2": 0.05,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AUTO_ROUTE", "reason_codes": ["AUTO_ROUTE_GATES_PASSED"]}
+    },
+    {
+      "id": "tier_high_queue_same_signals_fails_p1_gate",
+      "description": "The same signals p1 0.75, margin 0.70, entropy 0.30 against a HIGH top-1 queue compromised_card fail only the HIGH auto_min_p1 0.90 gate, yielding AGENT_ASSIST_P1_BELOW_AUTO_FLOOR.",
+      "tags": ["tier_threshold_from_top1_queue", "high_tier"],
+      "top1": "compromised_card",
+      "p1": 0.75,
+      "top2": "lost_or_stolen_card",
+      "p2": 0.05,
+      "entropy_norm": 0.30,
+      "energy_score": -8.0,
+      "expected": {"action": "AGENT_ASSIST", "reason_codes": ["AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"]}
+    }
+  ]
+}

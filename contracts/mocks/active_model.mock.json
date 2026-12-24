@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "provenance": "illustrative",
+  "model_name": "tuned",
+  "model_version": "tuned-rung4-illustrative",
+  "training_rung": 4,
+  "selected_runtime": "onnx_int8",
+  "candidates": {
+    "fp32": {
+      "path": "onnx/model_fp32.onnx",
+      "exists": true,
+      "metrics": {
+        "macro_f1": 0.9,
+        "ece15": 0.04,
+        "accuracy_top1": 0.91
+      },
+      "gate_result": {
+        "passed": true,
+        "macro_f1_drop": 0.0,
+        "ece_increase": 0.0
+      }
+    },
+    "int8": {
+      "path": "onnx/model_int8.onnx",
+      "exists": true,
+      "metrics": {
+        "macro_f1": 0.898,
+        "ece15": 0.046,
+        "accuracy_top1": 0.908
+      },
+      "gate_result": {
+        "passed": true,
+        "macro_f1_drop": 0.002,
+        "ece_increase": 0.006
+      }
+    }
+  },
+  "parity_gate": {
+    "macro_f1_drop_max": 0.005,
+    "ece_increase_max": 0.015,
+    "passed": true,
+    "macro_f1_drop": 0.002,
+    "ece_increase": 0.006,
+    "gate_split": "val"
+  },
+  "tokenization": {
+    "max_length": 128,
+    "truncation": "longest_first",
+    "padding": "dynamic",
+    "tokenizer_files_sha256": {
+      "tokenizer.json": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tokenizer_config.json": "0000000000000000000000000000000000000000000000000000000000000000",
+      "special_tokens_map.json": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "base_model": "distilbert/distilbert-base-uncased",
+  "base_model_revision": "0000000000000000000000000000000000000000",
+  "dataset": "PolyAI/banking77",
+  "dataset_revision": "0000000000000000000000000000000000000000",
+  "split_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "git_sha": "0000000000000000000000000000000000000000",
+  "calibration_source": "illustrative-template",
+  "created_at": "1970-01-01T00:00:00Z",
+  "notes": "Illustrative mock for contract tests only; not a fitted artifact. All metrics, hashes, revisions, SHAs, and timestamps are placeholders; provenance is illustrative."
+}

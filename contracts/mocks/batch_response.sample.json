@@ -1,0 +1,103 @@
+{
+  "results": [
+    {
+      "id": "1",
+      "ok": true,
+      "prediction": {
+        "request_id": "req_1111111111111111",
+        "model": "tuned",
+        "predicted_intent": "card_swallowed",
+        "confidence": 0.93,
+        "review_recommendation": "AUTO_ROUTE",
+        "needs_review": false,
+        "action": "AUTO_ROUTE",
+        "queue": {
+          "id": "atm_cash",
+          "name": "ATM & Cash"
+        },
+        "risk_tier": "MEDIUM",
+        "top3": [
+          {
+            "intent": "card_swallowed",
+            "probability": 0.93,
+            "queue_id": "atm_cash",
+            "risk_tier": "MEDIUM"
+          },
+          {
+            "intent": "card_not_working",
+            "probability": 0.02,
+            "queue_id": "atm_cash",
+            "risk_tier": "MEDIUM"
+          },
+          {
+            "intent": "declined_card_payment",
+            "probability": 0.01,
+            "queue_id": "card_payments",
+            "risk_tier": "MEDIUM"
+          }
+        ],
+        "signals": {
+          "p1": 0.93,
+          "p2": 0.02,
+          "margin": 0.91,
+          "entropy_norm": 0.08,
+          "energy_score": -3.2,
+          "oos_flagged": false,
+          "cross_queue_conflict": false
+        },
+        "reason_codes": [
+          "AUTO_ROUTE_GATES_PASSED"
+        ],
+        "explanation": "Routed automatically to ATM & Cash: calibrated confidence 93% passes the MEDIUM tier floor with a wide margin and low entropy.",
+        "latency_ms": 18.4,
+        "runtime_used": "onnx_int8",
+        "model_version": "tuned-rung4",
+        "policy_version": "tuned-v1.0.0",
+        "policy_overridden": false,
+        "contract_version": "1.0.0"
+      },
+      "label": "card_swallowed",
+      "label_valid": true,
+      "label_match": "card_swallowed"
+    },
+    {
+      "id": "2",
+      "ok": false,
+      "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "message text failed per-item validation"
+      },
+      "label": "not_a_real_intent",
+      "label_valid": false,
+      "label_match": null
+    }
+  ],
+  "summary": {
+    "n": 2,
+    "ok": 1,
+    "errors": 1,
+    "actions": {
+      "AUTO_ROUTE": 1,
+      "AGENT_ASSIST": 0,
+      "HUMAN_ESCALATE": 0
+    },
+    "tiers": {
+      "HIGH": 0,
+      "MEDIUM": 1,
+      "LOW": 0
+    },
+    "queues": {
+      "atm_cash": 1
+    },
+    "scored": {
+      "accuracy_top1": 1.0,
+      "accuracy_top3": 1.0,
+      "macro_f1": 1.0,
+      "weighted_f1": 1.0,
+      "ece15": 0.05
+    }
+  },
+  "request_id": "req_0123456789abcdef",
+  "model": "tuned",
+  "contract_version": "1.0.0"
+}

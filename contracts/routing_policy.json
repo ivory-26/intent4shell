@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "model_version": "template-v1.0.0",
+  "provenance": "illustrative",
+  "calibration": {
+    "method": "temperature",
+    "temperature": 1.0,
+    "fit_source": "oof",
+    "fit_split": "train_fit"
+  },
+  "oos_guardrail": {
+    "enabled": true,
+    "method": "energy",
+    "energy_temperature": 1.0,
+    "energy_threshold": -6.0,
+    "threshold_quantile": 0.95,
+    "fit_split": "train_fit"
+  },
+  "cost_matrix": {
+    "wrong_auto_route": {
+      "HIGH": 10.0,
+      "MEDIUM": 3.0,
+      "LOW": 1.0
+    },
+    "missed_oos_auto_route": 8.0,
+    "unnecessary_agent_assist": 0.5,
+    "unnecessary_human_escalate": 1.0
+  },
+  "tier_thresholds": {
+    "HIGH": {
+      "auto_min_p1": 0.90,
+      "auto_min_margin": 0.20,
+      "auto_max_entropy": 0.35,
+      "assist_min_p1": 0.55
+    },
+    "MEDIUM": {
+      "auto_min_p1": 0.80,
+      "auto_min_margin": 0.15,
+      "auto_max_entropy": 0.45,
+      "assist_min_p1": 0.45
+    },
+    "LOW": {
+      "auto_min_p1": 0.70,
+      "auto_min_margin": 0.10,
+      "auto_max_entropy": 0.55,
+      "assist_min_p1": 0.35
+    }
+  },
+  "cross_queue_check": {
+    "enabled": true,
+    "max_margin_for_dual_intent_flag": 0.10,
+    "escalate_if_either_queue_high_risk": true
+  },
+  "reported_oof_metrics_per_tier": {
+    "HIGH": {
+      "precision": null,
+      "coverage": null,
+      "expected_cost": null
+    },
+    "MEDIUM": {
+      "precision": null,
+      "coverage": null,
+      "expected_cost": null
+    },
+    "LOW": {
+      "precision": null,
+      "coverage": null,
+      "expected_cost": null
+    }
+  },
+  "splits": {
+    "manifest": "contracts/splits.json",
+    "seed": 42,
+    "split_manifest_sha256": null,
+    "calibration_split": "train_fit",
+    "threshold_fit_split": "train_fit",
+    "selection_split": "val",
+    "test_eval_count": 0
+  },
+  "cost_tier_source": "true_queue",
+  "threshold_tier_source": "predicted_top1_queue"
+}
