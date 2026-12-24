@@ -75,7 +75,7 @@ export function ErrorGalleryPanel({ taxonomy }: ErrorGalleryPanelProps) {
               aria-pressed={familyFilter === fam}
               onClick={() => setFamilyFilter(fam)}
               className={cn(
-                "min-h-[36px] cursor-pointer rounded-[2px] border px-2.5 font-mono-code text-[11px]",
+                "min-h-[44px] cursor-pointer rounded-[2px] border px-2.5 font-mono-code text-[11px]",
                 familyFilter === fam
                   ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--ink-inverse)]"
                   : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",

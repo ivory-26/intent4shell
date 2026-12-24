@@ -2,7 +2,10 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
@@ -21,13 +24,19 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
 
   const baseBins = baseline.calibration?.reliability_bins ?? [];
   const tunedBins = tuned.calibration?.reliability_bins ?? [];
-  const reliabilityData = tunedBins.map((bin, i) => ({
-    bin: `${Math.round(bin.bin_lower * 100)}–${Math.round(bin.bin_upper * 100)}%`,
-    tunedConf: bin.mean_confidence,
-    tunedAcc: bin.accuracy,
-    baseAcc: baseBins[i]?.accuracy ?? null,
-    ideal: Number(((bin.bin_lower + bin.bin_upper) / 2).toFixed(2)),
-  }));
+  const tunedReliabilityPts = tunedBins
+    .filter((b) => b.mean_confidence != null && b.accuracy != null)
+    .map((b) => ({
+      confidence: Number(((b.mean_confidence as number) * 100).toFixed(1)),
+      accuracy: Number(((b.accuracy as number) * 100).toFixed(1)),
+    }));
+  const baseReliabilityPts = baseBins
+    .filter((b) => b.mean_confidence != null && b.accuracy != null)
+    .map((b) => ({
+      confidence: Number(((b.mean_confidence as number) * 100).toFixed(1)),
+      accuracy: Number(((b.accuracy as number) * 100).toFixed(1)),
+    }));
+  const hasReliability = tunedReliabilityPts.length > 0 || baseReliabilityPts.length > 0;
 
   const tunedRc = tuned.risk_coverage?.points ?? [];
   const baseRc = baseline.risk_coverage?.points ?? [];
@@ -133,18 +142,46 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
               T={fmtNum(tuned.calibration?.temperature, 2)}
             </span>
           </div>
-          {reliabilityData.length > 0 ? (
+          {hasReliability ? (
             <div className="h-[220px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={reliabilityData}>
+                <ScatterChart>
                   <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                  <XAxis dataKey="bin" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
-                  <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="ideal" name="Ideal" stroke="var(--border-control)" strokeDasharray="4 4" dot={false} />
-                  <Line type="monotone" dataKey="tunedAcc" name="Tuned (calibrated)" stroke="var(--ink-primary)" strokeWidth={2} />
-                  <Line type="monotone" dataKey="baseAcc" name="Rung 0 (raw)" stroke="var(--ink-muted)" strokeWidth={1.5} />
-                </LineChart>
+                  <XAxis
+                    type="number"
+                    dataKey="confidence"
+                    name="Mean confidence"
+                    unit="%"
+                    domain={[0, 100]}
+                    tick={{ fontSize: 11, fill: "var(--ink-muted)" }}
+                  />
+                  <YAxis
+                    type="number"
+                    dataKey="accuracy"
+                    name="Accuracy"
+                    unit="%"
+                    domain={[0, 100]}
+                    tick={{ fontSize: 11, fill: "var(--ink-muted)" }}
+                  />
+                  <Tooltip cursor={{ strokeDasharray: "3 3" }} />
+                  <ReferenceLine
+                    segment={[{ x: 0, y: 0 }, { x: 100, y: 100 }]}
+                    stroke="var(--border-control)"
+                    strokeDasharray="4 4"
+                  />
+                  <Scatter
+                    name="Tuned (calibrated)"
+                    data={tunedReliabilityPts}
+                    fill="var(--ink-primary)"
+                    line={{ stroke: "var(--ink-primary)", strokeWidth: 2 }}
+                  />
+                  <Scatter
+                    name="Vanilla fine-tune (Rung 0, raw)"
+                    data={baseReliabilityPts}
+                    fill="var(--ink-muted)"
+                    line={{ stroke: "var(--ink-muted)", strokeWidth: 1.5 }}
+                  />
+                </ScatterChart>
               </ResponsiveContainer>
             </div>
           ) : (
@@ -170,7 +207,7 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
                 <LineChart data={rcData}>
                   <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
                   <XAxis dataKey="threshold" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
-                  <YAxis domain={[80, 100]} unit="%" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
+                  <YAxis domain={["auto", 100]} unit="%" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
                   <Tooltip />
                   <Line type="monotone" dataKey="tunedPrecision" name="Tuned queue precision %" stroke="var(--ink-primary)" strokeWidth={2} />
                   <Line type="monotone" dataKey="basePrecision" name="Rung 0 queue precision %" stroke="var(--ink-muted)" strokeWidth={1.5} />

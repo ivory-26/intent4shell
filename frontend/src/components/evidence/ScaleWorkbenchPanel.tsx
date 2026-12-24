@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -29,7 +29,15 @@ export function ScaleWorkbenchPanel({
   const [minutesPerReview, setMinutesPerReview] = useState(
     k6?.capacity?.projection_assumptions?.aht_minutes ?? 6,
   );
+  const userEditedAhtRef = useRef(false);
   const [peakMultiplier, setPeakMultiplier] = useState<3 | 5>(3);
+
+  useEffect(() => {
+    const reportedAht = k6?.capacity?.projection_assumptions?.aht_minutes;
+    if (!userEditedAhtRef.current && reportedAht != null && Number.isFinite(reportedAht)) {
+      setMinutesPerReview(reportedAht);
+    }
+  }, [k6]);
 
   const measuredRps = k6?.capacity?.measured_rps?.rps ?? null;
   const escalationRate =
@@ -70,7 +78,7 @@ export function ScaleWorkbenchPanel({
     );
   }, [k6]);
 
-  const chartData = stageRows.filter((r) => r.stage === "50x" || r.stage === "10x");
+  const chartData = stageRows;
 
   return (
     <div className="flex flex-col gap-4">
@@ -96,8 +104,9 @@ export function ScaleWorkbenchPanel({
                   <XAxis dataKey="key" tick={{ fontSize: 10, fill: "var(--ink-muted)" }} />
                   <YAxis unit="ms" tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
                   <Tooltip />
-                  <Bar dataKey="p50" name="p50 (ms)" fill="var(--ink-muted)" />
-                  <Bar dataKey="p95" name="p95 (ms)" fill="var(--ink-primary)" />
+                  <Bar dataKey="p50" name="p50 (ms)" fill="var(--border-hairline)" />
+                  <Bar dataKey="p95" name="p95 (ms)" fill="var(--ink-muted)" />
+                  <Bar dataKey="p99" name="p99 (ms)" fill="var(--ink-primary)" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -189,7 +198,10 @@ export function ScaleWorkbenchPanel({
               max={20}
               step={0.5}
               value={minutesPerReview}
-              onChange={(e) => setMinutesPerReview(Number(e.target.value))}
+              onChange={(e) => {
+                userEditedAhtRef.current = true;
+                setMinutesPerReview(Number(e.target.value));
+              }}
               className="min-h-[44px] w-full cursor-pointer accent-[var(--ink-primary)]"
             />
           </div>

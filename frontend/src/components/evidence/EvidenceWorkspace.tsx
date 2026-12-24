@@ -5,8 +5,10 @@ import { CalibrationOodPanel } from "@/components/evidence/CalibrationOodPanel";
 import { ErrorGalleryPanel } from "@/components/evidence/ErrorGalleryPanel";
 import { PolicyWorkbenchPanel } from "@/components/evidence/PolicyWorkbenchPanel";
 import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
+import { ScorecardPanel } from "@/components/evidence/ScorecardPanel";
 import { EmptyState } from "@/components/States";
 import {
+  getApiBaseUrl,
   getApiMode,
   getEventInputSummary,
   getLabelMap,
@@ -151,7 +153,9 @@ export function EvidenceWorkspace() {
       reports.trainingLog ||
       reports.augmentation ||
       reports.errorTaxonomy ||
-      reports.k6,
+      reports.k6 ||
+      reports.eventSummary ||
+      reports.policy,
   );
 
   const primaryProvenance = provenanceBadgeLabel(
@@ -237,7 +241,10 @@ export function EvidenceWorkspace() {
           ) : null}
 
           {reports.evalSummary ? (
-            <CalibrationOodPanel report={reports.evalSummary} />
+            <>
+              <CalibrationOodPanel report={reports.evalSummary} />
+              <ScorecardPanel report={reports.evalSummary} />
+            </>
           ) : null}
 
           <AblationTrainingPanel
@@ -249,6 +256,7 @@ export function EvidenceWorkspace() {
           {reports.policy ? (
             <PolicyWorkbenchPanel
               basePolicy={reports.policy}
+              evalSummary={reports.evalSummary}
               records={reports.sweepRecords}
               labelMap={reports.labelMap}
               queueMap={reports.queueMap}
@@ -271,16 +279,47 @@ export function EvidenceWorkspace() {
 
           <details className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 text-xs">
             <summary className="cursor-pointer font-medium text-[var(--ink-primary)]">
-              Inspect Raw Report JSON
+              Inspect Raw Report JSON &amp; Links
             </summary>
-            <pre className="mt-3 max-h-[320px] overflow-auto rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 font-mono-code text-[11px] text-[var(--ink-secondary)]">
+            <div className="mt-3 flex flex-wrap gap-2 font-mono-code text-[11px]">
+              {(
+                [
+                  "eval_summary",
+                  "ablation_table",
+                  "training_log",
+                  "augmentation_report",
+                  "error_taxonomy",
+                  "k6_summary",
+                  "event_input_summary",
+                ] as const
+              ).map((name) => {
+                const href =
+                  apiMode === "mock"
+                    ? `/contracts/${name}.mock.json`
+                    : `${getApiBaseUrl()}/v1/reports/${name}`;
+                return (
+                  <a
+                    key={name}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-1 text-[var(--ink-primary)] underline-offset-2 hover:underline"
+                  >
+                    {name}
+                  </a>
+                );
+              })}
+            </div>
+            <pre className="mt-3 max-h-[360px] overflow-auto rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 font-mono-code text-[11px] text-[var(--ink-secondary)]">
               {JSON.stringify(
                 {
-                  eval_summary: reports.evalSummary?.headline ?? null,
-                  ablation_rows: reports.ablation?.rows.length ?? 0,
-                  training_entries: reports.trainingLog?.entries.length ?? 0,
-                  error_records: reports.errorTaxonomy?.records.length ?? 0,
-                  k6_modes: reports.k6?.modes.map((m) => m.mode) ?? [],
+                  eval_summary: reports.evalSummary,
+                  ablation_table: reports.ablation,
+                  training_log: reports.trainingLog,
+                  augmentation_report: reports.augmentation,
+                  error_taxonomy: reports.errorTaxonomy,
+                  k6_summary: reports.k6,
+                  event_input_summary: reports.eventSummary,
                 },
                 null,
                 2,

@@ -120,6 +120,49 @@ export function AblationTrainingPanel({
             ) : (
               <p className="text-xs text-[var(--ink-muted)]">No training epochs reported.</p>
             )}
+            {(trainingLog.runs?.length ?? 0) > 0 || (trainingLog.entries?.length ?? 0) > 0 ? (
+              <div className="overflow-x-auto border-t border-[var(--border-hairline)] pt-3">
+                <table className="w-full min-w-[520px] border-collapse text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
+                      <th className="py-1 pr-2">Rung</th>
+                      <th className="py-1 px-2">Config</th>
+                      <th className="py-1 px-2">GPU</th>
+                      <th className="py-1 px-2 text-right">Seed</th>
+                      <th className="py-1 px-2 text-right">LR</th>
+                      <th className="py-1 px-2 text-right">Epochs</th>
+                      <th className="py-1 pl-2 text-right">Epoch s</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)] font-mono-code tabular-nums">
+                    {(trainingLog.runs ?? []).map((run, idx) => {
+                      const entry = trainingLog.entries.find(
+                        (e) => e.rung === run.rung && (run.fold == null || e.fold === run.fold),
+                      );
+                      return (
+                        <tr key={`${run.rung}-${run.fold ?? idx}`}>
+                          <td className="py-1 pr-2">R{run.rung}</td>
+                          <td className="max-w-[160px] truncate py-1 px-2 text-[var(--ink-primary)]">
+                            {run.config_path ?? "—"}
+                          </td>
+                          <td className="max-w-[140px] truncate py-1 px-2">
+                            {run.gpu ?? entry?.gpu ?? "—"}
+                          </td>
+                          <td className="py-1 px-2 text-right">{run.seed ?? trainingLog.seed ?? "—"}</td>
+                          <td className="py-1 px-2 text-right">
+                            {entry?.lr != null ? entry.lr.toExponential(1) : "—"}
+                          </td>
+                          <td className="py-1 px-2 text-right">{run.epochs_completed ?? "—"}</td>
+                          <td className="py-1 pl-2 text-right">
+                            {entry?.epoch_time_s != null ? entry.epoch_time_s.toFixed(1) : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
