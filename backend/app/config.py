@@ -77,6 +77,7 @@ class Settings(BaseModel):
     rate_limit_global_rps: float = Field(default=50.0, gt=0.0, le=5000.0)
     rate_limit_global_burst: int = Field(default=100, ge=1, le=10000)
     max_in_flight_requests: int = Field(default=32, ge=1, le=512)
+    trust_proxy_headers: bool = False
     otel_enabled: bool = False
     docs_enabled: bool = True
     admin_token: str | None = None
@@ -118,6 +119,7 @@ class Settings(BaseModel):
             ("STORE_FEEDBACK_NOTE", "store_feedback_note"),
             ("MICRO_BATCH_ENABLED", "micro_batch_enabled"),
             ("RATE_LIMIT_ENABLED", "rate_limit_enabled"),
+            ("TRUST_PROXY_HEADERS", "trust_proxy_headers"),
             ("OTEL_ENABLED", "otel_enabled"),
             ("DOCS_ENABLED", "docs_enabled"),
         )

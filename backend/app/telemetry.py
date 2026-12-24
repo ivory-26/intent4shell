@@ -197,7 +197,7 @@ class MetricsRegistry:
         self.startup_models_loaded.set(0)
         self.event_loop_lag_seconds.set(0)
 
-    def record_routing(self, model: str, response: Any, *, batch_size: int = 1, wait_s: float = 0.0) -> None:
+    def record_routing(self, model: str, response: Any) -> None:
         self.routing_actions_total.labels(
             model=model,
             action=response.action,
@@ -208,6 +208,8 @@ class MetricsRegistry:
             self.oos_flags_total.labels(model=model).inc()
         if response.signals.cross_queue_conflict:
             self.cross_queue_conflicts_total.labels(model=model).inc()
+
+    def record_inference_call(self, model: str, *, batch_size: int, wait_s: float) -> None:
         self.inference_batch_size.labels(model=model).observe(batch_size)
         self.inference_queue_wait_seconds.labels(model=model).observe(max(0.0, wait_s))
 

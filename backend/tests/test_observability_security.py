@@ -58,11 +58,15 @@ def test_reports_allowlist_gzip_precompressed_and_traversal_blocked(
         assert "accept-encoding" in r_plain.headers.get("vary", "").lower()
         assert r_plain.json()["accuracy"] == 0.9
 
-        # Gzipped on request.
+        # Gzipped on request, but gzip;q=0 must stay uncompressed.
         r_gz = client.get("/v1/reports/eval_summary", headers={"Accept-Encoding": "gzip"})
         assert r_gz.status_code == 200
         assert r_gz.headers["content-encoding"] == "gzip"
         assert r_gz.json()["accuracy"] == 0.9
+
+        r_q0 = client.get("/v1/reports/eval_summary", headers={"Accept-Encoding": "gzip;q=0"})
+        assert r_q0.status_code == 200
+        assert r_q0.headers.get("content-encoding") is None
 
         # Precompressed .json.gz preferred over plain .json.
         r_pre = client.get("/v1/reports/ablation_table", headers={"Accept-Encoding": "gzip"})
@@ -104,6 +108,15 @@ def test_metrics_catalog_contains_all_required_series_and_low_cardinality(
             == 200
         )
 
+        # Send a 40-item batch so inference_batch_size records real chunk sizes (32 and 8).
+        assert (
+            client.post(
+                "/v1/route/batch",
+                json={"items": [{"id": f"b{i}", "text": "sample"} for i in range(40)]},
+            ).status_code
+            == 200
+        )
+
         # Hit unknown path to confirm unmatched route label stays bounded.
         assert client.get("/random-probe-path-999").status_code == 404
 
@@ -111,6 +124,10 @@ def test_metrics_catalog_contains_all_required_series_and_low_cardinality(
         assert r_metrics.status_code == 200
         assert "text/plain" in r_metrics.headers["content-type"]
         body = r_metrics.text
+
+    # Batch size histogram must have observed actual chunk sizes (32 + 8 + 1 from /v1/route = 41).
+    assert 'intentfit_inference_batch_size_count{model="tuned"} 3.0' in body
+    assert 'intentfit_inference_batch_size_sum{model="tuned"} 41.0' in body
 
     for metric_name in (
         "intentfit_service_ready",
@@ -189,22 +206,37 @@ def test_security_headers_and_sanitized_500_middleware(stub_settings: Settings) 
 def test_rate_limit_429_json_cap_413_overload_503_and_multipart_caps(
     stub_settings: Settings,
 ) -> None:
-    # Per-IP rate limit -> 429 + Retry-After.
+    # Per-IP rate limit -> 429 + Retry-After + CORS headers + known route label.
     rl_cfg = stub_settings.model_copy(
         update={
             "rate_limit_enabled": True,
             "rate_limit_per_ip_burst": 2,
             "rate_limit_per_ip_rps": 0.1,
+            "rate_limit_global_burst": 3,
+            "rate_limit_global_rps": 0.1,
+            "trust_proxy_headers": True,
             "json_body_bytes_default": 1024,
         }
     )
-    with TestClient(create_app(rl_cfg)) as client:
-        assert client.post("/v1/route", json={"text": "one"}).status_code == 200
-        assert client.post("/v1/route", json={"text": "two"}).status_code == 200
-        r_429 = client.post("/v1/route", json={"text": "three"})
+    rl_app = create_app(rl_cfg)
+    with TestClient(rl_app) as client:
+        h_a = {"Origin": "http://localhost:3000", "X-Forwarded-For": "spoof, 1.1.1.1"}
+        h_b = {"Origin": "http://localhost:3000", "X-Forwarded-For": "spoof, 2.2.2.2"}
+        assert client.post("/v1/route", headers=h_a, json={"text": "one"}).status_code == 200
+        assert client.post("/v1/route", headers=h_a, json={"text": "two"}).status_code == 200
+        r_429 = client.post("/v1/route", headers=h_a, json={"text": "three"})
         assert r_429.status_code == 429
         assert ErrorEnvelope.model_validate(r_429.json()).error.code == "RATE_LIMITED"
         assert int(r_429.headers["Retry-After"]) >= 1
+        assert r_429.headers["access-control-allow-origin"] == "http://localhost:3000"
+        assert "retry-after" in r_429.headers.get("access-control-expose-headers", "").lower()
+
+        # Even after IP A hits 429 repeatedly, global tokens remain available for IP B.
+        assert client.post("/v1/route", headers=h_a, json={"text": "four"}).status_code == 429
+        assert client.post("/v1/route", headers=h_b, json={"text": "other ip"}).status_code == 200
+
+        metrics_text = client.get("/metrics").text
+        assert 'route="/v1/route",status="429"' in metrics_text
 
     # JSON cap on /v1/route (> json_body_bytes_default) -> 413.
     cap_cfg = stub_settings.model_copy(

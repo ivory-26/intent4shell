@@ -56,9 +56,6 @@ class RateLimiter:
             return True, 0
         key = client_ip or "unknown"
         with self._lock:
-            g_ok, g_retry = self._global.allow()
-            if not g_ok:
-                return False, g_retry
             bucket = self._per_ip.get(key)
             if bucket is None:
                 if len(self._per_ip) >= self._max_ips:
@@ -67,7 +64,16 @@ class RateLimiter:
                     self._per_ip.pop(oldest_key, None)
                 bucket = TokenBucket(self._per_ip_rps, self._per_ip_burst)
                 self._per_ip[key] = bucket
-            return bucket.allow()
+            # Check per-IP bucket first so an abusive client cannot drain global tokens.
+            ip_ok, ip_retry = bucket.allow()
+            if not ip_ok:
+                return False, ip_retry
+            g_ok, g_retry = self._global.allow()
+            if not g_ok:
+                # Refund the per-IP token since the request was rejected globally.
+                bucket.tokens = min(bucket.capacity, bucket.tokens + 1.0)
+                return False, g_retry
+            return True, 0
 
 
 class InFlightLimiter:
@@ -91,11 +97,14 @@ class InFlightLimiter:
                 self._current -= 1
 
 
-def extract_client_ip(request: Request) -> str:
-    """Extract client IP safely (first hop of X-Forwarded-For or direct peer)."""
-    forwarded = request.headers.get("X-Forwarded-For", "").strip()
-    if forwarded:
-        return forwarded.split(",", 1)[0].strip() or "unknown"
+def extract_client_ip(request: Request, *, trust_proxy: bool = False) -> str:
+    """Extract client IP safely; use rightmost XFF hop only when proxy headers are trusted."""
+    if trust_proxy:
+        forwarded = request.headers.get("X-Forwarded-For", "").strip()
+        if forwarded:
+            hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+            if hops:
+                return hops[-1]
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
