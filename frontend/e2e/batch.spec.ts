@@ -135,6 +135,35 @@ test.describe("Batch tab E2E", () => {
     expect(errors).toEqual([]);
   });
 
+  test("desktop 1440x900 dark: renders single h1, runs sample batch, zero overflow, zero console errors", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await mockBatchRoutes(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/#batch");
+    await page.getByRole("button", { name: /switch to dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+
+    await expect(page.locator("h1")).toHaveCount(1);
+    await page.getByRole("button", { name: /load sample batch/i }).click();
+    await page.getByRole("button", { name: /run batch/i }).click();
+    await expect(
+      page.getByRole("region", { name: /batch routing summary/i }),
+    ).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test("mobile 360x800 dark: zero horizontal page overflow and single h1", async ({
     page,
   }) => {
