@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: IntentFit Routing API
-  version: "1.0.0"
-  description: "IntentFit Routing API contract v1.0.0. Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
+  version: "1.1.0"
+  description: "IntentFit Routing API contract v1.1.0. Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
 x-limits:
   max_text_len: 2000
   max_batch_items: 500
@@ -371,7 +371,7 @@ components:
         model_version: {type: string}
         policy_version: {type: string}
         policy_overridden: {type: boolean}
-        contract_version: {type: string, const: "1.0.0"}
+        contract_version: {type: string, const: "1.1.0"}
     CompareResponse:
       type: object
       additionalProperties: false
@@ -461,7 +461,7 @@ components:
         summary: {$ref: '#/components/schemas/BatchSummary'}
         request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
         model: {type: string, enum: [tuned, baseline]}
-        contract_version: {type: string, const: "1.0.0"}
+        contract_version: {type: string, const: "1.1.0"}
     FeedbackRequest:
       type: object
       additionalProperties: false
@@ -510,8 +510,8 @@ components:
       additionalProperties: false
       required: [contract_version, model_version, calibration, oos_guardrail, cost_matrix, tier_thresholds, cross_queue_check, reported_oof_metrics_per_tier, splits, cost_tier_source, threshold_tier_source]
       properties:
-        schema_version: {type: string, const: "1.0.0"}
-        contract_version: {type: string, const: "1.0.0"}
+        schema_version: {type: string, const: "1.1.0"}
+        contract_version: {type: string, const: "1.1.0"}
         model_version: {type: string}
         provenance: {type: string, enum: [illustrative, measured, projected]}
         calibration: {type: object, additionalProperties: false, required: [method, temperature, fit_source, fit_split], properties: {method: {type: string}, temperature: {type: number, minimum: 0.05, maximum: 20}, fit_source: {type: string}, fit_split: {type: string}}}
@@ -558,7 +558,7 @@ components:
         training_rung: {type: [integer, string, "null"]}
         commit_sha: {type: string}
         artifact_sha256: {type: [string, "null"]}
-        contract_version: {type: string, const: "1.0.0"}
+        contract_version: {type: string, const: "1.1.0"}
         micro_batching: {type: boolean}
         feedback_storage: {type: string, enum: [sqlite, disabled]}
         otel_enabled: {type: boolean}

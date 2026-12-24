@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ActiveModel",
-  "description": "Per-model runtime manifest at artifacts/models/{baseline,tuned}/active_model.json for contract v1.0.0. selected_runtime names the candidate served at runtime; INT8 is selected only when the val parity gate passes (macro_f1_drop <= 0.005 and ece_increase <= 0.015), otherwise onnx_fp32. Startup invariants that the selected_runtime file exists and tokenizer files match the manifest are enforced at runtime, not by this schema.",
+  "description": "Per-model runtime manifest at artifacts/models/{baseline,tuned}/active_model.json for contract v1.1.0. selected_runtime names the candidate served at runtime; INT8 is selected only when the val parity gate passes (macro_f1_drop <= 0.005 and ece_increase <= 0.015), otherwise onnx_fp32. Startup invariants that the selected_runtime file exists and tokenizer files match the manifest are enforced at runtime, not by this schema.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,11 +27,11 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "contract_version": {
       "type": "string",
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "provenance": {
       "type": "string",
