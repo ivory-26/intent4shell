@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedOption<T extends string> {
@@ -17,7 +18,7 @@ export interface SegmentedSwitchProps<T extends string> {
 
 /**
  * Equal-width accessible two-option radio switch with a pure-CSS sliding
- * indicator (zero layoutId dependency, >=44px touch targets).
+ * indicator, roving tabIndex, and WAI-ARIA arrow-key navigation (>=44px).
  */
 export function SegmentedSwitch<T extends string>({
   options,
@@ -27,6 +28,20 @@ export function SegmentedSwitch<T extends string>({
   className,
 }: SegmentedSwitchProps<T>) {
   const activeIdx = options[1].value === value ? 1 : 0;
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % options.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      nextIdx = (idx - 1 + options.length) % options.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = options.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    onChange(options[nextIdx].value);
+    refs.current[nextIdx]?.focus();
+  };
 
   return (
     <div
@@ -44,17 +59,22 @@ export function SegmentedSwitch<T extends string>({
           activeIdx === 1 ? "translate-x-full" : "translate-x-0",
         )}
       />
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const selected = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              refs.current[idx] = el;
+            }}
             type="button"
             role="radio"
+            tabIndex={selected ? 0 : -1}
             aria-checked={selected}
             aria-label={opt.ariaLabel ?? opt.label}
             title={opt.title}
             onClick={() => onChange(opt.value)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
               "relative z-10 min-h-[44px] cursor-pointer rounded-[2px] px-3 text-center text-xs font-medium outline-hidden transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-subtle)]",
               selected

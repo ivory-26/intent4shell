@@ -11,13 +11,13 @@ import {
 } from "lucide-react";
 import * as m from "motion/react-m";
 import { ErrorState } from "@/components/States";
+import { TelemetryNumber } from "@/components/TelemetryNumber";
 import { BulletSignalRail } from "@/components/console/BulletSignalRail";
 import { EditorialButton } from "@/components/console/EditorialButton";
 import { GatePrecedenceStepper } from "@/components/console/GatePrecedenceStepper";
 import { SegmentedSwitch } from "@/components/console/SegmentedSwitch";
 import { TechnicalAuditCollapsible } from "@/components/console/TechnicalAuditCollapsible";
 import { CompareDiffStrip } from "@/components/triage/CompareDiffStrip";
-import type { FeedbackState } from "@/components/triage/VerdictStrip";
 import {
   ApiError,
   compareMessage,
@@ -45,6 +45,13 @@ import type {
 } from "@/lib/types";
 
 const MAX_TEXT_LEN = 2000;
+
+export interface FeedbackState {
+  status: "idle" | "submitting" | "saved" | "error";
+  type?: "confirm" | "override";
+  persisted?: boolean;
+  message?: string;
+}
 
 type RunMode = "tuned" | "compare";
 
@@ -117,6 +124,7 @@ export function TriageWorkspace() {
 
   const abortRef = useRef<AbortController | null>(null);
   const lastSubmittedRef = useRef<{ text: string; mode: RunMode } | null>(null);
+  const presetRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const refreshFeedbackStats = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -216,6 +224,24 @@ export function TriageWorkspace() {
     setActivePresetId(preset.id);
     setText(preset.text);
     void executeRoute(preset.text, runMode);
+  };
+
+  const handlePresetKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowDown" || e.key === "ArrowRight")
+      nextIdx = (idx + 1) % TRIAGE_PRESETS.length;
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + TRIAGE_PRESETS.length) % TRIAGE_PRESETS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = TRIAGE_PRESETS.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const targetPreset = TRIAGE_PRESETS[nextIdx];
+    handlePresetClick(targetPreset);
+    presetRefs.current[nextIdx]?.focus();
   };
 
   const handleModeChange = (nextMode: RunMode) => {
@@ -393,15 +419,21 @@ export function TriageWorkspace() {
             Guided Scenarios
           </span>
           <div role="radiogroup" aria-label="Guided demo scenarios" className="flex flex-col gap-1.5">
-            {TRIAGE_PRESETS.map((preset) => {
+            {TRIAGE_PRESETS.map((preset, idx) => {
               const selected = activePresetId === preset.id;
+              const isTabStop = selected || (activePresetId === null && idx === 0);
               return (
                 <button
                   key={preset.id}
+                  ref={(el) => {
+                    presetRefs.current[idx] = el;
+                  }}
                   type="button"
                   role="radio"
+                  tabIndex={isTabStop ? 0 : -1}
                   aria-checked={selected}
                   onClick={() => handlePresetClick(preset)}
+                  onKeyDown={(e) => handlePresetKeyDown(e, idx)}
                   className={cn(
                     "flex min-h-[48px] w-full cursor-pointer flex-col gap-0.5 rounded-[2px] border border-l-[3px] px-3 py-2 text-left outline-hidden transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
                     selected
@@ -540,9 +572,26 @@ export function TriageWorkspace() {
                 </span>
               </div>
 
-              <h2 className="mt-2.5 text-[28px] font-semibold leading-tight tracking-tight text-[var(--ink-primary)] sm:text-[32px]">
-                {humanizeIntent(routeResult.predicted_intent)}
-              </h2>
+              <div className="mt-2.5 flex flex-wrap items-end justify-between gap-3">
+                <h2 className="text-[28px] font-semibold leading-tight tracking-tight text-[var(--ink-primary)] sm:text-[32px]">
+                  {humanizeIntent(routeResult.predicted_intent)}
+                </h2>
+                <div className="flex shrink-0 items-baseline gap-2">
+                  <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+                    {routeResult.model === "tuned" ? "Calibrated" : "Raw"}
+                  </span>
+                  <TelemetryNumber
+                    value={routeResult.confidence * 100}
+                    format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+                    suffix="%"
+                    className="text-xl font-semibold text-[var(--ink-primary)]"
+                  />
+                </div>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-code text-[11px] text-[var(--ink-muted)]">
+                <span>{`review_recommendation: ${routeResult.review_recommendation}`}</span>
+                <span>{`needs_review: ${routeResult.needs_review ? "yes" : "no"}`}</span>
+              </div>
               <p className="mt-1.5 text-sm leading-snug text-[var(--ink-secondary)]">
                 {synthesizeRationale(routeResult, policy, queueMap)}
               </p>

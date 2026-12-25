@@ -134,7 +134,24 @@ function buildNodes(
         : "var(--verdict-escalate-border)";
 
   const g1Badge = g1Blocked ? "BLOCK · OOD" : "PASS";
-  const g2Badge = g1Blocked ? "Skipped" : g2Conflict ? "CONFLICT" : "PASS";
+  const g2Badge = g1Blocked
+    ? "Skipped"
+    : g2Conflict
+      ? action === "AGENT_ASSIST"
+        ? "ASSIST · CONFLICT"
+        : "ESCALATE"
+      : "PASS";
+  const g2AssistFloor = policy?.tier_thresholds[riskTier]?.assist_min_p1;
+  const g2HighRisk =
+    riskTier === "HIGH" ||
+    response.reason_codes.some((c) => c.includes("HIGH_RISK"));
+  const g2Detail = g1Blocked
+    ? "Skipped after Gate 1 OOD early exit."
+    : g2Conflict
+      ? action === "AGENT_ASSIST"
+        ? `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}); no High-risk queue and confidence >= ${g2AssistFloor != null ? `${(g2AssistFloor * 100).toFixed(0)}%` : "assist floor"}, so routed to Agent Assist.`
+        : `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}). ${g2HighRisk ? "Escalated because a candidate queue is High-risk." : `Escalated because confidence (${(signals.p1 * 100).toFixed(1)}%) is below the assist floor${g2AssistFloor != null ? ` (${(g2AssistFloor * 100).toFixed(0)}%)` : ""}.`}`
+      : `No cross-queue conflict detected (${primaryQueue}).`;
   const g3Badge =
     g1Blocked || g2Conflict
       ? "Skipped"
@@ -180,12 +197,14 @@ function buildNodes(
         line1: "G2 Queue",
         line2: "Conflict",
         badge: g2Badge,
-        status: g1Blocked ? "skipped" : g2Conflict ? "escalate" : "pass",
-        detail: g1Blocked
-          ? "Skipped after Gate 1 OOD early exit."
+        status: g1Blocked
+          ? "skipped"
           : g2Conflict
-            ? `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}). Bypassed G3 to Human Escalate.`
-            : `No cross-queue conflict detected (${primaryQueue}).`,
+            ? action === "AGENT_ASSIST"
+              ? "assist"
+              : "escalate"
+            : "pass",
+        detail: g2Detail,
         ariaLabel: `G2 Queue Conflict: ${g2Badge}`,
       },
       {
@@ -347,9 +366,16 @@ export function GatePrecedenceStepper({
           ) : tripGate === "g2" ? (
             <span
               data-testid="conflict-early-exit-spur"
-              className="mt-[-22px] ml-[48%] inline-block font-mono-code text-[10px] font-medium text-[var(--verdict-escalate-fg)]"
+              className={cn(
+                "mt-[-22px] ml-[44%] inline-block font-mono-code text-[10px] font-medium",
+                response?.action === "AGENT_ASSIST"
+                  ? "text-[var(--verdict-assist-fg)]"
+                  : "text-[var(--verdict-escalate-fg)]",
+              )}
             >
-              Cross-queue conflict bypasses G3
+              {response?.action === "AGENT_ASSIST"
+                ? "Cross-queue conflict -> Agent Assist"
+                : "Cross-queue conflict bypasses G3"}
             </span>
           ) : null}
         </div>

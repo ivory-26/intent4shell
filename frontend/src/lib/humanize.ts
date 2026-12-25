@@ -109,7 +109,17 @@ export function synthesizeRationale(
     const marginLimit = policy?.cross_queue_check.max_margin_for_dual_intent_flag;
     const marginNote =
       marginLimit != null ? ` within the ${marginLimit.toFixed(2)} conflict window` : "";
-    return `Top candidates span ${primaryQueue} and ${altQueue} with a narrow margin (${signals.margin.toFixed(2)})${marginNote}, routing this case for human review.`;
+    if (action === "AGENT_ASSIST") {
+      return `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)})${marginNote}. With no High-risk queue and sufficient confidence, this case goes to agent assist.`;
+    }
+    const assistFloor = policy?.tier_thresholds[riskTier]?.assist_min_p1;
+    const lowP1 =
+      (assistFloor != null && signals.p1 < assistFloor) ||
+      result.reason_codes.some((c) => c.includes("LOW_P1") || c.includes("BELOW"));
+    const reason = lowP1
+      ? `confidence (${(signals.p1 * 100).toFixed(1)}%) sits below the ${assistFloor != null ? `${(assistFloor * 100).toFixed(0)}% ` : ""}assist floor`
+      : "at least one candidate queue is High-risk";
+    return `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)})${marginNote}; escalated to a human specialist because ${reason}.`;
   }
 
   const tierCfg = policy?.tier_thresholds[riskTier];

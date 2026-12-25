@@ -41,21 +41,32 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
   const energyMax = Math.max(0, Math.ceil(Math.max(signals.energy_score, energyThr ?? 0) + 0.5));
 
   const p1Floor = tierCfg?.auto_min_p1 ?? null;
+  const assistFloor = tierCfg?.assist_min_p1 ?? null;
   const marginFloor = tierCfg?.auto_min_margin ?? null;
+  const conflictWindow = policy?.cross_queue_check.max_margin_for_dual_intent_flag ?? null;
   const entropyMax = tierCfg?.auto_max_entropy ?? null;
 
   const p1Breached = p1Floor != null && signals.p1 < p1Floor;
+  const p1BelowAssist = assistFloor != null && signals.p1 < assistFloor;
   const marginBreached = marginFloor != null && signals.margin < marginFloor;
   const entropyBreached = entropyMax != null && signals.entropy_norm > entropyMax;
   const energyBreached = signals.oos_flagged;
+  const conflictP1Decider =
+    signals.cross_queue_conflict && !energyBreached && p1BelowAssist && riskTier !== "HIGH";
 
   // Determine which single signal decided the active verdict (only breached/alert verdicts color a rail)
   let decidingId: string | null = null;
   if (energyBreached) decidingId = "energy";
+  else if (conflictP1Decider) decidingId = "p1";
   else if (signals.cross_queue_conflict) decidingId = "margin";
   else if (p1Breached) decidingId = "p1";
   else if (marginBreached) decidingId = "margin";
   else if (entropyBreached) decidingId = "entropy";
+
+  const activeP1Floor = conflictP1Decider ? assistFloor : p1Floor;
+  const activeMarginThr = signals.cross_queue_conflict && conflictWindow != null
+    ? conflictWindow
+    : marginFloor;
 
   const meters: MeterSpec[] = [
     {
@@ -63,18 +74,18 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
       label: "Confidence (p1)",
       polarity: "Higher = Safer",
       value: signals.p1 * 100,
-      threshold: p1Floor != null ? p1Floor * 100 : null,
+      threshold: activeP1Floor != null ? activeP1Floor * 100 : null,
       min: 0,
       max: 100,
       unit: "%",
       decimals: 1,
       kind: "bar",
-      breached: p1Breached,
+      breached: conflictP1Decider ? p1BelowAssist : p1Breached,
       isDeciding: decidingId === "p1",
       deltaText:
-        p1Floor != null
+        activeP1Floor != null
           ? (() => {
-              const diff = (signals.p1 - p1Floor) * 100;
+              const diff = (signals.p1 - activeP1Floor) * 100;
               return diff >= 0
                 ? `Safe by +${diff.toFixed(1)}%`
                 : `Below by ${diff.toFixed(1)}%`;
@@ -86,23 +97,29 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
       label: "Top-1 Margin",
       polarity: "Higher = Safer",
       value: signals.margin,
-      threshold: marginFloor,
+      threshold: activeMarginThr,
       min: 0,
       max: 1,
       unit: "",
       decimals: 2,
       kind: "bar",
-      breached: marginBreached || signals.cross_queue_conflict,
+      breached: signals.cross_queue_conflict
+        ? conflictWindow != null
+          ? signals.margin <= conflictWindow
+          : true
+        : marginBreached,
       isDeciding: decidingId === "margin",
       deltaText:
-        marginFloor != null
-          ? (() => {
-              const diff = signals.margin - marginFloor;
-              return diff >= 0
-                ? `Safe by +${diff.toFixed(2)}`
-                : `Below by ${diff.toFixed(2)}`;
-            })()
-          : null,
+        signals.cross_queue_conflict && conflictWindow != null
+          ? `Conflict <= ${conflictWindow.toFixed(2)}`
+          : marginFloor != null
+            ? (() => {
+                const diff = signals.margin - marginFloor;
+                return diff >= 0
+                  ? `Safe by +${diff.toFixed(2)}`
+                  : `Below by ${diff.toFixed(2)}`;
+              })()
+            : null,
     },
     {
       id: "energy",
