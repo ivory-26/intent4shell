@@ -1,12 +1,18 @@
-"""ONNX FP32/INT8 graph-head checks, parity gate, routing stability, and manifest builder (Issue #6).
+"""ONNX FP32/INT8 exporter CLI, strict FP32 head verifier, parity gate, and manifest builder (Issue #6).
 
-Lazy-imports optional torch/onnx/optimum packages so CI and pure-NumPy tests run fast on CPU.
+Lazy-imports torch/onnx/onnxruntime/optimum so lightweight CI runs fast without heavy deps.
 Follows ADR-0008 (macro_f1_drop <= 0.005, ece_increase <= 0.015) and ADR-0015 (fixed_policy vs
 runtime_calibrated routing stability diagnostics with true-tier HIGH slices).
+
+CLI:
+    python ml/src/export_onnx.py --help
+    python ml/src/export_onnx.py --dry-run --models baseline,tuned --gate-split val
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,16 +23,17 @@ from jsonschema import Draft202012Validator
 from sklearn.metrics import f1_score
 
 if __package__ in (None, ""):
-    from contracts_io import CONTRACT_VERSION, load_json
+    from contracts_io import CONTRACT_VERSION, load_json, sha256_file
     from eval_metrics import compute_ece_equal_width, softmax_fp64
     from policy_core import decide_vectorized, extract_signals
 else:
-    from .contracts_io import CONTRACT_VERSION, load_json
+    from .contracts_io import CONTRACT_VERSION, load_json, sha256_file
     from .eval_metrics import compute_ece_equal_width, softmax_fp64
     from .policy_core import decide_vectorized, extract_signals
 
 MACRO_F1_DROP_MAX = 0.005
 ECE_INCREASE_MAX = 0.015
+LINEAR_HEAD_OPS = frozenset({"MatMul", "Gemm"})
 QUANT_OP_TYPES = frozenset(
     {
         "MatMulInteger",
@@ -40,40 +47,117 @@ QUANT_OP_TYPES = frozenset(
     }
 )
 HEAD_MODULES = ("pre_classifier", "classifier")
+FP32_DTYPES = frozenset({"float", "float32", "fp32", "1"})
 ACTION_LABELS = ("AUTO_ROUTE", "AGENT_ASSIST", "HUMAN_ESCALATE")
 
 
-def verify_fp32_classifier_head(graph_nodes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Fail-closed inspection confirming pre_classifier and classifier remain FP32 (ADR-0015)."""
-    found: dict[str, list[str]] = {h: [] for h in HEAD_MODULES}
-    quant_hits: list[dict[str, str]] = []
+def _matches_module(node: Mapping[str, Any], module: str) -> bool:
+    name = str(node.get("name") or "")
+    parts = [tok for tok in name.replace("/", ".").split(".") if tok]
+    return module in parts
+
+
+def _normalize_dtype(raw: Any) -> str:
+    return str(raw or "").strip().lower().removeprefix("tensor_proto.").removeprefix("onnx.")
+
+
+def verify_fp32_classifier_head(
+    graph_nodes: Sequence[Mapping[str, Any]],
+    *,
+    tensor_dtypes: Mapping[str, Any] | None = None,
+    output_names: Sequence[str] | None = None,
+    require_backbone_quantized: bool = False,
+) -> dict[str, Any]:
+    """Fail-closed inspection proving pre_classifier & classifier are real FP32 weight-bearing ops.
+
+    Rejects Identity-only stubs, FLOAT16/INT8 tensors, missing dtype metadata, quantized head ops,
+    and (optionally) INT8 graphs where zero backbone nodes were quantized.
+    """
+    matched_ops: dict[str, list[str]] = {h: [] for h in HEAD_MODULES}
+    linear_hits: dict[str, list[Mapping[str, Any]]] = {h: [] for h in HEAD_MODULES}
+    quant_head_hits: list[dict[str, str]] = []
+    dtype_errors: list[str] = []
+    backbone_quant_nodes = 0
 
     for node in graph_nodes:
         name = str(node.get("name") or "")
         op = str(node.get("op_type") or "")
-        refs = " ".join(str(x) for x in (*(node.get("inputs") or ()), *(node.get("outputs") or ())))
-        haystack = f"{name} {refs}"
+        is_head_any = False
         for h in HEAD_MODULES:
-            # Match module segment boundaries cleanly so 'pre_classifier' does not mask 'classifier'.
-            tokens = [tok for tok in haystack.replace("/", ".").replace("_", "_").split(".")]
-            if h in tokens or f"/{h}/" in f"/{name}/" or f".{h}." in f".{name}.":
-                found[h].append(f"{name}:{op}")
+            if _matches_module(node, h):
+                is_head_any = True
+                matched_ops[h].append(f"{name}:{op}")
                 if op in QUANT_OP_TYPES:
-                    quant_hits.append({"module": h, "node": name, "op_type": op})
+                    quant_head_hits.append({"module": h, "node": name, "op_type": op})
+                if op in LINEAR_HEAD_OPS:
+                    linear_hits[h].append(node)
+        if not is_head_any and op in QUANT_OP_TYPES:
+            backbone_quant_nodes += 1
 
-    missing = [h for h in HEAD_MODULES if not found[h]]
-    passed = (not missing) and (not quant_hits)
+    missing_linear = [h for h in HEAD_MODULES if not linear_hits[h]]
+    # Require explicit FP32 dtype evidence for every head linear op's inputs/weights.
+    for h in HEAD_MODULES:
+        for node in linear_hits[h]:
+            n_name = str(node.get("name") or "")
+            node_dtype = node.get("dtype")
+            inputs = list(node.get("inputs") or ())
+            if not inputs and node_dtype is None:
+                dtype_errors.append(f"{h}:{n_name}:missing_inputs_and_dtype")
+                continue
+            if node_dtype is not None and _normalize_dtype(node_dtype) not in FP32_DTYPES:
+                dtype_errors.append(f"{h}:{n_name}:bad_dtype={node_dtype!r}")
+                continue
+            if tensor_dtypes is not None:
+                checked = 0
+                for inp in inputs:
+                    if inp in tensor_dtypes:
+                        checked += 1
+                        dt = _normalize_dtype(tensor_dtypes[inp])
+                        if dt not in FP32_DTYPES:
+                            dtype_errors.append(f"{h}:{n_name}:{inp}:bad_dtype={dt!r}")
+                if checked == 0 and node_dtype is None:
+                    dtype_errors.append(f"{h}:{n_name}:missing_tensor_dtype_info")
+            elif node_dtype is None:
+                dtype_errors.append(f"{h}:{n_name}:missing_dtype_metadata")
+
+    # Optionally check classifier output connects to graph logits output.
+    logits_connected = True
+    if output_names is not None and linear_hits["classifier"]:
+        out_set = set(output_names)
+        cls_outs = {str(o) for n in linear_hits["classifier"] for o in (n.get("outputs") or ())}
+        logits_connected = bool(cls_outs & out_set) or any(
+            str(o) in str(ref) for ref in cls_outs for o in out_set
+        )
+
+    backbone_ok = (not require_backbone_quantized) or (backbone_quant_nodes > 0)
+    passed = (
+        (not missing_linear)
+        and (not quant_head_hits)
+        and (not dtype_errors)
+        and logits_connected
+        and backbone_ok
+    )
     reason = "ok"
-    if missing:
-        reason = f"missing_head_nodes:{','.join(missing)}"
-    elif quant_hits:
-        reason = f"quantized_head_nodes:{len(quant_hits)}"
+    if missing_linear:
+        reason = f"missing_linear_head_ops:{','.join(missing_linear)}"
+    elif quant_head_hits:
+        reason = f"quantized_head_nodes:{len(quant_head_hits)}"
+    elif dtype_errors:
+        reason = f"head_dtype_violation:{dtype_errors[0]}"
+    elif not logits_connected:
+        reason = "classifier_not_connected_to_logits"
+    elif not backbone_ok:
+        reason = "no_backbone_quantization_detected"
+
     return {
         "passed": passed,
         "reason": reason,
-        "missing_modules": missing,
-        "quantized_hits": quant_hits,
-        "matched_nodes": found,
+        "missing_modules": missing_linear,
+        "quantized_hits": quant_head_hits,
+        "dtype_errors": dtype_errors,
+        "backbone_quant_nodes": backbone_quant_nodes,
+        "logits_connected": logits_connected,
+        "matched_nodes": matched_ops,
     }
 
 
@@ -92,7 +176,6 @@ def _compute_routing_stability(
     p1_f, p1_i = fp32_sig["top1"], int8_sig["top1"]
     q_f, q_i = fp32_sig["top1_queue"], int8_sig["top1_queue"]
     conf_drift = np.abs(fp32_sig["p1"] - int8_sig["p1"])
-
     true_high = class_to_tier[labels] == 0
     n_high = int(np.sum(true_high))
     intent_flips = int(np.sum(p1_f != p1_i))
@@ -101,16 +184,6 @@ def _compute_routing_stability(
     high_action_flips = int(np.sum(true_high & (fp32_actions != int8_actions)))
     esc_to_auto = int(np.sum((fp32_actions == 2) & (int8_actions == 0)))
     high_esc_to_auto = int(np.sum(true_high & (fp32_actions == 2) & (int8_actions == 0)))
-    corr_to_inc = int(np.sum((p1_f == labels) & (p1_i != labels)))
-    inc_to_corr = int(np.sum((p1_f != labels) & (p1_i == labels)))
-
-    matrix = {
-        f"{ACTION_LABELS[a]}->{ACTION_LABELS[b]}": int(
-            np.sum((fp32_actions == a) & (int8_actions == b))
-        )
-        for a in range(3)
-        for b in range(3)
-    }
     return {
         "n_matched": n,
         "true_high_n": n_high,
@@ -124,13 +197,19 @@ def _compute_routing_stability(
         "high_risk_action_flip_rate": float(high_action_flips / n_high) if n_high > 0 else None,
         "escalation_to_auto_transitions": esc_to_auto,
         "high_risk_escalation_to_auto": high_esc_to_auto,
-        "correct_to_incorrect_intent": corr_to_inc,
-        "incorrect_to_correct_intent": inc_to_corr,
+        "correct_to_incorrect_intent": int(np.sum((p1_f == labels) & (p1_i != labels))),
+        "incorrect_to_correct_intent": int(np.sum((p1_f != labels) & (p1_i == labels))),
         "mean_abs_confidence_drift": float(np.mean(conf_drift)),
         "p95_abs_confidence_drift": float(np.percentile(conf_drift, 95)),
         "fp32_action_counts": {ACTION_LABELS[a]: int(np.sum(fp32_actions == a)) for a in range(3)},
         "int8_action_counts": {ACTION_LABELS[a]: int(np.sum(int8_actions == a)) for a in range(3)},
-        "action_transition_matrix": matrix,
+        "action_transition_matrix": {
+            f"{ACTION_LABELS[a]}->{ACTION_LABELS[b]}": int(
+                np.sum((fp32_actions == a) & (int8_actions == b))
+            )
+            for a in range(3)
+            for b in range(3)
+        },
     }
 
 
@@ -142,12 +221,17 @@ def evaluate_int8_parity_gate(
     queue_lookup: Mapping[str, Any],
     policy_fp32: Mapping[str, Any],
     temp_fp32: float,
+    head_check_result: Mapping[str, Any] | None,
+    runtime_oof_provenance: Mapping[str, Any] | None = None,
     temp_int8: float | None = None,
     policy_int8: Mapping[str, Any] | None = None,
-    head_check_passed: bool = True,
     num_labels: int = 77,
 ) -> dict[str, Any]:
-    """Evaluate ADR-0008 parity gate (<=0.005 F1 drop, <=0.015 ECE increase) and ADR-0015 stability."""
+    """Fail-closed ADR-0008 parity gate & ADR-0015 routing stability evaluator.
+
+    Requires explicit head_check_result (no implicit True default) and verified
+    runtime_oof_provenance before INT8 can be selected.
+    """
     zf = np.asarray(fp32_logits, dtype=np.float64)
     zi = np.asarray(int8_logits, dtype=np.float64)
     y = np.asarray(labels, dtype=np.int64)
@@ -160,27 +244,26 @@ def evaluate_int8_parity_gate(
         raise ValueError("FP32/INT8 logits and labels shape mismatch.")
     if not (np.all(np.isfinite(zf)) and np.all(np.isfinite(zi))):
         raise ValueError("Non-finite values in FP32/INT8 logits.")
+    if np.any((y < 0) | (y >= num_labels)):
+        raise ValueError("Labels out of valid range.")
+    if not (np.isfinite(temp_fp32) and float(temp_fp32) > 0.0):
+        raise ValueError("temp_fp32 must be finite and > 0.")
 
+    head_ok = bool(head_check_result is not None and head_check_result.get("passed") is True)
     pf = softmax_fp64(zf, temperature=temp_fp32)
     pi = softmax_fp64(zi, temperature=temp_fp32)
-    pred_f = np.argmax(pf, axis=1)
-    pred_i = np.argmax(pi, axis=1)
+    pred_f, pred_i = np.argmax(pf, axis=1), np.argmax(pi, axis=1)
     all_cls = list(range(num_labels))
 
     f1_fp32 = float(f1_score(y, pred_f, labels=all_cls, average="macro", zero_division=0))
     f1_int8 = float(f1_score(y, pred_i, labels=all_cls, average="macro", zero_division=0))
     ece_fp32 = compute_ece_equal_width(pf, y, n_bins=15)
     ece_int8 = compute_ece_equal_width(pi, y, n_bins=15)
-    acc_fp32 = float(np.mean(pred_f == y))
-    acc_int8 = float(np.mean(pred_i == y))
-
     macro_f1_drop = float(f1_fp32 - f1_int8)
     ece_increase = float(ece_int8 - ece_fp32)
-    # Exact boundary passes (<=); strictly greater forces FP32 fallback.
+
     parity_passed = (
-        bool(head_check_passed)
-        and (macro_f1_drop <= MACRO_F1_DROP_MAX)
-        and (ece_increase <= ECE_INCREASE_MAX)
+        head_ok and (macro_f1_drop <= MACRO_F1_DROP_MAX) and (ece_increase <= ECE_INCREASE_MAX)
     )
 
     sig_f = extract_signals(zf, temperature=temp_fp32, queue_lookup=queue_lookup)
@@ -196,7 +279,13 @@ def evaluate_int8_parity_gate(
         class_to_tier=queue_lookup["class_to_tier"],
     )
 
-    has_rt_cal = (temp_int8 is not None) and (policy_int8 is not None)
+    has_rt_prov = bool(
+        runtime_oof_provenance
+        and runtime_oof_provenance.get("verified") is True
+        and runtime_oof_provenance.get("split") == "train_fit"
+        and runtime_oof_provenance.get("runtime") == "onnx_int8"
+    )
+    has_rt_cal = (temp_int8 is not None) and (policy_int8 is not None) and has_rt_prov
     if has_rt_cal:
         assert temp_int8 is not None and policy_int8 is not None
         sig_i_cal = extract_signals(zi, temperature=temp_int8, queue_lookup=queue_lookup)
@@ -218,14 +307,14 @@ def evaluate_int8_parity_gate(
     selected = "onnx_int8" if (parity_passed and has_rt_cal) else "onnx_fp32"
     fallback_reason = None
     if selected == "onnx_fp32":
-        if not head_check_passed:
+        if not head_ok:
             fallback_reason = "fp32_classifier_head_verification_failed"
         elif macro_f1_drop > MACRO_F1_DROP_MAX:
             fallback_reason = "macro_f1_drop_exceeded"
         elif ece_increase > ECE_INCREASE_MAX:
             fallback_reason = "ece_increase_exceeded"
         elif not has_rt_cal:
-            fallback_reason = "runtime_specific_oof_calibration_unavailable"
+            fallback_reason = "runtime_specific_oof_calibration_unverified"
 
     return {
         "selected_runtime": selected,
@@ -238,8 +327,16 @@ def evaluate_int8_parity_gate(
             "ece_increase": ece_increase,
             "gate_split": "val",
         },
-        "fp32_metrics": {"macro_f1": f1_fp32, "ece15": ece_fp32, "accuracy_top1": acc_fp32},
-        "int8_metrics": {"macro_f1": f1_int8, "ece15": ece_int8, "accuracy_top1": acc_int8},
+        "fp32_metrics": {
+            "macro_f1": f1_fp32,
+            "ece15": ece_fp32,
+            "accuracy_top1": float(np.mean(pred_f == y)),
+        },
+        "int8_metrics": {
+            "macro_f1": f1_int8,
+            "ece15": ece_int8,
+            "accuracy_top1": float(np.mean(pred_i == y)),
+        },
         "fixed_policy": fixed_stab,
         "runtime_calibrated": rt_stab,
     }
@@ -257,10 +354,32 @@ def build_active_model_manifest(
     git_sha: str,
     calibration_source: str,
     schema_path: Path | str,
-    provenance: str = "measured",
+    provenance: str,
+    artifact_root: Path | None = None,
+    fp32_exists: bool | None = None,
+    int8_exists: bool | None = None,
     notes: str = "",
 ) -> dict[str, Any]:
-    """Build and schema-validate per-model active_model.json (v1.1.0)."""
+    """Build and schema-validate active_model.json (v1.1.0), verifying actual file presence."""
+    if provenance not in ("measured", "projected", "illustrative"):
+        raise ValueError(f"Invalid provenance {provenance!r}.")
+    if artifact_root is not None:
+        fp32_ok = (artifact_root / "onnx/model_fp32.onnx").is_file()
+        int8_ok = (artifact_root / "onnx/model_int8.onnx").is_file()
+        if not fp32_ok:
+            raise FileNotFoundError(f"Missing required FP32 model under {artifact_root}")
+        # Check actual tokenizer digests exist when verifying on disk.
+        for fname, exp_sha in tokenizer_files_sha256.items():
+            fpath = artifact_root / "tokenizer" / fname
+            if not fpath.is_file() or sha256_file(fpath) != exp_sha:
+                raise ValueError(f"Tokenizer file missing or hash mismatch: {fpath}")
+    else:
+        if fp32_exists is None or int8_exists is None:
+            raise ValueError("Provide artifact_root or explicit fp32_exists/int8_exists flags.")
+        fp32_ok, int8_ok = bool(fp32_exists), bool(int8_exists)
+
+    if gate_result["selected_runtime"] == "onnx_int8" and not int8_ok:
+        raise ValueError("Cannot select onnx_int8 when model_int8.onnx does not exist.")
     pg = gate_result["parity_gate"]
     doc = {
         "schema_version": CONTRACT_VERSION,
@@ -273,19 +392,23 @@ def build_active_model_manifest(
         "candidates": {
             "fp32": {
                 "path": "onnx/model_fp32.onnx",
-                "exists": True,
-                "metrics": gate_result["fp32_metrics"],
+                "exists": fp32_ok,
+                "metrics": gate_result["fp32_metrics"] if fp32_ok else None,
                 "gate_result": None,
             },
             "int8": {
                 "path": "onnx/model_int8.onnx",
-                "exists": True,
-                "metrics": gate_result["int8_metrics"],
-                "gate_result": {
-                    "passed": bool(pg["passed"]),
-                    "macro_f1_drop": pg["macro_f1_drop"],
-                    "ece_increase": pg["ece_increase"],
-                },
+                "exists": int8_ok,
+                "metrics": gate_result["int8_metrics"] if int8_ok else None,
+                "gate_result": (
+                    {
+                        "passed": bool(pg["passed"]),
+                        "macro_f1_drop": pg["macro_f1_drop"],
+                        "ece_increase": pg["ece_increase"],
+                    }
+                    if int8_ok
+                    else None
+                ),
             },
         },
         "parity_gate": dict(pg),
@@ -311,3 +434,32 @@ def build_active_model_manifest(
     if errors:
         raise ValueError(f"active_model schema error: {errors[0].message}")
     return doc
+
+
+def main(argv: list[str] | None = None) -> int:
+    import importlib.util
+
+    parser = argparse.ArgumentParser(description="ONNX FP32/INT8 exporter and parity gate CLI.")
+    parser.add_argument("--models", type=str, default="baseline,tuned")
+    parser.add_argument("--gate-split", type=str, default="val", choices=("val",))
+    parser.add_argument("--dry-run", action="store_true", help="Check runtime deps & print plan.")
+    args = parser.parse_args(argv)
+
+    deps = {
+        pkg: bool(importlib.util.find_spec(pkg))
+        for pkg in ("torch", "transformers", "onnx", "onnxruntime", "optimum")
+    }
+    if args.dry_run:
+        print(
+            f"EXPORT_DRY_RUN | models={args.models} | gate_split={args.gate_split} | "
+            f"deps={deps} | head_exclusions={list(HEAD_MODULES)}"
+        )
+        return 0
+    missing = [k for k, v in deps.items() if not v]
+    if missing:
+        raise RuntimeError(f"Export blocked by missing optional dependencies: {missing}")
+    raise RuntimeError("Production export awaits owner confirmation of checkpoint identity.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
