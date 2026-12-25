@@ -72,14 +72,12 @@ def _repeat_signals(signals: dict[str, np.ndarray], counts: np.ndarray) -> dict[
 
 
 def _two_row_fixture() -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray, np.ndarray, dict]:
-    """Two HIGH-risk wrong-auto observations with distinct confidence levels."""
+    """Two wrong-queue, true-HIGH observations with equal confidence and distinct predicted tiers."""
     pol = _base_policy()
     pol["oos_guardrail"] = {**pol["oos_guardrail"], "energy_threshold": 0.0}
     pol["cross_queue_check"] = {**pol["cross_queue_check"], "enabled": False}
-    # Row 0: p1=0.60, wrong queue, true HIGH (tier 0)
-    # Row 1: p1=0.80, wrong queue, true HIGH (tier 0)
-    # Using MEDIUM predicted tier for row 0 vs HIGH predicted tier for row 1 lets two
-    # distinct threshold profiles auto-route exactly one row each with identical cost & coverage.
+    # Row 0 has predicted tier HIGH (0); row 1 has predicted tier MEDIUM (1).
+    # Distinct predicted tiers let separate threshold profiles auto-route exactly one row each.
     sigs = _make_signals(
         p1=[0.75, 0.75],
         p2=[0.10, 0.10],
@@ -254,7 +252,7 @@ def test_repeated_bootstrap_weights_match_expanded_dataset() -> None:
 
 
 def test_fractional_weights_not_truncated() -> None:
-    # Both fractional values < 1.0 would truncate to 0 under int()!
+    # Distinct fractional values below 1.0 must not both truncate to 0.
     visited = [
         {"mean_cost": 1.0, "auto_coverage": 0.5, "high_wrong_auto": 0.7, "key": (0.1,)},
         {"mean_cost": 1.0, "auto_coverage": 0.5, "high_wrong_auto": 0.2, "key": (0.9,)},
@@ -273,11 +271,8 @@ def test_fractional_weights_not_truncated() -> None:
 
 def test_weighted_high_risk_tie_break_reverses_choice() -> None:
     _, _, _, _, pol = _two_row_fixture()
-    # Two candidates with EQUAL weighted coverage and EQUAL weighted mean cost,
-    # differing ONLY in weighted high_wrong_auto:
-    # Candidate A (smaller key): auto-routes row 0 (true HIGH wrong auto)
-    # Candidate B (larger key):  auto-routes row 1 (true HIGH wrong auto)
-    # Add two LOW-risk rows to match coverage/cost symmetry cleanly while flipping high_wrong_auto!
+    # Four true-HIGH rows: rows 0,1 are wrong queue; rows 2,3 are correct queue.
+    # Rows 0,2 have predicted tier HIGH (0); rows 1,3 have predicted tier MEDIUM (1).
     sigs4 = _make_signals(
         p1=[0.75, 0.75, 0.75, 0.75],
         p2=[0.10, 0.10, 0.10, 0.10],
@@ -292,19 +287,13 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
     ti4 = np.array([10, 20, 30, 40], dtype=np.int64)
     tq4 = np.array([0, 0, 1, 1], dtype=np.int64)  # rows 0,1 wrong; rows 2,3 correct
     tt4 = np.array([0, 0, 0, 0], dtype=np.int64)
-    # Candidate A: auto pred HIGH only -> rows 0 (wrong HIGH) and 2 (correct)
-    # Candidate B: auto pred MEDIUM only -> rows 1 (wrong HIGH) and 3 (correct)
-    # Make rows 0 and 1 have EQUAL weight 0.5? Wait: flip weights so A wins in case 1, B in case 2.
-    # For equal mean_cost AND equal auto_coverage when true_tiers are equal and one is wrong,
-    # we evaluate directly via _select_admissible_best on real _eval_thresholds_obj outputs:
+    # thr_a auto-routes predicted HIGH (rows 0 and 2); thr_b auto-routes predicted MEDIUM (rows 1 and 3).
     thr_a = _uniform_thresholds(0.70)
-    thr_a["MEDIUM"]["auto_min_p1"] = (
-        0.99  # auto rows 0, 2 (smaller key if HIGH < MEDIUM? No, 0.70 < 0.99)
-    )
+    thr_a["MEDIUM"]["auto_min_p1"] = 0.99
     thr_b = _uniform_thresholds(0.70)
-    thr_b["HIGH"]["auto_min_p1"] = 0.99  # auto rows 1, 3
+    thr_b["HIGH"]["auto_min_p1"] = 0.99
 
-    # Unweighted: A and B have identical coverage=0.5, cost=2.5, high_wrong_auto=1.0 -> key tie-break picks A.
+    # Unweighted: equal coverage (0.5), equal cost, equal high_wrong_auto (1.0); key order selects thr_a.
     ev_a_unw = _eval_thresholds_obj(
         thr_a,
         signals=sigs4,
@@ -328,12 +317,7 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
     assert ev_b_unw["high_wrong_auto"] == pytest.approx(1.0)
     assert _select_admissible_best([ev_a_unw, ev_b_unw], tie_delta=0.005)["key"] == ev_a_unw["key"]
 
-    # Weighted: give row 0 weight 2.0 and row 1 weight 0.0 -> wait, adjust row 2/3 so coverage & cost stay equal?
-    # Use _select_admissible_best directly for clean exact tie reversal on high_wrong_auto:
-    # A: wrong_auto_high=1.0 (true HIGH, cost 10); B: wrong_auto_high=0.0 (e.g. LOW wrong auto, cost 10? No, use fractional)
-    # Better: weight=np.array([0.8, 0.2, 0.0, 0.0]) gives A high_wrong_auto=0.8 > B 0.2;
-    # check that ev_a["high_wrong_auto"] > ev_b["high_wrong_auto"] AND _select_admissible_best reverses
-    # when a synthetic cost ties within delta=0.005.
+    # Unequal weights [0.8, 0.2, 1.0, 1.0]: weighted high_wrong_auto reflects rows 0 (0.8) and 1 (0.2).
     ev_a_w = _eval_thresholds_obj(
         thr_a,
         signals=sigs4,
@@ -357,9 +341,7 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
     assert ev_a_w["high_wrong_auto"] == pytest.approx(0.8)
     assert ev_b_w["high_wrong_auto"] == pytest.approx(0.2)
 
-    # Exact cost & coverage tie on LOW vs HIGH wrong auto:
-    # Build two real rows with identical mean_cost and auto_coverage using a custom cost matrix
-    # where wrong_auto HIGH == wrong_auto LOW == 10.0 so only high_wrong_auto separates them!
+    # Equal-cost matrix (LOW == HIGH) keeps coverage and mean_cost tied so only high_wrong_auto breaks ties.
     cm_eq = copy.deepcopy(pol["cost_matrix"])
     cm_eq["wrong_auto_route"]["LOW"] = cm_eq["wrong_auto_route"]["HIGH"]
     sigs_rev = _make_signals(
@@ -370,13 +352,12 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
         top1_intent=[1, 2],
         top1_queue=[1, 1],
         top2_queue=[1, 1],
-        top1_tier=[0, 1],  # pred HIGH (row 0) vs pred MEDIUM (row 1)
+        top1_tier=[0, 1],  # row 0 pred HIGH; row 1 pred MEDIUM
         top2_tier=[0, 1],
     )
     ti_rev = np.array([10, 20], dtype=np.int64)
     tq_rev = np.array([0, 0], dtype=np.int64)
-    # Row 0 is true HIGH (tier 0); row 1 is true LOW (tier 2)
-    tt_rev = np.array([0, 2], dtype=np.int64)
+    tt_rev = np.array([0, 2], dtype=np.int64)  # row 0 true HIGH; row 1 true LOW
     pol_rev = copy.deepcopy(pol)
     pol_rev["cost_matrix"] = cm_eq
     ev_high_err = _eval_thresholds_obj(
@@ -399,7 +380,6 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
         cost_matrix=cm_eq,
         sample_weights=np.array([1.0, 1.0]),
     )
-    # Equal coverage (0.5) & equal mean_cost -> tie-break prefers lower high_wrong_auto (0.0 < 1.0)
     assert ev_high_err["auto_coverage"] == pytest.approx(ev_low_err["auto_coverage"])
     assert ev_high_err["mean_cost"] == pytest.approx(ev_low_err["mean_cost"])
     assert ev_high_err["high_wrong_auto"] == 1.0
@@ -409,9 +389,9 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
         == ev_low_err["key"]
     )
 
-    # Now flip weights to [0.0, 1.0] (only row 1 is active): row 0 has 0 weight so high_wrong_auto=0.0
-    # and row 1 alone gives auto_coverage 0.0 for thr_a vs 1.0 for thr_b; use a 4-row symmetric
-    # construction with weights [0.0, 1.0, 1.0, 0.0] vs [1.0, 0.0, 0.0, 1.0] to reverse on high_wrong_auto!
+    # Symmetric four-row equal-cost fixture:
+    # thr_a auto-routes rows 0 (true HIGH) and 1 (true LOW);
+    # thr_b auto-routes rows 2 (true LOW) and 3 (true HIGH).
     sigs_sym = _make_signals(
         p1=[0.75, 0.75, 0.75, 0.75],
         p2=[0.10, 0.10, 0.10, 0.10],
@@ -420,16 +400,14 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
         top1_intent=[1, 2, 3, 4],
         top1_queue=[1, 1, 1, 1],
         top2_queue=[1, 1, 1, 1],
-        top1_tier=[0, 0, 1, 1],  # thr_a autos (0,1); thr_b autos (2,3)
+        top1_tier=[0, 0, 1, 1],
         top2_tier=[0, 0, 1, 1],
     )
     ti_sym = np.array([10, 20, 30, 40], dtype=np.int64)
     tq_sym = np.array([0, 0, 0, 0], dtype=np.int64)
-    # Row 0=HIGH, Row 1=LOW, Row 2=LOW, Row 3=HIGH
     tt_sym = np.array([0, 2, 2, 0], dtype=np.int64)
-    # Weights [0.7, 0.3, 0.7, 0.3]:
-    # thr_a (rows 0,1): cov=0.5, cost=equal, high_wrong_auto=0.7
-    # thr_b (rows 2,3): cov=0.5, cost=equal, high_wrong_auto=0.3 -> picks thr_b!
+    # Weights [0.7, 0.3, 0.7, 0.3] give equal coverage (0.5) and equal mean_cost,
+    # with high_wrong_auto 0.7 (thr_a) vs 0.3 (thr_b), so thr_b wins.
     w_pick_b = np.array([0.7, 0.3, 0.7, 0.3], dtype=np.float64)
     ea_b = _eval_thresholds_obj(
         thr_a,
@@ -457,9 +435,8 @@ def test_weighted_high_risk_tie_break_reverses_choice() -> None:
     assert eb_b["high_wrong_auto"] == pytest.approx(0.3)
     assert _select_admissible_best([ea_b, eb_b], tie_delta=0.005)["key"] == eb_b["key"]
 
-    # Reverse weights to [0.3, 0.7, 0.3, 0.7]:
-    # thr_a (rows 0,1): cov=0.5, cost=equal, high_wrong_auto=0.3 -> picks thr_a!
-    # thr_b (rows 2,3): cov=0.5, cost=equal, high_wrong_auto=0.7
+    # Reversing weights to [0.3, 0.7, 0.3, 0.7] keeps coverage and mean_cost tied
+    # while flipping high_wrong_auto to 0.3 (thr_a) vs 0.7 (thr_b), so thr_a wins.
     w_pick_a = np.array([0.3, 0.7, 0.3, 0.7], dtype=np.float64)
     ea_a = _eval_thresholds_obj(
         thr_a,
