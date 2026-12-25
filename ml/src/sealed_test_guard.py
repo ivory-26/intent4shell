@@ -298,16 +298,20 @@ def execute_single_sealed_test_pass(
             "results": reopened_verified,
         }
     except Exception as exc:
+        backend_err_type: str | None = None
         if reservation_backend is not None:
-            reservation_backend.mark_failed(expected_freeze_sha256, type(exc).__name__)
-        atomic_write_json(
-            state_path,
-            {
-                **reserved_doc,
-                "status": "failed_uncertain_partial",
-                "error_type": type(exc).__name__,
-            },
-        )
+            try:
+                reservation_backend.mark_failed(expected_freeze_sha256, type(exc).__name__)
+            except Exception as backend_exc:
+                backend_err_type = type(backend_exc).__name__
+        fail_doc: dict[str, Any] = {
+            **reserved_doc,
+            "status": "failed_uncertain_partial",
+            "error_type": type(exc).__name__,
+        }
+        if backend_err_type is not None:
+            fail_doc["backend_mark_failed_error_type"] = backend_err_type
+        atomic_write_json(state_path, fail_doc)
         raise SealedTestGuardError(
             "Sealed-test pass failed after reservation; state locked at failed_uncertain_partial."
         ) from exc
