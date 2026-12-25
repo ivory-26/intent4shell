@@ -58,7 +58,13 @@ class TestTaxonomyFolds(unittest.TestCase):
             git_sha="f" * 40,
             config_sha256="a" * 64,
             policy_sha256="b" * 64,
-            text_hashes_by_id=dict.fromkeys(ids, "c" * 64),
+            texts_by_id={sid: f"synthetic message {i}" for i, sid in enumerate(ids)},
+            text_hashes_by_id={
+                sid: __import__("ml.src.contracts_io", fromlist=["sha256_bytes"]).sha256_bytes(
+                    f"synthetic message {i}".encode()
+                )
+                for i, sid in enumerate(ids)
+            },
             provenance="measured",
         )
 
@@ -66,6 +72,12 @@ class TestTaxonomyFolds(unittest.TestCase):
         report = build_error_taxonomy(**self.kw)
         rare = next(s for s in report["slices"] if s["name"] == "rare_classes_lt50")
         self.assertEqual((rare["n"], rare["error_count"]), (68, 1))
+
+    def test_measured_rejects_hashes_without_texts(self):
+        kw = dict(self.kw)
+        kw["texts_by_id"] = None
+        with self.assertRaisesRegex(ValueError, "requires texts_by_id"):
+            build_error_taxonomy(**kw)
 
     def test_swapped_rows_without_manifest_must_still_fail(self):
         self.kw["folds"][[0, 1]] = [1, 0]

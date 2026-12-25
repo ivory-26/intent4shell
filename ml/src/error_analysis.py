@@ -13,6 +13,7 @@ CLI:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -182,6 +183,130 @@ def _compute_per_row_signals(
     return merged, row_e_thr, row_cap, row_temp
 
 
+def _find_top_near_duplicate_pair(
+    records: Sequence[Mapping[str, Any]],
+    texts_by_id: Mapping[str, str],
+    *,
+    min_jaccard: float = 0.80,
+    max_df: int = 250,
+) -> tuple[dict[str, Any], dict[str, Any], float, bool] | None:
+    """Bounded inverted-index char 3-gram Jaccard scan over OOF error records (no dense O(N^2))."""
+    if len(records) < 2:
+        return None
+    norm_by_id: dict[str, str] = {}
+    grams_by_id: dict[str, set[str]] = {}
+    rec_by_id: dict[str, dict[str, Any]] = {}
+    for rec in records:
+        sid = str(rec["sample_id"])
+        if sid not in texts_by_id:
+            continue
+        norm = re.sub(
+            r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", str(texts_by_id[sid]).lower())
+        ).strip()
+        if not norm:
+            continue
+        norm_by_id[sid] = norm
+        grams_by_id[sid] = (
+            {norm} if len(norm) < 3 else {norm[i : i + 3] for i in range(len(norm) - 2)}
+        )
+        rec_by_id[sid] = dict(rec)
+    inv: dict[str, list[str]] = defaultdict(list)
+    for sid, gs in grams_by_id.items():
+        for g in gs:
+            inv[g].append(sid)
+    cand_hits: dict[tuple[str, str], int] = defaultdict(int)
+    for _g, sids in inv.items():
+        if 1 < len(sids) <= max_df:
+            sids_sorted = sorted(sids)
+            for i_a in range(len(sids_sorted)):
+                a = sids_sorted[i_a]
+                for i_b in range(i_a + 1, len(sids_sorted)):
+                    cand_hits[(a, sids_sorted[i_b])] += 1
+    best: tuple[float, int, str, str, bool] | None = None
+    for (a, b), hits in cand_hits.items():
+        if hits < 4 and norm_by_id[a] != norm_by_id[b]:
+            continue
+        ga, gb = grams_by_id[a], grams_by_id[b]
+        jacc = len(ga & gb) / max(1, len(ga | gb))
+        is_exact = norm_by_id[a] == norm_by_id[b]
+        if jacc < min_jaccard and not is_exact:
+            continue
+        # Deterministic rank: highest Jaccard, prefer exact normalized dup, then lexicographically smallest IDs.
+        if (
+            best is None
+            or (jacc, 1 if is_exact else 0) > (best[0], best[1])
+            or (
+                jacc == best[0]
+                and (1 if is_exact else 0) == best[1]
+                and (a, b) < (best[2], best[3])
+            )
+        ):
+            best = (jacc, 1 if is_exact else 0, a, b, is_exact)
+    if best is None:
+        return None
+    jacc, _ex, a, b, is_exact = best
+    return rec_by_id[a], rec_by_id[b], float(jacc), is_exact
+
+
+def _select_gallery(
+    records: Sequence[Mapping[str, Any]],
+    texts_by_id: Mapping[str, str] | None,
+) -> list[dict[str, str]]:
+    by_fam: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for rec in records:
+        by_fam[str(rec["failure_family"])].append(dict(rec))
+    gallery: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    for fam in sorted(by_fam.keys()):
+        chosen = sorted(
+            by_fam[fam],
+            key=lambda r: (
+                0
+                if (r["action"] == "AUTO_ROUTE" and r["true_queue_id"] != r["predicted_queue_id"])
+                else 1,
+                -r["p1"],
+                r["sample_id"],
+            ),
+        )[:2]
+        for rec in chosen:
+            seen_ids.add(rec["sample_id"])
+            gallery.append(
+                {
+                    "sample_id": rec["sample_id"],
+                    "failure_family": fam,
+                    "reason": (
+                        f"{rec['true_intent']} -> {rec['predicted_intent']} "
+                        f"({rec['action']}, p1={rec['p1']:.3f}, {rec['note']})"
+                    ),
+                }
+            )
+    if texts_by_id is not None:
+        nd = _find_top_near_duplicate_pair(records, texts_by_id)
+        if nd is not None:
+            ra, rb, jacc, is_exact = nd
+            pair_hash = sha256_bytes(f"{ra['sample_id']}|{rb['sample_id']}".encode())[:12]
+            kind = (
+                "exact normalized duplicate"
+                if is_exact
+                else f"near-duplicate char3 Jaccard={jacc:.3f}"
+            )
+            for rec in (ra, rb):
+                if rec["sample_id"] in seen_ids:
+                    continue
+                gallery.append(
+                    {
+                        "sample_id": rec["sample_id"],
+                        "failure_family": str(rec["failure_family"]),
+                        "reason": (
+                            f"Near-duplicate pair [{pair_hash}] ({kind}): "
+                            f"{rec['true_intent']} -> {rec['predicted_intent']} "
+                            f"({rec['action']}, p1={rec['p1']:.3f})"
+                        ),
+                    }
+                )
+    return gallery
+
+
 def build_error_taxonomy(
     *,
     raw_logits: np.ndarray,
@@ -336,6 +461,36 @@ def build_error_taxonomy(
             "unnecessary_human_escalate": 0,
         }
     )
+
+    if texts_by_id is not None:
+        id_set = {str(x) for x in ids}
+        text_keys = {str(k) for k in texts_by_id}
+        if provenance == "measured":
+            missing_txt = id_set - text_keys
+            extra_txt = text_keys - id_set
+            if missing_txt or extra_txt:
+                raise ValueError(
+                    f"texts_by_id ID mismatch: missing={len(missing_txt)}, extra={len(extra_txt)}."
+                )
+        if text_hashes_by_id is not None:
+            for sid in id_set & text_keys:
+                if sid not in text_hashes_by_id:
+                    raise ValueError(f"text_hashes_by_id missing sample {sid!r}.")
+                got_h = sha256_bytes(str(texts_by_id[sid]).encode("utf-8"))
+                if got_h != str(text_hashes_by_id[sid]):
+                    raise ValueError(f"Text SHA-256 mismatch for sample {sid!r}.")
+    elif provenance == "measured":
+        raise ValueError(
+            "provenance='measured' requires texts_by_id covering all train_fit rows "
+            "(lexical/typo/word-length slices cannot be reproduced from hashes alone)."
+        )
+
+    if token_counts_by_id is not None:
+        for k, v in token_counts_by_id.items():
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise ValueError(
+                    f"token_counts_by_id[{k!r}] must be a non-negative integer (bool rejected), got {v!r}."
+                )
 
     short_mask = np.zeros(n, dtype=bool)
     long_mask = np.zeros(n, dtype=bool)
@@ -513,32 +668,7 @@ def build_error_taxonomy(
         ),
     ]
 
-    by_fam: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for rec in records:
-        by_fam[rec["failure_family"]].append(rec)
-    gallery: list[dict[str, str]] = []
-    for fam in sorted(by_fam.keys()):
-        chosen = sorted(
-            by_fam[fam],
-            key=lambda r: (
-                0
-                if (r["action"] == "AUTO_ROUTE" and r["true_queue_id"] != r["predicted_queue_id"])
-                else 1,
-                -r["p1"],
-                r["sample_id"],
-            ),
-        )[:2]
-        for rec in chosen:
-            gallery.append(
-                {
-                    "sample_id": rec["sample_id"],
-                    "failure_family": fam,
-                    "reason": (
-                        f"{rec['true_intent']} -> {rec['predicted_intent']} "
-                        f"({rec['action']}, p1={rec['p1']:.3f}, {rec['note']})"
-                    ),
-                }
-            )
+    gallery = _select_gallery(records, texts_by_id)
 
     prov_note = f"policy_sha256={policy_sha256}"
     if upstream_provenance:
@@ -592,6 +722,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--outer-actions", type=Path, help="Optional NPZ containing outer_actions.")
     parser.add_argument(
         "--text-hashes", type=Path, help="Optional JSON mapping sample_id->text_sha256."
+    )
+    parser.add_argument(
+        "--texts-json",
+        type=Path,
+        help=(
+            "JSON mapping train_fit sample_id->raw text for lexical/typo/word-length slices "
+            "(required for --provenance measured; raw text is never emitted)."
+        ),
+    )
+    parser.add_argument(
+        "--token-counts-json",
+        type=Path,
+        help="Optional JSON mapping train_fit sample_id->pre-truncation token count (non-negative int).",
+    )
+    parser.add_argument(
+        "--max-token-length",
+        type=int,
+        default=128,
+        help="Model max token length for truncation classification (default: 128).",
     )
     parser.add_argument(
         "--splits", type=Path, help="Optional complete gitignored artifacts/splits.json manifest."
@@ -662,6 +811,17 @@ def main(argv: list[str] | None = None) -> int:
                 for fd in sc["outer_fold_details"]
             }
         th_map = load_json(args.text_hashes) if args.text_hashes else None
+        tx_map = load_json(args.texts_json) if args.texts_json else None
+        tc_map = load_json(args.token_counts_json) if args.token_counts_json else None
+        if args.provenance == "measured" and tx_map is None:
+            raise ValueError(
+                "--texts-json is required when --provenance measured "
+                "(token counts or hashes alone cannot reproduce lexical/typo/word-length slices)."
+            )
+        if tx_map is not None and not isinstance(tx_map, dict):
+            raise ValueError("--texts-json must be a JSON object mapping sample_id -> text.")
+        if tc_map is not None and not isinstance(tc_map, dict):
+            raise ValueError("--token-counts-json must be a JSON object mapping sample_id -> int.")
         doc = build_error_taxonomy(
             raw_logits=z,
             labels=y,
@@ -679,7 +839,10 @@ def main(argv: list[str] | None = None) -> int:
             git_sha=args.git_sha,
             config_sha256=sha256_file(oof_npz),
             policy_sha256=sha256_file(args.policy) if args.policy else "0" * 64,
+            texts_by_id=tx_map,
             text_hashes_by_id=th_map,
+            token_counts_by_id=tc_map,
+            max_token_length=args.max_token_length,
             provenance=args.provenance,
             contract_splits_path=root / "contracts/splits.json",
             split_manifest_path=args.splits,
