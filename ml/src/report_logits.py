@@ -101,9 +101,20 @@ def build_validation_logits(
     qids = queue_lookup["queue_ids"]
     e_thr_b = float(policy_baseline["oos_guardrail"]["energy_threshold"])
     e_thr_t = float(policy_tuned["oos_guardrail"]["energy_threshold"])
+    xq_b = policy_baseline.get("cross_queue_check") or {}
+    xq_t = policy_tuned.get("cross_queue_check") or {}
+    xq_en_b = bool(xq_b.get("enabled", False))
+    xq_en_t = bool(xq_t.get("enabled", False))
+    xq_cap_b = float(xq_b["max_margin_for_dual_intent_flag"]) if xq_en_b else 0.0
+    xq_cap_t = float(xq_t["max_margin_for_dual_intent_flag"]) if xq_en_t else 0.0
 
     def _sig_block(
-        sigs: Mapping[str, np.ndarray], acts: np.ndarray, idx: int, e_thr: float
+        sigs: Mapping[str, np.ndarray],
+        acts: np.ndarray,
+        idx: int,
+        e_thr: float,
+        xq_enabled: bool,
+        xq_cap: float,
     ) -> dict[str, Any]:
         top1 = int(sigs["top1"][idx])
         top1_q = int(sigs["top1_queue"][idx])
@@ -119,7 +130,7 @@ def build_validation_logits(
             "predicted_queue_id": str(qids[top1_q]),
             "action": ACTION_NAMES[int(acts[idx])],
             "oos_flagged": bool(float(sigs["energy_score"][idx]) > e_thr),
-            "cross_queue_conflict": bool(top1_q != top2_q and margin <= 0.10),
+            "cross_queue_conflict": bool(xq_enabled and top1_q != top2_q and margin <= xq_cap),
         }
 
     records: list[dict[str, Any]] = []
@@ -134,8 +145,8 @@ def build_validation_logits(
                 "text_sha256": t_shas[i],
                 "logits_baseline": [float(v) for v in zb[i].tolist()],
                 "logits_tuned": [float(v) for v in zt[i].tolist()],
-                "signals_baseline": _sig_block(sig_b, act_b, i, e_thr_b),
-                "signals_tuned": _sig_block(sig_t, act_t, i, e_thr_t),
+                "signals_baseline": _sig_block(sig_b, act_b, i, e_thr_b, xq_en_b, xq_cap_b),
+                "signals_tuned": _sig_block(sig_t, act_t, i, e_thr_t, xq_en_t, xq_cap_t),
             }
         )
 

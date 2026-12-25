@@ -34,7 +34,7 @@ if __package__ in (None, ""):
     )
     from eval_metrics import compute_ece_equal_width, exact_mcnemar_test, softmax_fp64
     from policy_core import TIERS, decide_vectorized, extract_signals
-    from policy_eval import compute_request_costs
+    from policy_eval import compute_component_cost_sensitivity, compute_request_costs
     from report_ablation import ReportValidationError, _validate_against_schema
 else:
     from .contracts_io import (
@@ -53,7 +53,7 @@ else:
     )
     from .eval_metrics import compute_ece_equal_width, exact_mcnemar_test, softmax_fp64
     from .policy_core import TIERS, decide_vectorized, extract_signals
-    from .policy_eval import compute_request_costs
+    from .policy_eval import compute_component_cost_sensitivity, compute_request_costs
     from .report_ablation import ReportValidationError, _validate_against_schema
 
 EXPECTED_NUM_LABELS = 77
@@ -350,6 +350,21 @@ def build_eval_summary(
             raise ReportValidationError(
                 f"Measured headline eval_summary requires split name 'test', got {split_meta.get('name')!r}."
             )
+        if (
+            not isinstance(missed_oos_auto_route_counts, Mapping)
+            or "baseline" not in missed_oos_auto_route_counts
+            or "tuned" not in missed_oos_auto_route_counts
+        ):
+            raise ReportValidationError(
+                "Measured eval_summary requires explicit missed_oos_auto_route_counts for both "
+                "baseline and tuned (never silently defaults unmeasured probe counts to 0)."
+            )
+        for role in ("baseline", "tuned"):
+            val = missed_oos_auto_route_counts[role]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise ReportValidationError(
+                    f"missed_oos_auto_route_counts[{role!r}] must be a non-negative integer."
+                )
         labels_sha = compute_canonical_array_sha256(y)
         logits_b_sha = compute_canonical_array_sha256(zb)
         logits_t_sha = compute_canonical_array_sha256(zt)
@@ -437,7 +452,6 @@ def build_eval_summary(
         seed=seed,
     )
 
-    # Keep OOS missed-auto count explicit (0 only for pure ID split when not supplied for probe).
     def _cost_comp(c: Mapping[str, Any], role: str) -> dict[str, Any]:
         counts = c["counts"]
         by_tier = {t: int(counts["wrong_auto_by_true_tier"][t]) for t in TIERS}
@@ -452,8 +466,8 @@ def build_eval_summary(
             "wrong_auto_route_by_true_tier": by_tier,
             "wrong_auto_route_total": int(counts["wrong_auto_total"]),
             "missed_oos_auto_route": missed_oos,
-            "unnecessary_agent_assist": int(counts["n_assist"]),
-            "unnecessary_human_escalate": int(counts["n_escalate"]),
+            "unnecessary_agent_assist": int(counts["unnecessary_assist_correct_queue"]),
+            "unnecessary_human_escalate": int(counts["unnecessary_escalate_correct_queue"]),
         }
 
     sensitivity: list[dict[str, Any]] = []
@@ -463,6 +477,8 @@ def build_eval_summary(
             **cm,
             "wrong_auto_route": {t: float(cm["wrong_auto_route"][t]) * mult for t in TIERS},
             "missed_oos_auto_route": float(cm["missed_oos_auto_route"]) * mult,
+            "unnecessary_agent_assist": float(cm["unnecessary_agent_assist"]) * mult,
+            "unnecessary_human_escalate": float(cm["unnecessary_human_escalate"]) * mult,
         }
         vb = compute_request_costs(
             decide_vectorized(
@@ -546,11 +562,23 @@ def build_eval_summary(
             "cost_unit": "agent_touch",
             "accounting": "primary_all_reviews_charged_correct_only_separate",
             "components_note": (
-                "Primary expected_cost charges all reviews (all_reviews_charged); "
-                f"correct-only counterfactual totals: baseline={b_cost['counterfactual_correct_only_cost_total']:.2f}, "
+                "Primary expected_cost charges all reviews (all_reviews_charged). "
+                "cost_components.unnecessary_agent_assist and unnecessary_human_escalate use "
+                "correct-queue attribution (action != AUTO_ROUTE where predicted top-1 queue == true queue; "
+                "CONTRACTS.md §5 / EVALUATION.md §5). "
+                f"Raw action counts: baseline assist={b_cost['counts']['n_assist']}, escalate={b_cost['counts']['n_escalate']}; "
+                f"tuned assist={t_cost['counts']['n_assist']}, escalate={t_cost['counts']['n_escalate']}. "
+                f"Correct-only counterfactual totals: baseline={b_cost['counterfactual_correct_only_cost_total']:.2f}, "
                 f"tuned={t_cost['counterfactual_correct_only_cost_total']:.2f}. "
-                "auto_route_precision_{70,80,90} deltas use confidence-ranked queue-precision proxy "
-                "(distinct from deployed 3-gate policy precision)."
+                "Canonical sensitivity rows (x0.5, x2, x5) scale all cost_matrix cells uniformly "
+                "(wrong_auto_route.{HIGH,MEDIUM,LOW}, missed_oos_auto_route, unnecessary_agent_assist, "
+                "unnecessary_human_escalate); one-component-at-a-time sweeps are emitted via "
+                "build_component_cost_sensitivity_report(). "
+                + (
+                    "missed_oos_auto_route is supplied from probe_eval scoring."
+                    if missed_oos_auto_route_counts is not None
+                    else "missed_oos_auto_route=0 is an ID-only non-measured placeholder (not probe evidence)."
+                )
             ),
             "cost_matrix": dict(cm),
             "cost_components": {
@@ -588,3 +616,55 @@ def write_eval_summary(
     target = Path(out_path)
     atomic_write_text(target, json.dumps(doc, indent=2, allow_nan=False) + "\n")
     return target
+
+
+def build_component_cost_sensitivity_report(
+    *,
+    logits_baseline: np.ndarray,
+    logits_tuned: np.ndarray,
+    labels: np.ndarray,
+    policy_baseline: Mapping[str, Any],
+    policy_tuned: Mapping[str, Any],
+    queue_lookup: Mapping[str, Any],
+    multipliers: Sequence[float] = (0.2, 0.5, 1.0, 2.0, 5.0),
+    missed_oos_auto_route_counts: Mapping[str, int] | None = None,
+    provenance: str = "illustrative",
+) -> dict[str, Any]:
+    """Emit sidecar one-component-at-a-time sensitivity reusing policy_eval."""
+    if provenance not in ("measured", "projected", "illustrative"):
+        raise ReportValidationError(f"Invalid provenance: {provenance!r}")
+    y = np.asarray(labels, dtype=np.int64)
+    c2q = queue_lookup["class_to_queue"]
+    c2t = queue_lookup["class_to_tier"]
+    out_roles: dict[str, Any] = {}
+    for role, z_raw, pol in (
+        ("baseline", logits_baseline, policy_baseline),
+        ("tuned", logits_tuned, policy_tuned),
+    ):
+        temp = float(pol["calibration"]["temperature"])
+        sigs = extract_signals(
+            np.asarray(z_raw, dtype=np.float64), temperature=temp, queue_lookup=queue_lookup
+        )
+        acts = decide_vectorized(sigs, pol)
+        oos_cnt = (
+            int(missed_oos_auto_route_counts[role])
+            if (missed_oos_auto_route_counts and role in missed_oos_auto_route_counts)
+            else None
+        )
+        out_roles[role] = compute_component_cost_sensitivity(
+            acts,
+            true_intents=y,
+            pred_intents=sigs["top1"],
+            true_queues=c2q[y],
+            pred_queues=sigs["top1_queue"],
+            true_tiers=c2t[y],
+            cost_matrix=pol["cost_matrix"],
+            multipliers=multipliers,
+            oos_missed_auto_count=oos_cnt,
+        )
+    return {
+        "provenance": provenance,
+        "method": "one_component_at_a_time_locked_decisions",
+        "multipliers": [float(m) for m in multipliers],
+        "roles": out_roles,
+    }

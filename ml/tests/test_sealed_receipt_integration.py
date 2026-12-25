@@ -203,6 +203,7 @@ def _build_report_from_saved(
         test_eval_count=1,
         schema_path=ROOT / "contracts/schemas/eval_summary.schema.json",
         n_resamples=10,
+        missed_oos_auto_route_counts={"baseline": 0, "tuned": 0},
         sealed_eval_receipt=receipt,
         expected_freeze_sha256=fx["freeze_sha"],
         expected_split_manifest_sha256=fx["split_sha"],

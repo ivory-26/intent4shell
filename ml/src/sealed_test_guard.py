@@ -243,12 +243,12 @@ def execute_single_sealed_test_pass(
         "policy_digests": meta["policy_digests"],
         "release_captain": meta["release_captain"],
     }
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(reserved_doc, indent=2) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
 
     try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(reserved_doc, indent=2) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
         require_arrays = reservation_backend is not None
         results = reader_fn()
         verified_payload, pre_digests = _verify_result_payload(
