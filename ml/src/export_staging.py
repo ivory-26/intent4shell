@@ -165,6 +165,10 @@ def stage_and_finalize(
     """Stage FP32 (and INT8 if present), verify bindings/signatures/OOF, and publish atomically."""
     if runtime_override not in (None, "onnx_fp32", "onnx_int8"):
         raise error_cls(f"Unsupported runtime_override: {runtime_override!r}.")
+    if runtime_override_reason is not None and (
+        not isinstance(runtime_override_reason, str) or not runtime_override_reason.strip()
+    ):
+        raise error_cls("runtime_override_reason must be a non-empty string when provided.")
     if export_fn is None:
         raise error_cls("export_fn must be explicitly supplied.")
     expected_pol_name = f"routing_policy.{verified['model_name']}.json"

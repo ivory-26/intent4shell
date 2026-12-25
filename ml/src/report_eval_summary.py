@@ -8,11 +8,13 @@ and keeps ADR-0015 quantisation_stability outside frozen v1.1.0 eval_summary.sch
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from jsonschema import Draft202012Validator
 from sklearn.metrics import f1_score
 
 if __package__ in (None, ""):
@@ -229,6 +231,43 @@ def _cost_mean_ci(vec: np.ndarray, *, n_resamples: int, seed: int) -> dict[str, 
     return {"value": float(np.mean(vec)), "ci_low": float(lo), "ci_high": float(hi)}
 
 
+def _assert_all_finite_json(value: Any, path: str = "oos") -> None:
+    if isinstance(value, bool) or value is None or isinstance(value, (str, int)):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ReportValidationError(f"Non-finite number in {path}: {value!r}")
+        return
+    if isinstance(value, Mapping):
+        for k, v in value.items():
+            _assert_all_finite_json(v, f"{path}.{k}")
+        return
+    if isinstance(value, Sequence):
+        for idx, item in enumerate(value):
+            _assert_all_finite_json(item, f"{path}[{idx}]")
+        return
+
+
+def _validate_oos_block(oos_block: Mapping[str, Any], schema_path: Path | str) -> None:
+    """Validate oos_block strictly against eval_summary.schema.json $defs/OosBlock + finiteness."""
+    if not isinstance(oos_block, Mapping):
+        raise ReportValidationError("oos_block must be a JSON object.")
+    _assert_all_finite_json(oos_block, "oos_block")
+    full_schema = load_json(schema_path)
+    oos_schema = {
+        "$schema": full_schema.get("$schema", "https://json-schema.org/draft/2020-12/schema"),
+        "$defs": full_schema.get("$defs", {}),
+        "$ref": "#/$defs/OosBlock",
+    }
+    errors = sorted(
+        Draft202012Validator(oos_schema).iter_errors(dict(oos_block)), key=lambda e: list(e.path)
+    )
+    if errors:
+        err = errors[0]
+        loc = ".".join(str(p) for p in err.path) or "oos"
+        raise ReportValidationError(f"eval_summary OosBlock schema error at {loc}: {err.message}")
+
+
 def build_eval_summary(
     *,
     logits_baseline: np.ndarray,
@@ -287,6 +326,7 @@ def build_eval_summary(
     ]
     if missing_deps:
         raise ReportValidationError(f"Missing required eval_summary inputs: {missing_deps}")
+    _validate_oos_block(oos_block, schema_path)
 
     try:
         ids_clean, y, zb, zt = validate_paired_inputs(
