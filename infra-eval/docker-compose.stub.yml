@@ -1,0 +1,14 @@
+# Dev/UI smoke override for infra-eval/docker-compose.yml (issue #19).
+#
+# Use ONLY before model artifacts exist or for UI work without artifacts:
+#   docker compose -f infra-eval/docker-compose.yml \
+#     -f infra-eval/docker-compose.stub.yml up -d --build
+# /healthz reports runtime_mode=stub and predictions come from the deterministic
+# dev stub. Never use this override for measured evidence, the judged demo, or a
+# deployed build; the core compose file pins INFERENCE_STUB=false.
+# The core artifacts bind mount still applies: run `mkdir -p artifacts` first so
+# Docker does not auto-create a root-owned directory on a fresh Linux clone.
+services:
+  backend:
+    environment:
+      INFERENCE_STUB: "true"

@@ -54,17 +54,19 @@ describe("dark mode, ErrorBoundary, a11y, and 12/12 SEO", () => {
 
   it("toggles dark mode, persists localStorage, and has exactly one h1", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: "ok" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/healthz")) {
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
 
     renderApp();
-    await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
-
-    expect(document.querySelectorAll("h1").length).toBe(1);
+    await waitFor(() => expect(document.querySelectorAll("h1").length).toBe(1));
 
     const toggle = screen.getByRole("button", { name: /switch to dark mode/i });
     fireEvent.click(toggle);

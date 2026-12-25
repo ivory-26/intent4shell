@@ -1,0 +1,5 @@
+# Local benchmark image extras ONLY (PyTorch FP32 reference comparison).
+# Install CPU PyTorch with a scoped index before this file:
+#   pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0
+transformers==4.57.6

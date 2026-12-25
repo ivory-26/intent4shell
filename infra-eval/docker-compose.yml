@@ -1,0 +1,95 @@
+# Local Docker Compose stack for IntentFit / intent4shell (primary live stage, issue #19).
+#
+# Usage:
+#   docker compose -f infra-eval/docker-compose.yml up -d --build   # or: make up
+#   docker compose -f infra-eval/docker-compose.yml down            # keeps sqlite_data
+#   docker compose -f infra-eval/docker-compose.yml down -v         # wipes feedback DB
+#
+# Prerequisites:
+#   - Docker Engine/Desktop (Linux containers) + Docker Compose v2.24+ (BuildKit)
+#   - cp .env.example .env (optional; env_file below is loaded into the backend)
+#   - exported artifacts in ../artifacts/ (models/ + policy/; see docs/RUNBOOK.md §5/§7).
+#     Run `mkdir -p artifacts` first so Compose never auto-creates a root-owned bind source.
+#     For a dev/UI-only smoke before artifacts exist, merge docker-compose.stub.yml
+#     (never for measured evidence, the judged demo, or a deployed build).
+# Bench image override: infra-eval/docker-compose.bench.yml (sequential use only).
+name: intent4shell
+
+services:
+  backend:
+    image: intent4shell-backend:local
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Container-internal paths always override host-relative values in .env/.env.example.
+      ARTIFACTS_DIR: /artifacts
+      CONTRACTS_DIR: /contracts
+      SQLITE_PATH: /app/data/feedback.db
+      # Core-stack safety/privacy invariants (explicit dev overrides: bench/stub files).
+      INFERENCE_STUB: "false"
+      STORE_TEXT: "false"
+      FEEDBACK_STORAGE: sqlite
+      RATE_LIMIT_ENABLED: "true"
+      # Nginx is the only external edge (backend port is loopback-only below).
+      TRUST_PROXY_HEADERS: "true"
+    ports:
+      # Loopback-only API port; LAN/phone clients use the proxied :3000 origin.
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      # Host ./artifacts must be readable by container UID 999 (user app) on Linux.
+      - ../artifacts:/artifacts:ro
+      - ../contracts:/contracts:ro
+      - sqlite_data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    stop_grace_period: 15s
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    image: intent4shell-frontend:local
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Loopback by default; BIND_HOST=0.0.0.0 only on a trusted LAN/phone demo.
+      - "${BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3000}:8080"
+    volumes:
+      # Same-origin proxy override; the frontend image's own nginx.conf stays untouched.
+      - ./nginx-compose.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    mem_limit: ${FRONTEND_MEM_LIMIT:-128m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sqlite_data:

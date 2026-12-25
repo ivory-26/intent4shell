@@ -1,3 +1,9 @@
+import { buildMockBatchResponse } from "./mockBatch";
+import {
+  buildMockCompareResponse,
+  buildMockRouteResponse,
+} from "./mockTriage";
+import type { LabelMapData, QueueMapData } from "./policyMath";
 import type {
   ApiErrorEnvelope,
   BatchRouteRequest,
@@ -215,7 +221,20 @@ export async function routeMessage(
   options?: RequestOptions,
 ): Promise<RouteResponse> {
   if (getApiMode() === "mock") {
-    return fetchMockJson<RouteResponse>("route_response.sample.json", options);
+    const [sampleRoute, sampleCompare, policy, queueMap] = await Promise.all([
+      fetchMockJson<RouteResponse>("route_response.sample.json", options),
+      fetchMockJson<CompareResponse>("compare_response.sample.json", options),
+      fetchMockJson<PolicyResponse["policy"]>("routing_policy.json", options),
+      fetchMockJson<QueueMapData>("queue_map.json", options),
+    ]);
+    return buildMockRouteResponse({
+      text: body.text,
+      model: body.model ?? "tuned",
+      sampleRoute,
+      sampleCompare,
+      policy,
+      queueMap,
+    });
   }
   return fetchJsonWithBackoff<RouteResponse>(
     `${getApiBaseUrl()}/v1/route`,
@@ -233,7 +252,19 @@ export async function compareMessage(
   options?: RequestOptions,
 ): Promise<CompareResponse> {
   if (getApiMode() === "mock") {
-    return fetchMockJson<CompareResponse>("compare_response.sample.json", options);
+    const [sampleRoute, sampleCompare, policy, queueMap] = await Promise.all([
+      fetchMockJson<RouteResponse>("route_response.sample.json", options),
+      fetchMockJson<CompareResponse>("compare_response.sample.json", options),
+      fetchMockJson<PolicyResponse["policy"]>("routing_policy.json", options),
+      fetchMockJson<QueueMapData>("queue_map.json", options),
+    ]);
+    return buildMockCompareResponse({
+      text,
+      sampleRoute,
+      sampleCompare,
+      policy,
+      queueMap,
+    });
   }
   return fetchJsonWithBackoff<CompareResponse>(
     `${getApiBaseUrl()}/v1/compare`,
@@ -246,12 +277,34 @@ export async function compareMessage(
   );
 }
 
+export async function getLabelMap(
+  options?: RequestOptions,
+): Promise<LabelMapData> {
+  return fetchMockJson<LabelMapData>("label_map.json", options);
+}
+
 export async function routeBatch(
   body: BatchRouteRequest,
   options?: RequestOptions,
 ): Promise<BatchRouteResponse> {
   if (getApiMode() === "mock") {
-    return fetchMockJson<BatchRouteResponse>("batch_response.sample.json", options);
+    const [sampleRoute, sampleCompare, policy, queueMap, labelMap] =
+      await Promise.all([
+        fetchMockJson<RouteResponse>("route_response.sample.json", options),
+        fetchMockJson<CompareResponse>("compare_response.sample.json", options),
+        fetchMockJson<PolicyResponse["policy"]>("routing_policy.json", options),
+        fetchMockJson<QueueMapData>("queue_map.json", options),
+        fetchMockJson<LabelMapData>("label_map.json", options),
+      ]);
+    return buildMockBatchResponse({
+      items: body.items,
+      model: body.model ?? "tuned",
+      sampleRoute,
+      sampleCompare,
+      policy,
+      queueMap,
+      labelMap,
+    });
   }
   return fetchJsonWithBackoff<BatchRouteResponse>(
     `${getApiBaseUrl()}/v1/route/batch`,
@@ -262,6 +315,61 @@ export async function routeBatch(
     },
     options,
   );
+}
+
+export interface EventInputSummary {
+  provenance: string;
+  source: string;
+  used_for_training: boolean;
+  received_at?: string;
+  file_name?: string;
+  file_sha256?: string;
+  format?: string;
+  n: number;
+  n_errors?: number;
+  model?: string;
+  model_version?: string;
+  policy_version?: string;
+  runtime_used?: string;
+  actions: Record<"AUTO_ROUTE" | "AGENT_ASSIST" | "HUMAN_ESCALATE", number>;
+  review_rate?: number;
+  confidence_quantiles?: {
+    p50?: number;
+    p90?: number;
+    p95?: number;
+    p99?: number;
+  };
+  label_match?: {
+    matched: number;
+    unmatched: number;
+    label_valid_false: number;
+    labels_present: boolean;
+  };
+  scored?: {
+    accuracy_top1: number | null;
+    accuracy_top3: number | null;
+    macro_f1: number | null;
+    weighted_f1: number | null;
+    ece15: number | null;
+    auto_route_precision?: number | null;
+    coverage?: number | null;
+  } | null;
+}
+
+export async function getEventInputSummary(
+  options?: RequestOptions,
+): Promise<EventInputSummary | null> {
+  try {
+    return await getReport<EventInputSummary>("event_input_summary", options);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    if (err instanceof ApiError && (err.status === 404 || err.code === "MISSING_MOCK_CONTRACT")) {
+      return null;
+    }
+    return null;
+  }
 }
 
 export async function submitFeedback(
