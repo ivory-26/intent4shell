@@ -73,8 +73,12 @@ export function humanizeQueue(slug: string, queueMap?: QueueMap | null): string 
   const trimmed = slug.trim();
   if (!trimmed) return "—";
 
-  const match = queueMap?.queues.find((q) => q.id === trimmed);
-  if (match?.name) return match.name;
+  if (queueMap?.queues) {
+    const match = Array.isArray(queueMap.queues)
+      ? queueMap.queues.find((q) => q.id === trimmed)
+      : queueMap.queues[trimmed];
+    if (match?.name) return match.name;
+  }
 
   return humanizeIntent(trimmed);
 }

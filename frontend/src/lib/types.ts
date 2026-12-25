@@ -277,3 +277,14 @@ export interface ApiErrorBody {
 export interface ApiErrorEnvelope {
   error: ApiErrorBody;
 }
+
+export interface QueueMapEntry {
+  id: string;
+  name: string;
+  risk_tier: RiskTier;
+}
+
+export interface QueueMap {
+  queues: QueueMapEntry[] | Record<string, QueueMapEntry>;
+  intent_to_queue: Record<string, string>;
+}
