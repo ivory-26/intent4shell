@@ -261,13 +261,19 @@ def build_error_taxonomy(
         c_splits = load_json(c_path)
         exp_train_fit_sha = c_splits["roles"]["train_fit"]["ids_sha256"]
         ids_str = [str(s) for s in ids]
-        if sha256_json(ids_str) != exp_train_fit_sha and (
-            sha256_json(sorted(ids_str)) != exp_train_fit_sha
-        ):
-            raise ValueError(
-                "Measured taxonomy IDs do not match tracked contracts/splits.json "
-                "roles.train_fit.ids_sha256."
-            )
+        if sha256_json(ids_str) != exp_train_fit_sha:
+            raise ValueError("Measured taxonomy row order does not match contracts/splits.json.")
+        # Generated IDs are zero padded and stored in ascending source order.
+        # Bind every row to its actual holdout, even without the expanded manifest.
+        holdouts = {str(k): [] for k in range(5)}
+        for sid, fold_number in zip(ids_str, f_arr, strict=True):
+            holdouts[str(int(fold_number))].append(sid)
+        fold_contract = c_splits["folds"]
+        if sha256_json(holdouts) != fold_contract["fold_assignment_sha256"]:
+            raise ValueError("OOF holdout assignment disagrees with contracts/splits.json.")
+        for entry in fold_contract["folds"]:
+            if sha256_json(holdouts[str(entry["fold"])]) != entry["ids_sha256"]:
+                raise ValueError("OOF holdout checksum disagrees with contracts/splits.json.")
         if split_manifest_path is not None:
             sm = load_json(split_manifest_path)
             expected_holdout: dict[str, int] = {}
@@ -472,6 +478,15 @@ def build_error_taxonomy(
         }
 
     rare_set = set(int(c) for c in rare_class_ids)
+    if provenance == "measured":
+        # Frequency in all of train_fit, before filtering down to mistakes.
+        counts = np.bincount(y64, minlength=len(id2label))
+        if np.any(counts == 0):
+            raise ValueError("Measured train_fit must contain all 77 intents.")
+        observed = set(np.flatnonzero(counts < 50).tolist())
+        if rare_set and rare_set != observed:
+            raise ValueError("Provided rare class IDs disagree with train_fit frequencies.")
+        rare_set = observed
     rare_mask = np.array([int(c) in rare_set for c in y64], dtype=bool)
     hi_mask = ql["class_to_tier"][y64] == 0
     slices = [
@@ -623,13 +638,13 @@ def main(argv: list[str] | None = None) -> int:
         oof_npz = args.oof / "oof_logits.npz"
         with np.load(oof_npz, allow_pickle=False) as ar:
             z = np.asarray(ar["logits"], dtype=np.float64)
-            y = np.asarray(ar["labels"], dtype=np.int64)
+            y = np.asarray(ar["labels"])
             ids = [str(x) for x in ar["ids"].tolist()]
-            folds = np.asarray(ar["folds"], dtype=np.int64) if "folds" in ar.files else None
+            folds = np.asarray(ar["folds"]) if "folds" in ar.files else None
         if args.outer_actions:
             with np.load(args.outer_actions, allow_pickle=False) as ar:
                 key = "r3_actions" if "r3_actions" in ar.files else "outer_actions"
-                acts = np.asarray(ar[key], dtype=np.int8)
+                acts = np.asarray(ar[key])
         else:
             raise ValueError("--outer-actions NPZ is required for CLI generation.")
         per_fold = None
