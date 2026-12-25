@@ -34,6 +34,7 @@ if __package__ in (None, ""):
         _tier_metrics_slice,
         compute_bayes_diagnostic,
         compute_calibration_report,
+        compute_component_cost_sensitivity,
         compute_paired_policy_deltas,
         compute_request_costs,
         evaluate_golden_precedence_cases,
@@ -67,6 +68,7 @@ else:
         _tier_metrics_slice,
         compute_bayes_diagnostic,
         compute_calibration_report,
+        compute_component_cost_sensitivity,
         compute_paired_policy_deltas,
         compute_request_costs,
         evaluate_golden_precedence_cases,
@@ -272,12 +274,13 @@ def run_nested_policy_fit(
         for k, v in stab_samples.items()
     }
 
-    # Sensitivity on locked outer actions across multipliers.
-    sensitivity: dict[str, Any] = {}
-    for mult in (
+    # Sensitivity on locked outer actions across multipliers (preserve legacy wrong_auto_x* keys).
+    sens_mults = (
         *cmto["cost_sensitivity_multipliers"],
         *cmto.get("cost_sensitivity_sidecar_multipliers", []),
-    ):
+    )
+    sensitivity: dict[str, Any] = {}
+    for mult in sens_mults:
         m_val = float(mult)
         cm_mod = {
             "wrong_auto_route": {
@@ -300,6 +303,17 @@ def run_nested_policy_fit(
             "mean_cost_primary": sc["mean_cost_primary"],
             "total_cost_primary": sc["total_cost_primary"],
         }
+
+    component_sensitivity = compute_component_cost_sensitivity(
+        outer_actions,
+        true_intents=y,
+        pred_intents=outer_signals["top1"],
+        true_queues=true_q,
+        pred_queues=outer_signals["top1_queue"],
+        true_tiers=true_t,
+        cost_matrix=cost_matrix,
+        multipliers=sens_mults,
+    )
 
     policy_doc = {
         "schema_version": CONTRACT_VERSION,
@@ -380,6 +394,7 @@ def run_nested_policy_fit(
             },
             "bootstrap_stability": stability_summary,
             "sensitivity": sensitivity,
+            "component_sensitivity": component_sensitivity,
             "ranking_precision_at_coverage": _ranking_precision_at_coverage(outer_signals, true_q),
             "bayes_diagnostic": bayes,
         },

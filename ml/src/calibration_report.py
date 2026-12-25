@@ -174,6 +174,45 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
         else:
             lines += ["", "- Cost sensitivity sweep: `unavailable`"]
 
+        cs = ext.get("component_cost_sensitivity")
+        if isinstance(cs, Mapping) and cs.get("baseline") and cs.get("tuned"):
+            lines += [
+                "",
+                "### Component-Wise One-at-a-Time Cost Sensitivity (Primary Total Cost)",
+                "",
+                "| Component | Scope | R0 x0.2 | R0 x0.5 | R0 x1 | R0 x2 | R0 x5 | R3 x0.2 | R3 x0.5 | R3 x1 | R3 x2 | R3 x5 |",
+                "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+            b_comps = cs["baseline"]["components"]
+            t_comps = cs["tuned"]["components"]
+            for cname in (
+                "wrong_auto_route.HIGH",
+                "wrong_auto_route.MEDIUM",
+                "wrong_auto_route.LOW",
+                "unnecessary_agent_assist",
+                "unnecessary_human_escalate",
+            ):
+                bsw = b_comps[cname]["sweeps"]
+                tsw = t_comps[cname]["sweeps"]
+                lines.append(
+                    f"| `{cname}` | ID OOF | "
+                    + " | ".join(
+                        _fmt(bsw[k]["total_cost_primary"], 1)
+                        for k in ("x0.2", "x0.5", "x1", "x2", "x5")
+                    )
+                    + " | "
+                    + " | ".join(
+                        _fmt(tsw[k]["total_cost_primary"], 1)
+                        for k in ("x0.2", "x0.5", "x1", "x2", "x5")
+                    )
+                    + " |"
+                )
+            lines += [
+                "",
+                "- `missed_oos_auto_route` (OOS-only scope): **`unmeasured_awaiting_probe_eval`** "
+                "(no OOS rows enter the ID OOF objective).",
+            ]
+
         es = ext.get("energy_sweep")
         if isinstance(es, Mapping) and es.get("baseline") and es.get("tuned"):
             lines += [

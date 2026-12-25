@@ -184,6 +184,161 @@ def compute_request_costs(
     }
 
 
+def compute_component_cost_sensitivity(
+    actions: np.ndarray,
+    *,
+    true_intents: np.ndarray,
+    pred_intents: np.ndarray,
+    true_queues: np.ndarray,
+    pred_queues: np.ndarray,
+    true_tiers: np.ndarray,
+    cost_matrix: Mapping[str, Any],
+    multipliers: Sequence[float] = (0.2, 0.5, 1.0, 2.0, 5.0),
+    oos_missed_auto_count: int | None = None,
+) -> dict[str, Any]:
+    """Vary one cost component at a time while keeping locked routing decisions unchanged.
+
+    Preserves primary all-review accounting and counterfactual correct-top-only attribution.
+    Never introduces OOS rows into the ID OOF objective; ``missed_oos_auto_route`` is kept
+    explicitly OOS-only (``unmeasured_awaiting_probe_eval`` when no OOS count is provided).
+    """
+    base = compute_request_costs(
+        actions,
+        true_intents=true_intents,
+        pred_intents=pred_intents,
+        true_queues=true_queues,
+        pred_queues=pred_queues,
+        true_tiers=true_tiers,
+        cost_matrix=cost_matrix,
+    )
+    mult_vals = sorted({float(m) for m in multipliers})
+    if any(not np.isfinite(m) or m <= 0.0 for m in mult_vals):
+        raise ValueError("Sensitivity multipliers must be finite and > 0.")
+
+    def _clone_cm() -> dict[str, Any]:
+        return {
+            "wrong_auto_route": {t: float(cost_matrix["wrong_auto_route"][t]) for t in TIERS},
+            "missed_oos_auto_route": float(cost_matrix["missed_oos_auto_route"]),
+            "unnecessary_agent_assist": float(cost_matrix["unnecessary_agent_assist"]),
+            "unnecessary_human_escalate": float(cost_matrix["unnecessary_human_escalate"]),
+        }
+
+    base_total = float(base["total_cost_primary"])
+    base_cf_total = float(base["counterfactual_correct_only_cost_total"])
+    n_rows = int(base["counts"]["n"])
+    counts = base["counts"]
+
+    # Exact baseline component totals in primary (all-reviews) and counterfactual ledgers.
+    comp_primary_totals = {
+        "wrong_auto_route.HIGH": float(counts["wrong_auto_by_true_tier"]["HIGH"])
+        * float(cost_matrix["wrong_auto_route"]["HIGH"]),
+        "wrong_auto_route.MEDIUM": float(counts["wrong_auto_by_true_tier"]["MEDIUM"])
+        * float(cost_matrix["wrong_auto_route"]["MEDIUM"]),
+        "wrong_auto_route.LOW": float(counts["wrong_auto_by_true_tier"]["LOW"])
+        * float(cost_matrix["wrong_auto_route"]["LOW"]),
+        "unnecessary_agent_assist": float(counts["n_assist"])
+        * float(cost_matrix["unnecessary_agent_assist"]),
+        "unnecessary_human_escalate": float(counts["n_escalate"])
+        * float(cost_matrix["unnecessary_human_escalate"]),
+    }
+    comp_cf_totals = {
+        "wrong_auto_route.HIGH": comp_primary_totals["wrong_auto_route.HIGH"],
+        "wrong_auto_route.MEDIUM": comp_primary_totals["wrong_auto_route.MEDIUM"],
+        "wrong_auto_route.LOW": comp_primary_totals["wrong_auto_route.LOW"],
+        "unnecessary_agent_assist": float(counts["unnecessary_assist_correct_queue"])
+        * float(cost_matrix["unnecessary_agent_assist"]),
+        "unnecessary_human_escalate": float(counts["unnecessary_escalate_correct_queue"])
+        * float(cost_matrix["unnecessary_human_escalate"]),
+    }
+
+    components: dict[str, Any] = {}
+    for comp_name in (
+        "wrong_auto_route.HIGH",
+        "wrong_auto_route.MEDIUM",
+        "wrong_auto_route.LOW",
+        "unnecessary_agent_assist",
+        "unnecessary_human_escalate",
+    ):
+        sweeps: dict[str, dict[str, float]] = {}
+        for m_val in mult_vals:
+            cm_mod = _clone_cm()
+            if comp_name.startswith("wrong_auto_route."):
+                tier = comp_name.split(".", 1)[1]
+                cm_mod["wrong_auto_route"][tier] *= m_val
+            else:
+                cm_mod[comp_name] *= m_val
+            sc = compute_request_costs(
+                actions,
+                true_intents=true_intents,
+                pred_intents=pred_intents,
+                true_queues=true_queues,
+                pred_queues=pred_queues,
+                true_tiers=true_tiers,
+                cost_matrix=cm_mod,
+            )
+            sweeps[f"x{m_val:g}"] = {
+                "multiplier": m_val,
+                "mean_cost_primary": float(sc["mean_cost_primary"]),
+                "total_cost_primary": float(sc["total_cost_primary"]),
+                "counterfactual_correct_only_total": float(
+                    sc["counterfactual_correct_only_cost_total"]
+                ),
+            }
+        components[comp_name] = {
+            "scope": "in_distribution_oof",
+            "baseline_component_total_primary": comp_primary_totals[comp_name],
+            "baseline_component_total_counterfactual": comp_cf_totals[comp_name],
+            "sweeps": sweeps,
+        }
+
+    # OOS-only component kept strictly outside the ID OOF objective.
+    if oos_missed_auto_count is None:
+        components["missed_oos_auto_route"] = {
+            "scope": "oos_only",
+            "status": "unmeasured_awaiting_probe_eval",
+            "baseline_component_total_primary": None,
+            "sweeps": {
+                f"x{m_val:g}": {
+                    "multiplier": m_val,
+                    "missed_oos_unit_cost": float(cost_matrix["missed_oos_auto_route"]) * m_val,
+                    "oos_component_total": None,
+                }
+                for m_val in mult_vals
+            },
+        }
+    else:
+        if (
+            isinstance(oos_missed_auto_count, bool)
+            or not isinstance(oos_missed_auto_count, int)
+            or oos_missed_auto_count < 0
+        ):
+            raise ValueError("oos_missed_auto_count must be a non-negative integer or None.")
+        unit = float(cost_matrix["missed_oos_auto_route"])
+        base_oos_total = float(oos_missed_auto_count) * unit
+        components["missed_oos_auto_route"] = {
+            "scope": "oos_only",
+            "status": "computed_from_supplied_oos_count",
+            "oos_missed_auto_count": oos_missed_auto_count,
+            "baseline_component_total_primary": base_oos_total,
+            "sweeps": {
+                f"x{m_val:g}": {
+                    "multiplier": m_val,
+                    "missed_oos_unit_cost": unit * m_val,
+                    "oos_component_total": base_oos_total * m_val,
+                }
+                for m_val in mult_vals
+            },
+        }
+
+    return {
+        "n_id": n_rows,
+        "multipliers": mult_vals,
+        "baseline_total_cost_primary": base_total,
+        "baseline_counterfactual_correct_only_total": base_cf_total,
+        "components": components,
+    }
+
+
 def evaluate_golden_precedence_cases(
     cases_doc: Mapping[str, Any],
     queue_map: Mapping[str, Any],
