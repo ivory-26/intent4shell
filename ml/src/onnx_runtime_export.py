@@ -1,0 +1,223 @@
+"""Lazy-imported ONNX FP32 export, dynamic INT8 quantization, and ORT parity helpers (Issue #6).
+
+This module isolates heavy optional runtime imports (`torch`, `transformers`, `onnx`,
+`onnxruntime`) from lightweight CI checks in `export_onnx.py`. Production deployment
+remains blocked until owner confirms exact checkpoint identity and required packages
+are installed in an approved environment.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+if __package__ in (None, ""):
+    from export_onnx import HEAD_MODULES, verify_fp32_classifier_head
+else:
+    from .export_onnx import HEAD_MODULES, verify_fp32_classifier_head
+
+NUM_LABELS = 77
+DEFAULT_BATCH_LENGTH_SHAPES: tuple[tuple[int, int], ...] = ((1, 8), (2, 16), (4, 32))
+
+
+def inspect_onnx_graph(onnx_path: Path | str) -> dict[str, Any]:
+    """Load an ONNX file and extract nodes, tensor dtypes, and output names for head checking."""
+    import onnx
+
+    model = onnx.load(str(onnx_path))
+    onnx.checker.check_model(model)
+    graph = model.graph
+
+    tensor_dtypes: dict[str, str] = {}
+    elem_name = onnx.TensorProto.DataType.Name
+
+    for init in graph.initializer:
+        tensor_dtypes[init.name] = elem_name(init.data_type)
+    for vi in (*graph.input, *graph.output, *graph.value_info):
+        ttype = vi.type.tensor_type
+        if ttype.elem_type:
+            tensor_dtypes[vi.name] = elem_name(ttype.elem_type)
+
+    nodes = [
+        {
+            "name": node.name,
+            "op_type": node.op_type,
+            "inputs": list(node.input),
+            "outputs": list(node.output),
+        }
+        for node in graph.node
+    ]
+    return {
+        "nodes": nodes,
+        "tensor_dtypes": tensor_dtypes,
+        "output_names": [o.name for o in graph.output],
+    }
+
+
+def find_head_nodes_to_exclude(
+    onnx_path: Path | str,
+    head_modules: Sequence[str] = HEAD_MODULES,
+) -> list[str]:
+    """Discover exact ONNX node names belonging to FP32 head modules on a preprocessed graph."""
+    info = inspect_onnx_graph(onnx_path)
+    excluded: list[str] = []
+    for node in info["nodes"]:
+        name = str(node.get("name") or "")
+        parts = [tok for tok in name.replace("/", ".").split(".") if tok]
+        if any(mod in parts for mod in head_modules) and name:
+            excluded.append(name)
+    return sorted(set(excluded))
+
+
+def export_fp32_onnx(
+    model: Any,
+    output_path: Path | str,
+    *,
+    num_labels: int = NUM_LABELS,
+    opset_version: int = 17,
+    sample_seq_len: int = 16,
+) -> dict[str, Any]:
+    """Export a PyTorch classifier to dynamic-axis FP32 ONNX with `input_ids` and `attention_mask`."""
+    import torch
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    model.eval()
+    dummy_ids = torch.ones((1, sample_seq_len), dtype=torch.long)
+    dummy_mask = torch.ones((1, sample_seq_len), dtype=torch.long)
+
+    class _LogitWrapper(torch.nn.Module):
+        def __init__(self, inner: Any) -> None:
+            super().__init__()
+            self.inner = inner
+
+        def forward(self, input_ids: Any, attention_mask: Any) -> Any:
+            res = self.inner(input_ids=input_ids, attention_mask=attention_mask)
+            return res.logits if hasattr(res, "logits") else res
+
+    wrapper = _LogitWrapper(model).eval()
+    torch.onnx.export(
+        wrapper,
+        (dummy_ids, dummy_mask),
+        str(out),
+        input_names=["input_ids", "attention_mask"],
+        output_names=["logits"],
+        dynamic_axes={
+            "input_ids": {0: "batch", 1: "seq"},
+            "attention_mask": {0: "batch", 1: "seq"},
+            "logits": {0: "batch"},
+        },
+        opset_version=opset_version,
+        do_constant_folding=True,
+    )
+    info = inspect_onnx_graph(out)
+    head_check = verify_fp32_classifier_head(
+        info["nodes"],
+        tensor_dtypes=info["tensor_dtypes"],
+        output_names=info["output_names"],
+        require_backbone_quantized=False,
+    )
+    ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
+    return {"path": str(out), "head_check": head_check, "shape_checks": ort_shapes}
+
+
+def quantize_int8_preserve_head(
+    fp32_onnx_path: Path | str,
+    int8_onnx_path: Path | str,
+    *,
+    num_labels: int = NUM_LABELS,
+    head_modules: Sequence[str] = HEAD_MODULES,
+) -> dict[str, Any]:
+    """Run shape-inference preprocessing and per-channel dynamic INT8 excluding classifier head."""
+    from onnxruntime.quantization import (
+        QuantType,
+        quant_pre_process,
+        quantize_dynamic,
+    )
+
+    fp32 = Path(fp32_onnx_path)
+    out = Path(int8_onnx_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    prep = out.with_name(f"{out.stem}.preprocessed.onnx")
+    quant_pre_process(str(fp32), str(prep), skip_symbolic_shape=False)
+    excluded = find_head_nodes_to_exclude(prep, head_modules=head_modules)
+    if not excluded:
+        raise ValueError("Refusing INT8 quantization: zero FP32 head nodes found to exclude.")
+    quantize_dynamic(
+        model_input=str(prep),
+        model_output=str(out),
+        per_channel=True,
+        weight_type=QuantType.QInt8,
+        nodes_to_exclude=excluded,
+    )
+    info = inspect_onnx_graph(out)
+    head_check = verify_fp32_classifier_head(
+        info["nodes"],
+        tensor_dtypes=info["tensor_dtypes"],
+        output_names=info["output_names"],
+        require_backbone_quantized=True,
+    )
+    ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
+    return {
+        "path": str(out),
+        "excluded_nodes": excluded,
+        "head_check": head_check,
+        "shape_checks": ort_shapes,
+    }
+
+
+def run_ort_logits(
+    onnx_path: Path | str,
+    input_ids: np.ndarray,
+    attention_mask: np.ndarray,
+) -> np.ndarray:
+    """Run CPU-only ONNX Runtime inference returning FP64 logits."""
+    import onnxruntime as ort
+
+    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    (logits,) = sess.run(
+        ["logits"],
+        {
+            "input_ids": np.asarray(input_ids, dtype=np.int64),
+            "attention_mask": np.asarray(attention_mask, dtype=np.int64),
+        },
+    )
+    return np.asarray(logits, dtype=np.float64)
+
+
+def validate_ort_dynamic_shapes(
+    onnx_path: Path | str,
+    *,
+    num_labels: int = NUM_LABELS,
+    shapes: Sequence[tuple[int, int]] = DEFAULT_BATCH_LENGTH_SHAPES,
+) -> list[dict[str, Any]]:
+    """Verify ONNX Runtime returns finite (batch, num_labels) logits across batch/length pairs."""
+    results: list[dict[str, Any]] = []
+    for batch, seq_len in shapes:
+        ids = np.ones((batch, seq_len), dtype=np.int64)
+        mask = np.ones((batch, seq_len), dtype=np.int64)
+        logits = run_ort_logits(onnx_path, ids, mask)
+        if logits.shape != (batch, num_labels) or not np.all(np.isfinite(logits)):
+            raise ValueError(f"Invalid ORT output for shape {(batch, seq_len)}: got {logits.shape}")
+        results.append({"batch": batch, "seq_len": seq_len, "logits_shape": list(logits.shape)})
+    return results
+
+
+def check_tokenizer_parity(
+    ref_tokenizer: Any,
+    exported_tokenizer: Any,
+    texts: Sequence[str],
+    *,
+    max_length: int = 128,
+) -> Mapping[str, Any]:
+    """Compare token IDs and attention masks between reference and exported tokenizers."""
+    mismatches = 0
+    for text in texts:
+        a = ref_tokenizer(text, truncation=True, max_length=max_length, padding=False)
+        b = exported_tokenizer(text, truncation=True, max_length=max_length, padding=False)
+        if a["input_ids"] != b["input_ids"] or a["attention_mask"] != b["attention_mask"]:
+            mismatches += 1
+    return {"n_checked": len(texts), "mismatches": mismatches, "passed": mismatches == 0}
