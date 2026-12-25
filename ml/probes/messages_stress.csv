@@ -1,0 +1,301 @@
+id,text,label,category,source,variant
+stress_001,atm ate my crd pls help fast,card_swallowed,typo_slang,synthetic_draft_base,base
+stress_002,pin lokd after 3 wrng tries plz unlock,pin_blocked,typo_slang,synthetic_draft_base,base
+stress_003,omg lost my crd on the bus freeze asap,lost_or_stolen_card,typo_slang,synthetic_draft_base,base
+stress_004,whr is my refnd frm last wk still not here,Refund_not_showing_up,typo_slang,synthetic_draft_base,base
+stress_005,why is my coffe chrg stil pendng,pending_card_payment,typo_slang,synthetic_draft_base,base
+stress_006,card got declind at grocry store y,declined_card_payment,typo_slang,synthetic_draft_base,base
+stress_007,wanna chnge my pin numbr rq,change_pin,typo_slang,synthetic_draft_base,base
+stress_008,still waitng for my new crd in mail,card_arrival,typo_slang,synthetic_draft_base,base
+stress_009,sent mony to bro he didnt get it yet,transfer_not_received_by_recipient,typo_slang,synthetic_draft_base,base
+stress_010,whats todays fx r8 for eur to usd,exchange_rate,typo_slang,synthetic_draft_base,base
+stress_011,card broken,card_not_working,short_underspecified,synthetic_draft_base,base
+stress_012,pin locked,pin_blocked,short_underspecified,synthetic_draft_base,base
+stress_013,refund please,request_refund,short_underspecified,synthetic_draft_base,base
+stress_014,stolen card,lost_or_stolen_card,short_underspecified,synthetic_draft_base,base
+stress_015,transfer declined,declined_transfer,short_underspecified,synthetic_draft_base,base
+stress_016,topup failed,top_up_failed,short_underspecified,synthetic_draft_base,base
+stress_017,minimum age?,age_limit,short_underspecified,synthetic_draft_base,base
+stress_018,atm help,atm_support,short_underspecified,synthetic_draft_base,base
+stress_019,forgot passcode,passcode_forgotten,short_underspecified,synthetic_draft_base,base
+stress_020,close account,terminate_account,short_underspecified,synthetic_draft_base,base
+stress_021,I already asked for a refund days ago and the money still has not appeared in my balance,Refund_not_showing_up,polarity_contrast,synthetic_draft_base,base
+stress_022,I have not requested a refund yet and want to ask for one on this damaged item order,request_refund,polarity_contrast,synthetic_draft_base,base
+stress_023,My supermarket charge is still pending and has not settled or been declined yet,pending_card_payment,polarity_contrast,synthetic_draft_base,base
+stress_024,The shop terminal explicitly declined my card payment even though funds are available,declined_card_payment,polarity_contrast,synthetic_draft_base,base
+stress_025,My card payment went through yesterday but now the charge appears reverted back,reverted_card_payment?,polarity_contrast,synthetic_draft_base,base
+stress_026,"Someone took my wallet with the bank card inside, this is not about waiting for delivery",lost_or_stolen_card,polarity_contrast,synthetic_draft_base,base
+stress_027,How many business days does standard postal delivery normally take for a replacement card,card_delivery_estimate,polarity_contrast,synthetic_draft_base,base
+stress_028,I am trying to receive incoming salary money into my account from my employer,transfer_into_account,polarity_contrast,synthetic_draft_base,base
+stress_029,I sent an outgoing transfer to my landlord and the recipient still sees nothing,transfer_not_received_by_recipient,polarity_contrast,synthetic_draft_base,base
+stress_030,My PIN is completely blocked after too many wrong attempts rather than me wanting a new PIN,pin_blocked,polarity_contrast,synthetic_draft_base,base
+stress_031,My card was swallowed and someone also tried an unrecognised payment before it died,,dual_intent_ambiguous,synthetic_draft_base,base
+stress_032,Can you cancel my pending transfer and also tell me the exchange fee charged,,dual_intent_ambiguous,synthetic_draft_base,base
+stress_033,I forgot my app passcode and my virtual card is also failing online checkouts,,dual_intent_ambiguous,synthetic_draft_base,base
+stress_034,Please waive the ATM withdrawal fee and raise my daily top up limit right away,,dual_intent_ambiguous,synthetic_draft_base,base
+stress_035,I need to edit my mailing address and check when my replacement card will arrive,,dual_intent_ambiguous,synthetic_draft_base,base
+stress_036,Multiple unfamiliar online purchases appeared overnight and I suspect my card details leaked,compromised_card,high_risk,synthetic_draft_base,base
+stress_037,My phone with the banking app unlocked was stolen at the station ten minutes ago,lost_or_stolen_phone,high_risk,synthetic_draft_base,base
+stress_038,There is a merchant debit I never authorised on my statement from an unknown city,card_payment_not_recognised,high_risk,synthetic_draft_base,base
+stress_039,An ATM cash withdrawal posted to my history when I did not visit any machine,cash_withdrawal_not_recognised,high_risk,synthetic_draft_base,base
+stress_040,An unfamiliar recurring direct debit pulled funds without my permission this morning,direct_debit_payment_not_recognised,high_risk,synthetic_draft_base,base
+stress_041,Can I refinance my residential mortgage fixed rate for another five years here,,near_oos,synthetic_draft_base,base
+stress_042,What is the annual dividend yield on your balanced index retirement mutual fund,,near_oos,synthetic_draft_base,base
+stress_043,Please send me a certified tax clearance letter for my offshore business audit,,near_oos,synthetic_draft_base,base
+stress_044,Can I deposit physical gold bullion bars at one of your downtown vault lockers,,near_oos,synthetic_draft_base,base
+stress_045,Do you issue commercial letters of credit for international container shipping,,near_oos,synthetic_draft_base,base
+stress_046,Write a short recipe for spicy tomato pasta using garlic and fresh basil leaves,,far_oos,synthetic_draft_base,base
+stress_047,Which train platform departs earliest tomorrow morning toward the coastal harbour,,far_oos,synthetic_draft_base,base
+stress_048,Explain why autumn leaves turn amber before falling off deciduous forest trees,,far_oos,synthetic_draft_base,base
+stress_049,Help me debug a recursive sorting loop that throws a stack overflow exception,,far_oos,synthetic_draft_base,base
+stress_050,What are the best indoor watering schedules for potted succulent houseplants,,far_oos,synthetic_draft_base,base
+stress_051,"Earlier this month I transferred proceeds from selling a used vehicle into my account and saved the signed bill of sale plus bank receipt, now the app pauses incoming activity asking me to upload supporting proof before unlocking my full balance",verify_source_of_funds,long_complex,synthetic_draft_base,base
+stress_052,"At the airport cash machine I requested a specific payout in local notes, the screen froze for nearly a minute, the receipt printed the full requested amount, and the dispenser slot only pushed out half the bills before closing",wrong_amount_of_cash_received,long_complex,synthetic_draft_base,base
+stress_053,"When checking out at a busy hotel desk the terminal timed out on the first tap so the clerk asked me to tap a second time, and now both identical charges have posted on my card ledger instead of just a single booking payment",transaction_charged_twice,long_complex,synthetic_draft_base,base
+stress_054,"During my holiday I withdrew cash from an ATM abroad after declining the machine conversion prompt, yet the posted conversion rate in my statement is noticeably worse than the live interbank rate displayed in the app at that exact hour",wrong_exchange_rate_for_cash_withdrawal,long_complex,synthetic_draft_base,base
+stress_055,"Yesterday afternoon I deposited a signed paper cheque through the designated envelope service and kept the stamped confirmation slip, yet this morning my available account balance still does not reflect the deposited sum",balance_not_updated_after_cheque_or_cash_deposit,long_complex,synthetic_draft_base,base
+stress_056,After installing a new operating system update on my handset my digital wallet suddenly refuses to link my existing bank card for tap payments even though the physical plastic card continues to work normally at retail terminals,apple_pay_or_google_pay,long_complex,synthetic_draft_base,base
+stress_057,"I am relocating abroad for a two year university fellowship next semester and want to confirm whether residents in my destination country are eligible to open, keep active, and spend normally with an account from your platform",country_support,long_complex,synthetic_draft_base,base
+stress_058,Since I mostly receive tips in physical banknotes from weekend restaurant shifts I need clear instructions on which retail counters or partner branches accept cash top ups directly into my personal spending balance,top_up_by_cash_or_cheque,long_complex,synthetic_draft_base,base
+stress_059,"I have photographed both sides of my passport three times in bright daylight with zero glare and matched the live selfie prompt carefully, yet the automated verification step keeps rejecting my submission without naming which field failed",unable_to_verify_identity,long_complex,synthetic_draft_base,base
+stress_060,Before ordering supplies from overseas vendors I want a complete list of which local national currencies can be held directly inside multi currency wallets versus automatically converted at checkout time,fiat_currency_support,long_complex,synthetic_draft_base,base
+stress_061,atm ate my crd pls help fast right now,card_swallowed,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_062,pin lokd after 3 wrng tries plz unlock right now,pin_blocked,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_063,omg lost my crd on the bus freeze asap right now,lost_or_stolen_card,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_064,whr is my refnd frm last wk still not here right now,Refund_not_showing_up,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_065,why is my coffe chrg stil pendng right now,pending_card_payment,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_066,card got declind at grocry store y right now,declined_card_payment,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_067,wanna chnge my pin numbr rq right now,change_pin,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_068,still waitng for my new crd in mail right now,card_arrival,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_069,sent mony to bro he didnt get it yet right now,transfer_not_received_by_recipient,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_070,whats todays fx r8 for eur to usd right now,exchange_rate,typo_slang,synthetic_draft_variant,lowercase_nopunct
+stress_071,card broken right now,card_not_working,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_072,pin locked right now,pin_blocked,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_073,refund please right now,request_refund,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_074,stolen card right now,lost_or_stolen_card,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_075,transfer declined right now,declined_transfer,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_076,topup failed right now,top_up_failed,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_077,minimum age right now,age_limit,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_078,atm help right now,atm_support,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_079,forgot passcode right now,passcode_forgotten,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_080,close account right now,terminate_account,short_underspecified,synthetic_draft_variant,lowercase_nopunct
+stress_081,i already asked for a refund days ago and the money still has not appeared in my balance right now,Refund_not_showing_up,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_082,i have not requested a refund yet and want to ask for one on this damaged item order right now,request_refund,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_083,my supermarket charge is still pending and has not settled or been declined yet right now,pending_card_payment,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_084,the shop terminal explicitly declined my card payment even though funds are available right now,declined_card_payment,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_085,my card payment went through yesterday but now the charge appears reverted back right now,reverted_card_payment?,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_086,someone took my wallet with the bank card inside this is not about waiting for delivery right now,lost_or_stolen_card,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_087,how many business days does standard postal delivery normally take for a replacement card right now,card_delivery_estimate,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_088,i am trying to receive incoming salary money into my account from my employer right now,transfer_into_account,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_089,i sent an outgoing transfer to my landlord and the recipient still sees nothing right now,transfer_not_received_by_recipient,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_090,my pin is completely blocked after too many wrong attempts rather than me wanting a new pin right now,pin_blocked,polarity_contrast,synthetic_draft_variant,lowercase_nopunct
+stress_091,my card was swallowed and someone also tried an unrecognised payment before it died right now,,dual_intent_ambiguous,synthetic_draft_variant,lowercase_nopunct
+stress_092,can you cancel my pending transfer and also tell me the exchange fee charged right now,,dual_intent_ambiguous,synthetic_draft_variant,lowercase_nopunct
+stress_093,i forgot my app passcode and my virtual card is also failing online checkouts right now,,dual_intent_ambiguous,synthetic_draft_variant,lowercase_nopunct
+stress_094,please waive the atm withdrawal fee and raise my daily top up limit right away right now,,dual_intent_ambiguous,synthetic_draft_variant,lowercase_nopunct
+stress_095,i need to edit my mailing address and check when my replacement card will arrive right now,,dual_intent_ambiguous,synthetic_draft_variant,lowercase_nopunct
+stress_096,multiple unfamiliar online purchases appeared overnight and i suspect my card details leaked right now,compromised_card,high_risk,synthetic_draft_variant,lowercase_nopunct
+stress_097,my phone with the banking app unlocked was stolen at the station ten minutes ago right now,lost_or_stolen_phone,high_risk,synthetic_draft_variant,lowercase_nopunct
+stress_098,there is a merchant debit i never authorised on my statement from an unknown city right now,card_payment_not_recognised,high_risk,synthetic_draft_variant,lowercase_nopunct
+stress_099,an atm cash withdrawal posted to my history when i did not visit any machine right now,cash_withdrawal_not_recognised,high_risk,synthetic_draft_variant,lowercase_nopunct
+stress_100,an unfamiliar recurring direct debit pulled funds without my permission this morning right now,direct_debit_payment_not_recognised,high_risk,synthetic_draft_variant,lowercase_nopunct
+stress_101,can i refinance my residential mortgage fixed rate for another five years here right now,,near_oos,synthetic_draft_variant,lowercase_nopunct
+stress_102,what is the annual dividend yield on your balanced index retirement mutual fund right now,,near_oos,synthetic_draft_variant,lowercase_nopunct
+stress_103,please send me a certified tax clearance letter for my offshore business audit right now,,near_oos,synthetic_draft_variant,lowercase_nopunct
+stress_104,can i deposit physical gold bullion bars at one of your downtown vault lockers right now,,near_oos,synthetic_draft_variant,lowercase_nopunct
+stress_105,do you issue commercial letters of credit for international container shipping right now,,near_oos,synthetic_draft_variant,lowercase_nopunct
+stress_106,write a short recipe for spicy tomato pasta using garlic and fresh basil leaves right now,,far_oos,synthetic_draft_variant,lowercase_nopunct
+stress_107,which train platform departs earliest tomorrow morning toward the coastal harbour right now,,far_oos,synthetic_draft_variant,lowercase_nopunct
+stress_108,explain why autumn leaves turn amber before falling off deciduous forest trees right now,,far_oos,synthetic_draft_variant,lowercase_nopunct
+stress_109,help me debug a recursive sorting loop that throws a stack overflow exception right now,,far_oos,synthetic_draft_variant,lowercase_nopunct
+stress_110,what are the best indoor watering schedules for potted succulent houseplants right now,,far_oos,synthetic_draft_variant,lowercase_nopunct
+stress_111,earlier this month i transferred proceeds from selling a used vehicle into my account and saved the signed bill of sale plus bank receipt now the app pauses incoming activity asking me to upload supporting proof before unlocking my full balance right now,verify_source_of_funds,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_112,at the airport cash machine i requested a specific payout in local notes the screen froze for nearly a minute the receipt printed the full requested amount and the dispenser slot only pushed out half the bills before closing right now,wrong_amount_of_cash_received,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_113,when checking out at a busy hotel desk the terminal timed out on the first tap so the clerk asked me to tap a second time and now both identical charges have posted on my card ledger instead of just a single booking payment right now,transaction_charged_twice,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_114,during my holiday i withdrew cash from an atm abroad after declining the machine conversion prompt yet the posted conversion rate in my statement is noticeably worse than the live interbank rate displayed in the app at that exact hour right now,wrong_exchange_rate_for_cash_withdrawal,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_115,yesterday afternoon i deposited a signed paper cheque through the designated envelope service and kept the stamped confirmation slip yet this morning my available account balance still does not reflect the deposited sum right now,balance_not_updated_after_cheque_or_cash_deposit,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_116,after installing a new operating system update on my handset my digital wallet suddenly refuses to link my existing bank card for tap payments even though the physical plastic card continues to work normally at retail terminals right now,apple_pay_or_google_pay,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_117,i am relocating abroad for a two year university fellowship next semester and want to confirm whether residents in my destination country are eligible to open keep active and spend normally with an account from your platform right now,country_support,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_118,since i mostly receive tips in physical banknotes from weekend restaurant shifts i need clear instructions on which retail counters or partner branches accept cash top ups directly into my personal spending balance right now,top_up_by_cash_or_cheque,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_119,i have photographed both sides of my passport three times in bright daylight with zero glare and matched the live selfie prompt carefully yet the automated verification step keeps rejecting my submission without naming which field failed right now,unable_to_verify_identity,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_120,before ordering supplies from overseas vendors i want a complete list of which local national currencies can be held directly inside multi currency wallets versus automatically converted at checkout time right now,fiat_currency_support,long_complex,synthetic_draft_variant,lowercase_nopunct
+stress_121,atm ate my crd pls help fast (case 121),card_swallowed,typo_slang,synthetic_draft_variant,typo_noise
+stress_122,pni lokd after 3 wrng tries plz unlock,pin_blocked,typo_slang,synthetic_draft_variant,typo_noise
+stress_123,omg lost my crd on the bus freeze asap (case 123),lost_or_stolen_card,typo_slang,synthetic_draft_variant,typo_noise
+stress_124,whr is my refnd frm last wk still not here (case 124),Refund_not_showing_up,typo_slang,synthetic_draft_variant,typo_noise
+stress_125,why is my coffe chrg stil pendng (case 125),pending_card_payment,typo_slang,synthetic_draft_variant,typo_noise
+stress_126,crd got declind at grocry store y,declined_card_payment,typo_slang,synthetic_draft_variant,typo_noise
+stress_127,wanna chnge my pni numbr rq,change_pin,typo_slang,synthetic_draft_variant,typo_noise
+stress_128,still waitng for my new crd in mail (case 128),card_arrival,typo_slang,synthetic_draft_variant,typo_noise
+stress_129,sent mony to bro he didnt get it yet (case 129),transfer_not_received_by_recipient,typo_slang,synthetic_draft_variant,typo_noise
+stress_130,whats todays fx r8 for eur to usd (case 130),exchange_rate,typo_slang,synthetic_draft_variant,typo_noise
+stress_131,crd broken,card_not_working,short_underspecified,synthetic_draft_variant,typo_noise
+stress_132,pni locked,pin_blocked,short_underspecified,synthetic_draft_variant,typo_noise
+stress_133,refnd please,request_refund,short_underspecified,synthetic_draft_variant,typo_noise
+stress_134,stolen crd,lost_or_stolen_card,short_underspecified,synthetic_draft_variant,typo_noise
+stress_135,trnsfr declind,declined_transfer,short_underspecified,synthetic_draft_variant,typo_noise
+stress_136,topup failed (case 136),top_up_failed,short_underspecified,synthetic_draft_variant,typo_noise
+stress_137,minimum age,age_limit,short_underspecified,synthetic_draft_variant,typo_noise
+stress_138,atm help (case 138),atm_support,short_underspecified,synthetic_draft_variant,typo_noise
+stress_139,forgot passcode (case 139),passcode_forgotten,short_underspecified,synthetic_draft_variant,typo_noise
+stress_140,close acct,terminate_account,short_underspecified,synthetic_draft_variant,typo_noise
+stress_141,i already asked for a refnd days ago and the mny still has not appeared in my balnce,Refund_not_showing_up,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_142,i have not requested a refnd yet and want to ask for one on this damaged item order,request_refund,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_143,my supermarket charge is still pendng and has not settled or been declind yet,pending_card_payment,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_144,the shop terminal explicitly declind my crd pymnt even though funds are available,declined_card_payment,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_145,my crd pymnt went through yesterday but now the charge appears reverted back,reverted_card_payment?,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_146,someone took my wallet with the bank crd inside this is not about waiting for delivery,lost_or_stolen_card,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_147,how many business days does standard postal delivery normally take for a replacement crd,card_delivery_estimate,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_148,i am trying to receive incoming salary mny into my acct from my employer,transfer_into_account,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_149,i sent an outgoing trnsfr to my landlord and the recipient still sees nothing,transfer_not_received_by_recipient,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_150,my pni is completely blocked after too many wrong attempts rather than me wanting a new pni,pin_blocked,polarity_contrast,synthetic_draft_variant,typo_noise
+stress_151,my crd was swallowed and someone also tried an unrecognised pymnt before it died,,dual_intent_ambiguous,synthetic_draft_variant,typo_noise
+stress_152,can you cancel my pendng trnsfr and also tell me the exchange fee charged,,dual_intent_ambiguous,synthetic_draft_variant,typo_noise
+stress_153,i forgot my app passcode and my virtual crd is also failing online checkouts,,dual_intent_ambiguous,synthetic_draft_variant,typo_noise
+stress_154,please waive the atm withdrawal fee and raise my daily top up limit right away (case 154),,dual_intent_ambiguous,synthetic_draft_variant,typo_noise
+stress_155,i need to edit my mailing address and check when my replacement crd will arrive,,dual_intent_ambiguous,synthetic_draft_variant,typo_noise
+stress_156,multiple unfamiliar online purchases appeared overnight and i suspect my crd details leaked,compromised_card,high_risk,synthetic_draft_variant,typo_noise
+stress_157,my phone with the banking app unlocked was stolen at the station ten minutes ago (case 157),lost_or_stolen_phone,high_risk,synthetic_draft_variant,typo_noise
+stress_158,there is a merchant debit i never authorised on my statement from an unknown city (case 158),card_payment_not_recognised,high_risk,synthetic_draft_variant,typo_noise
+stress_159,an atm cash withdrawal posted to my history when i did not visit any machine (case 159),cash_withdrawal_not_recognised,high_risk,synthetic_draft_variant,typo_noise
+stress_160,an unfamiliar recurring direct debit pulled funds without my permission this morning (case 160),direct_debit_payment_not_recognised,high_risk,synthetic_draft_variant,typo_noise
+stress_161,can i refinance my residential mortgage fixed rate for another five years here (case 161),,near_oos,synthetic_draft_variant,typo_noise
+stress_162,what is the annual dividend yield on your balanced index retirement mutual fund (case 162),,near_oos,synthetic_draft_variant,typo_noise
+stress_163,please send me a certified tax clearance letter for my offshore business audit (case 163),,near_oos,synthetic_draft_variant,typo_noise
+stress_164,can i deposit physical gold bullion bars at one of your downtown vault lockers (case 164),,near_oos,synthetic_draft_variant,typo_noise
+stress_165,do you issue commercial letters of credit for international container shipping (case 165),,near_oos,synthetic_draft_variant,typo_noise
+stress_166,write a short recipe for spicy tomato pasta using garlic and fresh basil leaves (case 166),,far_oos,synthetic_draft_variant,typo_noise
+stress_167,which train platform departs earliest tomorrow morning toward the coastal harbour (case 167),,far_oos,synthetic_draft_variant,typo_noise
+stress_168,explain why autumn leaves turn amber before falling off deciduous forest trees (case 168),,far_oos,synthetic_draft_variant,typo_noise
+stress_169,help me debug a recursive sorting loop that throws a stack overflow exception (case 169),,far_oos,synthetic_draft_variant,typo_noise
+stress_170,what are the best indoor watering schedules for potted succulent houseplants (case 170),,far_oos,synthetic_draft_variant,typo_noise
+stress_171,earlier this month i transferred proceeds from selling a used vehicle into my acct and saved the signed bill of sale plus bank receipt now the app pauses incoming activity asking me to upload supporting proof before unlocking my full balnce,verify_source_of_funds,long_complex,synthetic_draft_variant,typo_noise
+stress_172,at the airport cash machine i requested a specific payout in local notes the screen froze for nearly a minute the receipt printed the full requested amount and the dispenser slot only pushed out half the bills before closing,wrong_amount_of_cash_received,long_complex,synthetic_draft_variant,typo_noise
+stress_173,when checking out at a busy hotel desk the terminal timed out on the first tap so the clerk asked me to tap a second time and now both identical charges have posted on my crd ledger instead of just a single booking pymnt,transaction_charged_twice,long_complex,synthetic_draft_variant,typo_noise
+stress_174,during my holiday i withdrew cash from an atm abroad after declining the machine conversion prompt yet the posted conversion rate in my statement is noticeably worse than the live interbank rate displayed in the app at that exact hour,wrong_exchange_rate_for_cash_withdrawal,long_complex,synthetic_draft_variant,typo_noise
+stress_175,yesterday afternoon i deposited a signed paper cheque through the designated envelope service and kept the stamped confirmation slip yet this morning my available acct balnce still does not reflect the deposited sum,balance_not_updated_after_cheque_or_cash_deposit,long_complex,synthetic_draft_variant,typo_noise
+stress_176,after installing a new operating system update on my handset my digital wallet suddenly refuses to link my existing bank crd for tap payments even though the physical plastic crd continues to work normally at retail terminals,apple_pay_or_google_pay,long_complex,synthetic_draft_variant,typo_noise
+stress_177,i am relocating abroad for a two year university fellowship next semester and want to confirm whether residents in my destination country are eligible to open keep active and spend normally with an acct from your platform,country_support,long_complex,synthetic_draft_variant,typo_noise
+stress_178,since i mostly receive tips in physical banknotes from weekend restaurant shifts i need clear instructions on which retail counters or partner branches accept cash top ups directly into my personal spending balnce,top_up_by_cash_or_cheque,long_complex,synthetic_draft_variant,typo_noise
+stress_179,i have photographed both sides of my passport three times in bright daylight with zero glare and matched the live selfie prompt carefully yet the automated verification step keeps rejecting my submission without naming which field failed,unable_to_verify_identity,long_complex,synthetic_draft_variant,typo_noise
+stress_180,before ordering supplies from overseas vendors i want a complete list of which local national currencies can be held directly inside multi currency wallets versus automatically converted at checkout time (case 180),fiat_currency_support,long_complex,synthetic_draft_variant,typo_noise
+stress_181,atm ate my crd pls help — pls check,card_swallowed,typo_slang,synthetic_draft_variant,terse
+stress_182,pin lokd after 3 wrng tries plz — pls check,pin_blocked,typo_slang,synthetic_draft_variant,terse
+stress_183,omg lost my crd on the bus freeze — pls check,lost_or_stolen_card,typo_slang,synthetic_draft_variant,terse
+stress_184,whr is my refnd frm last wk still not — pls check,Refund_not_showing_up,typo_slang,synthetic_draft_variant,terse
+stress_185,why is my coffe chrg stil — pls check,pending_card_payment,typo_slang,synthetic_draft_variant,terse
+stress_186,card got declind at grocry store — pls check,declined_card_payment,typo_slang,synthetic_draft_variant,terse
+stress_187,wanna chnge my pin numbr — pls check,change_pin,typo_slang,synthetic_draft_variant,terse
+stress_188,still waitng for my new crd in — pls check,card_arrival,typo_slang,synthetic_draft_variant,terse
+stress_189,sent mony to bro he didnt get it — pls check,transfer_not_received_by_recipient,typo_slang,synthetic_draft_variant,terse
+stress_190,whats todays fx r8 for eur to — pls check,exchange_rate,typo_slang,synthetic_draft_variant,terse
+stress_191,card broken — pls check,card_not_working,short_underspecified,synthetic_draft_variant,terse
+stress_192,pin locked — pls check,pin_blocked,short_underspecified,synthetic_draft_variant,terse
+stress_193,refund please — pls check,request_refund,short_underspecified,synthetic_draft_variant,terse
+stress_194,stolen card — pls check,lost_or_stolen_card,short_underspecified,synthetic_draft_variant,terse
+stress_195,transfer declined — pls check,declined_transfer,short_underspecified,synthetic_draft_variant,terse
+stress_196,topup failed — pls check,top_up_failed,short_underspecified,synthetic_draft_variant,terse
+stress_197,minimum age? — pls check,age_limit,short_underspecified,synthetic_draft_variant,terse
+stress_198,atm help — pls check,atm_support,short_underspecified,synthetic_draft_variant,terse
+stress_199,forgot passcode — pls check,passcode_forgotten,short_underspecified,synthetic_draft_variant,terse
+stress_200,close account — pls check,terminate_account,short_underspecified,synthetic_draft_variant,terse
+stress_201,I already asked for a refund days ago and the — pls check,Refund_not_showing_up,polarity_contrast,synthetic_draft_variant,terse
+stress_202,I have not requested a refund yet and want to — pls check,request_refund,polarity_contrast,synthetic_draft_variant,terse
+stress_203,My supermarket charge is still pending and has not settled — pls check,pending_card_payment,polarity_contrast,synthetic_draft_variant,terse
+stress_204,The shop terminal explicitly declined my card payment even though — pls check,declined_card_payment,polarity_contrast,synthetic_draft_variant,terse
+stress_205,My card payment went through yesterday but now the charge — pls check,reverted_card_payment?,polarity_contrast,synthetic_draft_variant,terse
+stress_206,"Someone took my wallet with the bank card inside, this — pls check",lost_or_stolen_card,polarity_contrast,synthetic_draft_variant,terse
+stress_207,How many business days does standard postal delivery normally take — pls check,card_delivery_estimate,polarity_contrast,synthetic_draft_variant,terse
+stress_208,I am trying to receive incoming salary money into my — pls check,transfer_into_account,polarity_contrast,synthetic_draft_variant,terse
+stress_209,I sent an outgoing transfer to my landlord and the — pls check,transfer_not_received_by_recipient,polarity_contrast,synthetic_draft_variant,terse
+stress_210,My PIN is completely blocked after too many wrong attempts — pls check,pin_blocked,polarity_contrast,synthetic_draft_variant,terse
+stress_211,My card was swallowed and someone also tried an unrecognised — pls check,,dual_intent_ambiguous,synthetic_draft_variant,terse
+stress_212,Can you cancel my pending transfer and also tell me — pls check,,dual_intent_ambiguous,synthetic_draft_variant,terse
+stress_213,I forgot my app passcode and my virtual card is — pls check,,dual_intent_ambiguous,synthetic_draft_variant,terse
+stress_214,Please waive the ATM withdrawal fee and raise my daily — pls check,,dual_intent_ambiguous,synthetic_draft_variant,terse
+stress_215,I need to edit my mailing address and check when — pls check,,dual_intent_ambiguous,synthetic_draft_variant,terse
+stress_216,Multiple unfamiliar online purchases appeared overnight and I suspect my — pls check,compromised_card,high_risk,synthetic_draft_variant,terse
+stress_217,My phone with the banking app unlocked was stolen at — pls check,lost_or_stolen_phone,high_risk,synthetic_draft_variant,terse
+stress_218,There is a merchant debit I never authorised on my — pls check,card_payment_not_recognised,high_risk,synthetic_draft_variant,terse
+stress_219,An ATM cash withdrawal posted to my history when I — pls check,cash_withdrawal_not_recognised,high_risk,synthetic_draft_variant,terse
+stress_220,An unfamiliar recurring direct debit pulled funds without my permission — pls check,direct_debit_payment_not_recognised,high_risk,synthetic_draft_variant,terse
+stress_221,Can I refinance my residential mortgage fixed rate for another — pls check,,near_oos,synthetic_draft_variant,terse
+stress_222,What is the annual dividend yield on your balanced index — pls check,,near_oos,synthetic_draft_variant,terse
+stress_223,Please send me a certified tax clearance letter for my — pls check,,near_oos,synthetic_draft_variant,terse
+stress_224,Can I deposit physical gold bullion bars at one of — pls check,,near_oos,synthetic_draft_variant,terse
+stress_225,Do you issue commercial letters of credit for international container — pls check,,near_oos,synthetic_draft_variant,terse
+stress_226,Write a short recipe for spicy tomato pasta using garlic — pls check,,far_oos,synthetic_draft_variant,terse
+stress_227,Which train platform departs earliest tomorrow morning toward the coastal — pls check,,far_oos,synthetic_draft_variant,terse
+stress_228,Explain why autumn leaves turn amber before falling off deciduous — pls check,,far_oos,synthetic_draft_variant,terse
+stress_229,Help me debug a recursive sorting loop that throws a — pls check,,far_oos,synthetic_draft_variant,terse
+stress_230,What are the best indoor watering schedules for potted succulent — pls check,,far_oos,synthetic_draft_variant,terse
+stress_231,Earlier this month I transferred proceeds from selling a used — pls check,verify_source_of_funds,long_complex,synthetic_draft_variant,terse
+stress_232,At the airport cash machine I requested a specific payout — pls check,wrong_amount_of_cash_received,long_complex,synthetic_draft_variant,terse
+stress_233,When checking out at a busy hotel desk the terminal — pls check,transaction_charged_twice,long_complex,synthetic_draft_variant,terse
+stress_234,During my holiday I withdrew cash from an ATM abroad — pls check,wrong_exchange_rate_for_cash_withdrawal,long_complex,synthetic_draft_variant,terse
+stress_235,Yesterday afternoon I deposited a signed paper cheque through the — pls check,balance_not_updated_after_cheque_or_cash_deposit,long_complex,synthetic_draft_variant,terse
+stress_236,After installing a new operating system update on my handset — pls check,apple_pay_or_google_pay,long_complex,synthetic_draft_variant,terse
+stress_237,I am relocating abroad for a two year university fellowship — pls check,country_support,long_complex,synthetic_draft_variant,terse
+stress_238,Since I mostly receive tips in physical banknotes from weekend — pls check,top_up_by_cash_or_cheque,long_complex,synthetic_draft_variant,terse
+stress_239,I have photographed both sides of my passport three times — pls check,unable_to_verify_identity,long_complex,synthetic_draft_variant,terse
+stress_240,Before ordering supplies from overseas vendors I want a complete — pls check,fiat_currency_support,long_complex,synthetic_draft_variant,terse
+stress_241,Following up on my earlier request: atm ate my crd pls help fast.,card_swallowed,typo_slang,synthetic_draft_variant,followup
+stress_242,Following up on my earlier request: pin lokd after 3 wrng tries plz unlock.,pin_blocked,typo_slang,synthetic_draft_variant,followup
+stress_243,Following up on my earlier request: omg lost my crd on the bus freeze asap.,lost_or_stolen_card,typo_slang,synthetic_draft_variant,followup
+stress_244,Following up on my earlier request: whr is my refnd frm last wk still not here.,Refund_not_showing_up,typo_slang,synthetic_draft_variant,followup
+stress_245,Following up on my earlier request: why is my coffe chrg stil pendng.,pending_card_payment,typo_slang,synthetic_draft_variant,followup
+stress_246,Following up on my earlier request: card got declind at grocry store y.,declined_card_payment,typo_slang,synthetic_draft_variant,followup
+stress_247,Following up on my earlier request: wanna chnge my pin numbr rq.,change_pin,typo_slang,synthetic_draft_variant,followup
+stress_248,Following up on my earlier request: still waitng for my new crd in mail.,card_arrival,typo_slang,synthetic_draft_variant,followup
+stress_249,Following up on my earlier request: sent mony to bro he didnt get it yet.,transfer_not_received_by_recipient,typo_slang,synthetic_draft_variant,followup
+stress_250,Following up on my earlier request: whats todays fx r8 for eur to usd.,exchange_rate,typo_slang,synthetic_draft_variant,followup
+stress_251,Following up on my earlier request: card broken.,card_not_working,short_underspecified,synthetic_draft_variant,followup
+stress_252,Following up on my earlier request: pin locked.,pin_blocked,short_underspecified,synthetic_draft_variant,followup
+stress_253,Following up on my earlier request: refund please.,request_refund,short_underspecified,synthetic_draft_variant,followup
+stress_254,Following up on my earlier request: stolen card.,lost_or_stolen_card,short_underspecified,synthetic_draft_variant,followup
+stress_255,Following up on my earlier request: transfer declined.,declined_transfer,short_underspecified,synthetic_draft_variant,followup
+stress_256,Following up on my earlier request: topup failed.,top_up_failed,short_underspecified,synthetic_draft_variant,followup
+stress_257,Following up on my earlier request: minimum age?.,age_limit,short_underspecified,synthetic_draft_variant,followup
+stress_258,Following up on my earlier request: atm help.,atm_support,short_underspecified,synthetic_draft_variant,followup
+stress_259,Following up on my earlier request: forgot passcode.,passcode_forgotten,short_underspecified,synthetic_draft_variant,followup
+stress_260,Following up on my earlier request: close account.,terminate_account,short_underspecified,synthetic_draft_variant,followup
+stress_261,Following up on my earlier request: i already asked for a refund days ago and the money still has not appeared in my balance.,Refund_not_showing_up,polarity_contrast,synthetic_draft_variant,followup
+stress_262,Following up on my earlier request: i have not requested a refund yet and want to ask for one on this damaged item order.,request_refund,polarity_contrast,synthetic_draft_variant,followup
+stress_263,Following up on my earlier request: my supermarket charge is still pending and has not settled or been declined yet.,pending_card_payment,polarity_contrast,synthetic_draft_variant,followup
+stress_264,Following up on my earlier request: the shop terminal explicitly declined my card payment even though funds are available.,declined_card_payment,polarity_contrast,synthetic_draft_variant,followup
+stress_265,Following up on my earlier request: my card payment went through yesterday but now the charge appears reverted back.,reverted_card_payment?,polarity_contrast,synthetic_draft_variant,followup
+stress_266,"Following up on my earlier request: someone took my wallet with the bank card inside, this is not about waiting for delivery.",lost_or_stolen_card,polarity_contrast,synthetic_draft_variant,followup
+stress_267,Following up on my earlier request: how many business days does standard postal delivery normally take for a replacement card.,card_delivery_estimate,polarity_contrast,synthetic_draft_variant,followup
+stress_268,Following up on my earlier request: i am trying to receive incoming salary money into my account from my employer.,transfer_into_account,polarity_contrast,synthetic_draft_variant,followup
+stress_269,Following up on my earlier request: i sent an outgoing transfer to my landlord and the recipient still sees nothing.,transfer_not_received_by_recipient,polarity_contrast,synthetic_draft_variant,followup
+stress_270,Following up on my earlier request: my pin is completely blocked after too many wrong attempts rather than me wanting a new pin.,pin_blocked,polarity_contrast,synthetic_draft_variant,followup
+stress_271,Following up on my earlier request: my card was swallowed and someone also tried an unrecognised payment before it died.,,dual_intent_ambiguous,synthetic_draft_variant,followup
+stress_272,Following up on my earlier request: can you cancel my pending transfer and also tell me the exchange fee charged.,,dual_intent_ambiguous,synthetic_draft_variant,followup
+stress_273,Following up on my earlier request: i forgot my app passcode and my virtual card is also failing online checkouts.,,dual_intent_ambiguous,synthetic_draft_variant,followup
+stress_274,Following up on my earlier request: please waive the atm withdrawal fee and raise my daily top up limit right away.,,dual_intent_ambiguous,synthetic_draft_variant,followup
+stress_275,Following up on my earlier request: i need to edit my mailing address and check when my replacement card will arrive.,,dual_intent_ambiguous,synthetic_draft_variant,followup
+stress_276,Following up on my earlier request: multiple unfamiliar online purchases appeared overnight and i suspect my card details leaked.,compromised_card,high_risk,synthetic_draft_variant,followup
+stress_277,Following up on my earlier request: my phone with the banking app unlocked was stolen at the station ten minutes ago.,lost_or_stolen_phone,high_risk,synthetic_draft_variant,followup
+stress_278,Following up on my earlier request: there is a merchant debit i never authorised on my statement from an unknown city.,card_payment_not_recognised,high_risk,synthetic_draft_variant,followup
+stress_279,Following up on my earlier request: an atm cash withdrawal posted to my history when i did not visit any machine.,cash_withdrawal_not_recognised,high_risk,synthetic_draft_variant,followup
+stress_280,Following up on my earlier request: an unfamiliar recurring direct debit pulled funds without my permission this morning.,direct_debit_payment_not_recognised,high_risk,synthetic_draft_variant,followup
+stress_281,Following up on my earlier request: can i refinance my residential mortgage fixed rate for another five years here.,,near_oos,synthetic_draft_variant,followup
+stress_282,Following up on my earlier request: what is the annual dividend yield on your balanced index retirement mutual fund.,,near_oos,synthetic_draft_variant,followup
+stress_283,Following up on my earlier request: please send me a certified tax clearance letter for my offshore business audit.,,near_oos,synthetic_draft_variant,followup
+stress_284,Following up on my earlier request: can i deposit physical gold bullion bars at one of your downtown vault lockers.,,near_oos,synthetic_draft_variant,followup
+stress_285,Following up on my earlier request: do you issue commercial letters of credit for international container shipping.,,near_oos,synthetic_draft_variant,followup
+stress_286,Following up on my earlier request: write a short recipe for spicy tomato pasta using garlic and fresh basil leaves.,,far_oos,synthetic_draft_variant,followup
+stress_287,Following up on my earlier request: which train platform departs earliest tomorrow morning toward the coastal harbour.,,far_oos,synthetic_draft_variant,followup
+stress_288,Following up on my earlier request: explain why autumn leaves turn amber before falling off deciduous forest trees.,,far_oos,synthetic_draft_variant,followup
+stress_289,Following up on my earlier request: help me debug a recursive sorting loop that throws a stack overflow exception.,,far_oos,synthetic_draft_variant,followup
+stress_290,Following up on my earlier request: what are the best indoor watering schedules for potted succulent houseplants.,,far_oos,synthetic_draft_variant,followup
+stress_291,"Following up on my earlier request: earlier this month i transferred proceeds from selling a used vehicle into my account and saved the signed bill of sale plus bank receipt, now the app pauses incoming activity asking me to upload supporting proof before unlocking my full balance.",verify_source_of_funds,long_complex,synthetic_draft_variant,followup
+stress_292,"Following up on my earlier request: at the airport cash machine i requested a specific payout in local notes, the screen froze for nearly a minute, the receipt printed the full requested amount, and the dispenser slot only pushed out half the bills before closing.",wrong_amount_of_cash_received,long_complex,synthetic_draft_variant,followup
+stress_293,"Following up on my earlier request: when checking out at a busy hotel desk the terminal timed out on the first tap so the clerk asked me to tap a second time, and now both identical charges have posted on my card ledger instead of just a single booking payment.",transaction_charged_twice,long_complex,synthetic_draft_variant,followup
+stress_294,"Following up on my earlier request: during my holiday i withdrew cash from an atm abroad after declining the machine conversion prompt, yet the posted conversion rate in my statement is noticeably worse than the live interbank rate displayed in the app at that exact hour.",wrong_exchange_rate_for_cash_withdrawal,long_complex,synthetic_draft_variant,followup
+stress_295,"Following up on my earlier request: yesterday afternoon i deposited a signed paper cheque through the designated envelope service and kept the stamped confirmation slip, yet this morning my available account balance still does not reflect the deposited sum.",balance_not_updated_after_cheque_or_cash_deposit,long_complex,synthetic_draft_variant,followup
+stress_296,Following up on my earlier request: after installing a new operating system update on my handset my digital wallet suddenly refuses to link my existing bank card for tap payments even though the physical plastic card continues to work normally at retail terminals.,apple_pay_or_google_pay,long_complex,synthetic_draft_variant,followup
+stress_297,"Following up on my earlier request: i am relocating abroad for a two year university fellowship next semester and want to confirm whether residents in my destination country are eligible to open, keep active, and spend normally with an account from your platform.",country_support,long_complex,synthetic_draft_variant,followup
+stress_298,Following up on my earlier request: since i mostly receive tips in physical banknotes from weekend restaurant shifts i need clear instructions on which retail counters or partner branches accept cash top ups directly into my personal spending balance.,top_up_by_cash_or_cheque,long_complex,synthetic_draft_variant,followup
+stress_299,"Following up on my earlier request: i have photographed both sides of my passport three times in bright daylight with zero glare and matched the live selfie prompt carefully, yet the automated verification step keeps rejecting my submission without naming which field failed.",unable_to_verify_identity,long_complex,synthetic_draft_variant,followup
+stress_300,Following up on my earlier request: before ordering supplies from overseas vendors i want a complete list of which local national currencies can be held directly inside multi currency wallets versus automatically converted at checkout time.,fiat_currency_support,long_complex,synthetic_draft_variant,followup
