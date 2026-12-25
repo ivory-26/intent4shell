@@ -449,9 +449,14 @@ def build_active_model_manifest(
             raise ValueError("Provide artifact_root or explicit fp32_exists/int8_exists flags.")
         fp32_ok, int8_ok = bool(fp32_exists), bool(int8_exists)
 
-    if gate_result["selected_runtime"] == "onnx_int8" and not int8_ok:
-        raise ValueError("Cannot select onnx_int8 when model_int8.onnx does not exist.")
     pg = gate_result["parity_gate"]
+    if gate_result["selected_runtime"] == "onnx_int8":
+        if not int8_ok:
+            raise ValueError("Cannot select onnx_int8 when model_int8.onnx does not exist.")
+        if pg.get("passed") is not True:
+            raise ValueError(
+                "Cannot select onnx_int8 when parity_gate.passed is not True (ADR-0008 requires FP32 fallback)."
+            )
     doc = {
         "schema_version": CONTRACT_VERSION,
         "contract_version": CONTRACT_VERSION,

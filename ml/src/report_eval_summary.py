@@ -470,16 +470,21 @@ def build_eval_summary(
             "unnecessary_human_escalate": int(counts["unnecessary_escalate_correct_queue"]),
         }
 
+    def _scale_cm(base_cm: Mapping[str, Any], mult: float) -> dict[str, Any]:
+        return {
+            **base_cm,
+            "wrong_auto_route": {t: float(base_cm["wrong_auto_route"][t]) * mult for t in TIERS},
+            "missed_oos_auto_route": float(base_cm["missed_oos_auto_route"]) * mult,
+            "unnecessary_agent_assist": float(base_cm["unnecessary_agent_assist"]) * mult,
+            "unnecessary_human_escalate": float(base_cm["unnecessary_human_escalate"]) * mult,
+        }
+
     sensitivity: list[dict[str, Any]] = []
     cm = policy_tuned["cost_matrix"]
+    cm_b = policy_baseline["cost_matrix"]
     for label_m, mult in (("x0.5", 0.5), ("x2", 2.0), ("x5", 5.0)):
-        cm_m = {
-            **cm,
-            "wrong_auto_route": {t: float(cm["wrong_auto_route"][t]) * mult for t in TIERS},
-            "missed_oos_auto_route": float(cm["missed_oos_auto_route"]) * mult,
-            "unnecessary_agent_assist": float(cm["unnecessary_agent_assist"]) * mult,
-            "unnecessary_human_escalate": float(cm["unnecessary_human_escalate"]) * mult,
-        }
+        cm_bm = _scale_cm(cm_b, mult)
+        cm_tm = _scale_cm(cm, mult)
         vb = compute_request_costs(
             decide_vectorized(
                 extract_signals(
@@ -494,7 +499,7 @@ def build_eval_summary(
             true_queues=queue_lookup["class_to_queue"][y],
             pred_queues=queue_lookup["class_to_queue"][np.argmax(pb, axis=1)],
             true_tiers=queue_lookup["class_to_tier"][y],
-            cost_matrix=cm_m,
+            cost_matrix=cm_bm,
         )["per_request_primary"]
         vt = compute_request_costs(
             decide_vectorized(
@@ -510,7 +515,7 @@ def build_eval_summary(
             true_queues=queue_lookup["class_to_queue"][y],
             pred_queues=queue_lookup["class_to_queue"][np.argmax(pt, axis=1)],
             true_tiers=queue_lookup["class_to_tier"][y],
-            cost_matrix=cm_m,
+            cost_matrix=cm_tm,
         )["per_request_primary"]
         sensitivity.append(
             {

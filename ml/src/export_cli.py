@@ -244,28 +244,42 @@ def _cmd_prefreeze_stage(args: argparse.Namespace) -> int:
         )
         return 2
     if __package__ in (None, ""):
-        from bundle_manifest import verify_root_artifact_manifest
+        from bundle_manifest import build_root_artifact_manifest, verify_root_artifact_manifest
     else:
-        from .bundle_manifest import verify_root_artifact_manifest
-    man_path = out_dir / "MANIFEST.prefreeze.sha256"
-    if not man_path.is_file():
-        man_path = out_dir / "MANIFEST.sha256"
-    if not man_path.is_file():
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "reason": "missing MANIFEST.prefreeze.sha256 or MANIFEST.sha256 in --out-dir",
-                }
-            ),
-            file=sys.stderr,
-        )
-        return 2
+        from .bundle_manifest import build_root_artifact_manifest, verify_root_artifact_manifest
+    mode = "postfreeze" if args.require_full_reports else "prefreeze"
+    if args.build_manifest:
+        try:
+            man_path = build_root_artifact_manifest(out_dir, include_reports=True, mode=mode)
+        except Exception as exc:
+            print(
+                json.dumps(
+                    {"status": "BLOCKED", "reason": str(exc), "error_type": type(exc).__name__}
+                ),
+                file=sys.stderr,
+            )
+            return 2
+    else:
+        man_path = out_dir / "MANIFEST.prefreeze.sha256"
+        if not man_path.is_file():
+            man_path = out_dir / "MANIFEST.sha256"
+        if not man_path.is_file():
+            print(
+                json.dumps(
+                    {
+                        "status": "BLOCKED",
+                        "reason": "missing MANIFEST.prefreeze.sha256 or MANIFEST.sha256 in --out-dir",
+                    }
+                ),
+                file=sys.stderr,
+            )
+            return 2
     try:
         res = verify_root_artifact_manifest(
             man_path,
             out_dir,
-            include_reports=bool(args.require_full_reports),
+            include_reports=True,
+            mode=mode,
         )
     except Exception as exc:
         print(
@@ -383,6 +397,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Fail-closed production activation check (requires trusted freeze record).",
     )
     parser.add_argument("--require-full-reports", action="store_true", default=False)
+    parser.add_argument(
+        "--build-manifest",
+        action="store_true",
+        default=False,
+        help="Generate MANIFEST.prefreeze.sha256 (or MANIFEST.sha256) before verifying in --prefreeze-stage.",
+    )
     parser.add_argument("--models", type=str, default="baseline,tuned")
     parser.add_argument("--gate-split", type=str, default="val", choices=("val",))
     parser.add_argument("--out-dir", type=Path, default=None)
