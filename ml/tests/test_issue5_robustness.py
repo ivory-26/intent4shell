@@ -113,6 +113,9 @@ def test_error_taxonomy_schema_precedence_and_no_raw_text() -> None:
         config_sha256="a" * 64,
         policy_sha256="b" * 64,
         texts_by_id=texts,
+        token_counts_by_id={ids[1]: 140},
+        max_token_length=128,
+        provenance="illustrative",
     )
     assert doc["contract_version"] == "1.1.0"
     assert len(doc["records"]) == 6
