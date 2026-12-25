@@ -201,6 +201,84 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
         else:
             lines += ["", "- Greedy soup member trace: `unavailable`"]
 
+        wq = ext.get("wrong_queue_autos")
+        if isinstance(wq, Mapping):
+            lines += [
+                "",
+                f"- Wrong-queue auto-routes (`train_fit` OOF, `n=9003`): "
+                f"R0=`{int(wq['baseline'])}` (true-HIGH=`{int(base['wrong_auto_true_high'])}`), "
+                f"R3=`{int(wq['tuned'])}` (true-HIGH=`{int(tuned['wrong_auto_true_high'])}`).",
+            ]
+            if isinstance(sens, Mapping):
+                r0_x5 = sens.get("baseline", {}).get("wrong_auto_x5", {}).get("mean_cost_primary")
+                r3_x5 = sens.get("tuned", {}).get("wrong_auto_x5", {}).get("mean_cost_primary")
+                if r0_x5 is not None and r3_x5 is not None and float(r0_x5) < float(r3_x5):
+                    lines.append(
+                        f"- Cost sensitivity reversal: at `wrong_auto_x5`, R0 (`{_fmt(r0_x5)}`) "
+                        f"outperforms R3 (`{_fmt(r3_x5)}`) because R3 emits more true-HIGH wrong "
+                        f"auto-routes (`{int(tuned['wrong_auto_true_high'])}` vs "
+                        f"`{int(base['wrong_auto_true_high'])}`)."
+                    )
+
+        cp = ext.get("checkpoint_provenance")
+        if isinstance(cp, Mapping):
+            lines += [
+                "",
+                "## Selected Checkpoint Provenance (Best-Single, D4/D20)",
+                "",
+                f"- Baseline (`R0`): fold `{int(cp['baseline_fold'])}`, "
+                f"`val` raw acc `{_fmt(cp['baseline_val_acc'])}`, "
+                f"SHA-256 `{cp['baseline_sha256']}`",
+                f"- Tuned (`R3`, LS `0.05`): fold `{int(cp['tuned_fold'])}`, "
+                f"`val` raw acc `{_fmt(cp['tuned_val_acc'])}`, "
+                f"SHA-256 `{cp['tuned_sha256']}`",
+                f"- Selection confirmation: {cp['confirmation_note']}",
+            ]
+
+        bd = ext.get("bayes_diagnostic")
+        if isinstance(bd, Mapping):
+            lines += [
+                "",
+                "## Bayes Expected-Cost Diagnostic (`diagnostic_only=true`)",
+                "",
+                "| Model | Agreement vs Bayes | Bayes AUTO / ASSIST / ESC | Operational AUTO / ASSIST / ESC |",
+                "|---|---:|---|---|",
+            ]
+            for label, key in (("Baseline (R0)", "baseline"), ("Tuned (R3)", "tuned")):
+                b = bd[key]
+                bc = b["bayes_action_counts"]
+                oc = b["operational_action_counts"]
+                lines.append(
+                    f"| {label} | {_fmt(b['agreement_rate'])} ({int(b['agreement_count'])}/{int(b['n_compared'])}) | "
+                    f"`{int(bc['AUTO_ROUTE'])}` / `{int(bc['AGENT_ASSIST'])}` / `{int(bc['HUMAN_ESCALATE'])}` | "
+                    f"`{int(oc['AUTO_ROUTE'])}` / `{int(oc['AGENT_ASSIST'])}` / `{int(oc['HUMAN_ESCALATE'])}` |"
+                )
+            lines += [
+                "",
+                "- With default zero-cost optional cells, Bayes never selects `HUMAN_ESCALATE`; "
+                "escalations in the operating 3-gate policy come from explicit safety gates.",
+            ]
+
+        hr = ext.get("high_risk_policy_cv_diagnostic")
+        if isinstance(hr, Mapping):
+            lines += [
+                "",
+                "## HIGH-Risk Target Status & Corrected Nested Policy-CV Diagnostic",
+                "",
+                f"- **Frozen operating policy (`R3`):** predicted-HIGH auto precision is "
+                f"`{int(hr['op_correct'])}/{int(hr['op_auto'])}` (**{_fmt(hr['op_precision'] * 100, 2)}%**) "
+                f"at {_fmt(hr['op_coverage'] * 100, 2)}% pred-HIGH coverage — **below the 99% target** "
+                "(target not waived; operating policy unchanged).",
+                f"- **Diagnostic only (corrected nested 5x4 policy-CV, `R3` FP32 `wilson_lb_99`):** "
+                f"`{int(hr['diag_correct'])}/{int(hr['diag_auto'])}` "
+                f"(**{_fmt(hr['diag_precision'] * 100, 2)}%** observed precision, "
+                f"{_fmt(hr['diag_pred_high_coverage'] * 100, 2)}% pred-HIGH coverage, "
+                f"Wilson 95% LB `{_fmt(hr['diag_wilson_lower'])}` — **remains below 99%**; "
+                f"mean cost `{_fmt(hr['diag_mean_cost'])}`). "
+                "Historical Phase 6C leakage-affected diagnostics are excluded; "
+                "alternative thresholds were **not** adopted.",
+            ]
+
     lines += [
         "",
         "## NL-DW Human Audit (`noisy_train_audit.json`)",
@@ -209,6 +287,35 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
         f"- Inspected / suspected / downweighted: "
         f"`{int(audit['n_inspected'])}` / `{int(audit['n_suspected'])}` / `{int(audit['n_downweighted'])}`",
         f"- Audit report SHA-256: `{audit['report_sha256']}`",
+    ]
+    if isinstance(ext, Mapping) and isinstance(ext.get("nl_dw_provenance"), Mapping):
+        npv = ext["nl_dw_provenance"]
+        n_ins = int(audit["n_inspected"])
+        n_sus = int(npv["suspect_mislabel"])
+        pct_rev = (100.0 * n_sus / n_ins) if n_ins > 0 else 0.0
+        pct_fit = 100.0 * n_sus / 9003.0
+        lines += [
+            f"- Aggregate decisions: `KEEP_HARD={int(npv['keep_hard'])}`, "
+            f"`AMBIGUOUS={int(npv['ambiguous'])}`, "
+            f"`SUSPECT_MISLABEL={n_sus}` "
+            f"(targeted top-1% audit: `{n_sus}/{n_ins}` = `{pct_rev:.2f}%` reviewed; "
+            f"`{n_sus}/9003` = `{pct_fit:.2f}%` of `train_fit`; "
+            "not a dataset-wide error rate and not confirmed errors).",
+            f"- Suspect profile: `{int(npv['distinct_true_intents'])}` distinct true intents, "
+            f"`{int(npv['distinct_pairs'])}` unique true-to-predicted pairs (no repeated pair cluster), "
+            f"risk tiers `HIGH={int(npv['high'])}`, `MEDIUM={int(npv['medium'])}`, `LOW={int(npv['low'])}`.",
+            f"- Decision rationale: {npv['rationale']}",
+            f"- Provenance: {npv['provenance_note']}",
+            "- Treatment experiment: `not_run` (no weights applied; no treatment benefit or degradation claimed).",
+            "- Privacy note: `noisy_train_audit.json` remains local/gitignored and is not published as a Release asset without separate privacy review.",
+        ]
+
+    if isinstance(ext, Mapping) and isinstance(ext.get("limitations"), list) and ext["limitations"]:
+        lines += ["", "## Known Limitations & Unresolved Release Decisions", ""]
+        for item in ext["limitations"]:
+            lines.append(f"- {item}")
+
+    lines += [
         "",
         "## Artifact Digests",
         "",
