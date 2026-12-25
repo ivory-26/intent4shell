@@ -119,7 +119,7 @@ def verify_fp32_classifier_head(
                     quant_head_hits.append({"module": h, "node": name, "op_type": op})
                 if op in LINEAR_HEAD_OPS:
                     linear_hits[h].append(node)
-        if not is_head_any and op in QUANT_OP_TYPES:
+        if not is_head_any and op in {"MatMulInteger", "QLinearMatMul"}:
             backbone_quant_nodes.append(node)
 
     missing_linear = [h for h in HEAD_MODULES if not linear_hits[h]]
@@ -519,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         raise RuntimeError(f"Export blocked by missing optional dependencies: {missing}")
     if args.smoke:
+        if args.backend != "native" or args.exporter != "legacy":
+            raise ValueError("Offline smoke currently supports only native legacy export.")
         if not args.out_dir:
             raise ValueError("--smoke requires --out-dir pointing to temporary storage.")
         if __package__ in (None, ""):
@@ -527,6 +529,16 @@ def main(argv: list[str] | None = None) -> int:
             from .onnx_runtime_export import run_tiny_smoke_export
 
         res = run_tiny_smoke_export(args.out_dir, use_dynamo=(args.exporter == "dynamo"))
+        failed = [
+            key
+            for key in ("fp32", "int8")
+            if res.get(key, {}).get("head_check", {}).get("passed") is not True
+        ]
+        if failed:
+            print(f"EXPORT_SMOKE_FAILED | failed_heads={','.join(failed)}", file=sys.stderr)
+            return 1
+        if "masked_comparisons" in res:
+            print(f"MASKED_COMPARISONS | {res['masked_comparisons']}")
         print(
             f"EXPORT_SMOKE_OK | fp32_head={res['fp32']['head_check']['passed']} | int8_head={res['int8']['head_check']['passed']}"
         )

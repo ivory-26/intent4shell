@@ -29,6 +29,8 @@ def inspect_onnx_graph(onnx_path: Path | str) -> dict[str, Any]:
 
     model = onnx.load(str(onnx_path))
     onnx.checker.check_model(model)
+    # Legacy exports may omit intermediate activation metadata.
+    model = onnx.shape_inference.infer_shapes(model, strict_mode=True)
     graph = model.graph
 
     tensor_dtypes: dict[str, str] = {}
@@ -111,8 +113,7 @@ def export_fp32_onnx(
         "opset_version": opset_version,
         "do_constant_folding": True,
     }
-    if not use_dynamo:
-        export_kwargs["dynamo"] = False
+    export_kwargs["dynamo"] = use_dynamo
     torch.onnx.export(wrapper, (dummy_ids, dummy_mask), str(out), **export_kwargs)
     info = inspect_onnx_graph(out)
     head_check = verify_fp32_classifier_head(
@@ -121,6 +122,8 @@ def export_fp32_onnx(
         output_names=info["output_names"],
         require_backbone_quantized=False,
     )
+    if head_check.get("passed") is not True:
+        raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
     ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
     return {"path": str(out), "head_check": head_check, "shape_checks": ort_shapes}
 
@@ -161,6 +164,8 @@ def quantize_int8_preserve_head(
         output_names=info["output_names"],
         require_backbone_quantized=True,
     )
+    if head_check.get("passed") is not True:
+        raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
     ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
     return {
         "path": str(out),
@@ -258,4 +263,37 @@ def run_tiny_smoke_export(
         target / "tiny_int8.onnx",
         num_labels=num_labels,
     )
-    return {"mode": "tiny_offline_smoke", "fp32": fp32_res, "int8": int8_res}
+    comparisons = []
+    rng = np.random.default_rng(42)
+    for batch, length in DEFAULT_BATCH_LENGTH_SHAPES:
+        ids = rng.integers(1, cfg.vocab_size, (batch, length), dtype=np.int64)
+        mask = np.ones_like(ids)
+        mask[0, -2:] = 0
+        ids[mask == 0] = 0
+        with torch.inference_mode():
+            ref = (
+                model(input_ids=torch.from_numpy(ids), attention_mask=torch.from_numpy(mask))
+                .logits.cpu()
+                .numpy()
+            )
+        fp = run_ort_logits(fp32_res["path"], ids, mask)
+        quant = run_ort_logits(int8_res["path"], ids, mask)
+        for logits in (ref, fp, quant):
+            if logits.shape != (batch, num_labels) or not np.isfinite(logits).all():
+                raise ValueError("Invalid masked smoke output.")
+        # Numerical smoke only. Production selection needs separate validation evidence.
+        np.testing.assert_allclose(fp, ref, rtol=1e-4, atol=1e-5)
+        comparisons.append(
+            {
+                "batch": batch,
+                "length": length,
+                "torch_fp32_max_abs": float(np.max(np.abs(fp - ref))),
+                "fp32_int8_max_abs": float(np.max(np.abs(quant - fp))),
+            }
+        )
+    return {
+        "mode": "tiny_offline_smoke",
+        "fp32": fp32_res,
+        "int8": int8_res,
+        "masked_comparisons": comparisons,
+    }
