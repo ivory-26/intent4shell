@@ -117,7 +117,27 @@ def _call_build_measured(fx: dict[str, Any], **overrides: Any) -> dict[str, Any]
         "policy_baseline": fx["pol_b"],
         "policy_tuned": fx["pol_t"],
         "policy_report_block": {"baseline": {}, "tuned": {}},
-        "oos_block": {"probe_split": "probe_eval", "status": "synthetic"},
+        "oos_block": {
+            "probe": {
+                "n": 220,
+                "split": {"probe_calib": 110, "probe_eval": 110},
+                "sources": ["synthetic_authored_draft"],
+                "synthetic": True,
+            },
+            "detector_bakeoff": [
+                {
+                    "signal": "energy",
+                    "auroc": 0.5,
+                    "fpr_at_95_tpr": 0.5,
+                    "tpr_at_1_fpr": 0.05,
+                    "recall_at_operating_threshold": 0.5,
+                    "id_flag_rate": 0.05,
+                }
+            ],
+            "threshold_sweep": [
+                {"quantile": 0.95, "threshold": -2.0, "id_flag_rate": 0.05, "oos_recall": 0.5}
+            ],
+        },
         "slices": [],
         "pre_registered_targets": [{"id": "t1", "status": "not_evaluated"}],
         "split_roles": {"test": "single_final_eval"},
