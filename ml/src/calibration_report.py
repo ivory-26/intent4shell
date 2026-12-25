@@ -128,6 +128,79 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
                 f"{_fmt(trow['expected_cost'])} |"
             )
 
+    # Optional extended quantitative sections (explicit verified inputs only).
+    ext = bundle.get("extended") or {}
+    if isinstance(ext, Mapping) and ext:
+        lines += ["", "## Extended Quantitative Diagnostics"]
+        tr = ext.get("true_high_transitions")
+        if isinstance(tr, Mapping):
+            new_w = tr.get("r3_only_new_wrong_auto", {})
+            fix_w = tr.get("r0_only_fixed_by_r3", {})
+            prior = new_w.get("by_r0_prior_action", {})
+            after = fix_w.get("by_r3_action", {})
+            lines += [
+                "",
+                f"- True-HIGH (`n={int(tr['true_high_n'])}`): R0 wrong=`{int(tr['r0_wrong_auto'])}`, "
+                f"R3 wrong=`{int(tr['r3_wrong_auto'])}`, both=`{int(tr['both_wrong_auto'])}`, "
+                f"R3-only new=`{int(new_w.get('total', 0))}` "
+                f"(R0 prior: auto=`{int(prior.get('R0_correct_auto', 0))}`, "
+                f"assist=`{int(prior.get('R0_agent_assist', 0))}`, "
+                f"escalate=`{int(prior.get('R0_human_escalate', 0))}`), "
+                f"R0-only fixed=`{int(fix_w.get('total', 0))}` "
+                f"(R3 action: auto=`{int(after.get('R3_correct_auto', 0))}`, "
+                f"assist=`{int(after.get('R3_agent_assist', 0))}`, "
+                f"escalate=`{int(after.get('R3_human_escalate', 0))}`).",
+            ]
+        else:
+            lines += ["", "- True-HIGH paired transition reconciliation: `unavailable`"]
+
+        sens = ext.get("cost_sensitivity")
+        if isinstance(sens, Mapping):
+            lines += [
+                "",
+                "| Wrong-auto weight | R0 mean cost | R3 mean cost |",
+                "|---|---:|---:|",
+            ]
+            for label_w in (
+                "wrong_auto_x0.2",
+                "wrong_auto_x0.5",
+                "wrong_auto_x1",
+                "wrong_auto_x2",
+                "wrong_auto_x5",
+            ):
+                r0_v = sens.get("baseline", {}).get(label_w, {}).get("mean_cost_primary")
+                r3_v = sens.get("tuned", {}).get(label_w, {}).get("mean_cost_primary")
+                lines.append(f"| `{label_w}` | {_fmt(r0_v)} | {_fmt(r3_v)} |")
+        else:
+            lines += ["", "- Cost sensitivity sweep: `unavailable`"]
+
+        es = ext.get("energy_sweep")
+        if isinstance(es, Mapping) and es.get("baseline") and es.get("tuned"):
+            lines += [
+                "",
+                "| Quantile | R0 threshold | R0 ID flag rate | R3 threshold | R3 ID flag rate |",
+                "|---|---:|---:|---:|---:|",
+            ]
+            for r0_row, r3_row in zip(es["baseline"], es["tuned"], strict=True):
+                lines.append(
+                    f"| `{_fmt(r0_row['quantile'], 2)}` | {_fmt(r0_row['energy_threshold'])} | "
+                    f"{_fmt(r0_row['id_flag_rate'])} | {_fmt(r3_row['energy_threshold'])} | "
+                    f"{_fmt(r3_row['id_flag_rate'])} |"
+                )
+        else:
+            lines += ["", "- Energy quantile sweep: `unavailable`"]
+
+        gt = ext.get("greedy_trace_status")
+        if isinstance(gt, Mapping):
+            lines += [
+                "",
+                f"- Greedy soup member trace: R0 len=`{int(gt.get('r0_greedy_trace_len', 0))}`, "
+                f"R3 len=`{int(gt.get('r3_greedy_trace_len', 0))}` "
+                f"({gt.get('limitation', 'recorded')})",
+            ]
+        else:
+            lines += ["", "- Greedy soup member trace: `unavailable`"]
+
     lines += [
         "",
         "## NL-DW Human Audit (`noisy_train_audit.json`)",

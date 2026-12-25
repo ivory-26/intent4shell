@@ -239,6 +239,122 @@ def validate_human_answers(
     return validated
 
 
+def _audit_answer_index(
+    candidates: Sequence[Mapping[str, Any]],
+    answers: Sequence[Mapping[str, Any]] | None,
+    status: str | None,
+    notes: str,
+) -> dict[str, Mapping[str, Any]]:
+    """Recheck coverage at the report boundary after validate_human_answers."""
+    if answers is None:
+        if status not in (None, "not_run"):
+            raise NLDWAuditError("A completed audit requires validated answers.")
+        return {}
+    if status == "not_run" or not candidates or len(answers) != len(candidates):
+        raise NLDWAuditError("A measured audit requires complete answer coverage.")
+    expected: dict[str, str] = {}
+    for c in candidates:
+        sid = c.get("sample_id")
+        digest = c.get("text_sha256")
+        if not isinstance(sid, str) or not sid.strip() or sid in expected:
+            raise NLDWAuditError("Invalid or duplicate frozen candidate ID.")
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in digest)
+        ):
+            raise NLDWAuditError("Attach a verified text digest to every frozen candidate.")
+        expected[sid] = digest
+    indexed: dict[str, Mapping[str, Any]] = {}
+    for row in answers:
+        if not isinstance(row, Mapping):
+            raise NLDWAuditError("Invalid validated answer.")
+        sid = row.get("sample_id")
+        if not isinstance(sid, str) or sid in indexed or sid not in expected:
+            raise NLDWAuditError("Duplicate or substituted answer ID.")
+        if row.get("text_sha256") != expected[sid]:
+            raise NLDWAuditError("Candidate and answer text digests disagree.")
+        note = row.get("note")
+        decision = row.get("decision")
+        if not isinstance(note, str) or not note.strip():
+            raise NLDWAuditError("Missing answer rationale.")
+        if not isinstance(decision, str) or decision not in ALLOWED_HUMAN_DECISIONS:
+            raise NLDWAuditError("Invalid answer decision.")
+        indexed[sid] = row
+    if set(indexed) != set(expected):
+        raise NLDWAuditError("Incomplete validated answer coverage.")
+    if any(a["decision"] == "SUSPECT_MISLABEL" for a in indexed.values()) and (
+        status is None or (status == "audited_no_downweighting" and not notes.strip())
+    ):
+        raise NLDWAuditError("Suspects require an explicit documented treatment decision.")
+    return indexed
+
+
+def enrich_candidates_with_text_hashes(
+    candidates: Sequence[Mapping[str, Any]],
+    texts_by_id: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """Return an in-memory copy of candidates enriched with verified text_sha256 values.
+
+    Never mutates the frozen input list. Computes digests strictly from guarded training
+    texts (never from untrusted answer files) and rejects missing IDs or digest mismatches.
+    """
+    enriched: list[dict[str, Any]] = []
+    for c in candidates:
+        row = dict(c)
+        sid = str(row.get("sample_id") or "")
+        if sid not in texts_by_id:
+            raise NLDWAuditError(f"Missing guarded training text for candidate {sid!r}.")
+        exp_sha = sha256_bytes(str(texts_by_id[sid]).encode("utf-8"))
+        if (
+            "text_sha256" in row
+            and row["text_sha256"] is not None
+            and row["text_sha256"] != exp_sha
+        ):
+            raise NLDWAuditError(f"Existing candidate text_sha256 mismatch for {sid!r}.")
+        row["text_sha256"] = exp_sha
+        enriched.append(row)
+    return enriched
+
+
+def build_report_from_human_answers(
+    answers_doc: Mapping[str, Any],
+    candidates: Sequence[Mapping[str, Any]],
+    texts_by_id: Mapping[str, str],
+    *,
+    expected_input_digest: str,
+    git_sha: str,
+    config_sha256: str,
+    inspected_top_fraction: float,
+    schema_path: Path | str,
+    status: str | None = None,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Validate an exported human answer doc end-to-end and emit a schema-valid report."""
+    date_raw = str(answers_doc.get("date") or "").strip()
+    try:
+        datetime.strptime(date_raw, "%Y-%m-%d")
+    except ValueError as exc:
+        raise NLDWAuditError(f"Invalid review date {date_raw!r}; expected YYYY-MM-DD.") from exc
+    enriched = enrich_candidates_with_text_hashes(candidates, texts_by_id)
+    validated = validate_human_answers(
+        answers_doc,
+        enriched,
+        texts_by_id,
+        expected_input_digest=expected_input_digest,
+    )
+    return build_noisy_train_audit_report(
+        git_sha=git_sha,
+        config_sha256=config_sha256,
+        inspected_top_fraction=inspected_top_fraction,
+        candidates=enriched,
+        validated_answers=validated,
+        schema_path=schema_path,
+        status=status,
+        notes=notes,
+    )
+
+
 def build_noisy_train_audit_report(
     *,
     git_sha: str,
@@ -258,7 +374,7 @@ def build_noisy_train_audit_report(
     """Build and schema-validate artifacts/reports/noisy_train_audit.json."""
     if not (0.0 < downweight_factor < 1.0):
         raise NLDWAuditError(f"downweight_factor must be in (0, 1), got {downweight_factor}.")
-    ans_by_id = {str(a["sample_id"]): a for a in (validated_answers or ())}
+    ans_by_id = _audit_answer_index(candidates, validated_answers, status, notes)
     items: list[dict[str, Any]] = []
     n_suspected = 0
     n_downweighted = 0
@@ -292,6 +408,18 @@ def build_noisy_train_audit_report(
     if eff_status == "downweighted" and n_downweighted == 0:
         raise NLDWAuditError("downweighted status requires at least one downweighted example.")
 
+    if eff_status == "downweighted":
+        if not 0.3 <= downweight_factor <= 0.5:
+            raise NLDWAuditError("Treatment factor must be within [0.3, 0.5].")
+        if treatment_delta is None or guardrails is None:
+            raise NLDWAuditError("Measured treatment requires control and guardrail results.")
+        for data, keys in (
+            (treatment_delta, ("control_value", "treatment_value", "delta", "ci_low", "ci_high")),
+            (guardrails, ("tail_class_recall_delta", "high_tier_recall_delta")),
+        ):
+            if any(data.get(k) is None or not math.isfinite(float(data[k])) for k in keys):
+                raise NLDWAuditError("Treatment evidence is incomplete.")
+
     report = {
         "schema_version": CONTRACT_VERSION,
         "contract_version": CONTRACT_VERSION,
@@ -313,7 +441,7 @@ def build_noisy_train_audit_report(
         else None,
         "candidates_inspected": items,
         "summary": {
-            "n_inspected": len(items) if validated_answers is not None else 0,
+            "n_inspected": len(ans_by_id),
             "n_suspected": n_suspected,
             "n_downweighted": n_downweighted,
         },
