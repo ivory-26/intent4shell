@@ -75,12 +75,16 @@ def test_illustrative_e2e_bundle_and_root_manifest_negatives(tmp_path: Path) -> 
 
 def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Path) -> None:
     freeze = "f" * 64
+    split_sha = "1" * 64
     auth = {
         "status": "authorized",
         "purpose": "single_post_freeze_test_pass",
         "release_captain": "captain-synth",
         "freeze_sha256": freeze,
+        "split_manifest_sha256": split_sha,
         "models": ["baseline", "tuned"],
+        "model_digests": {"baseline": "a" * 64, "tuned": "b" * 64},
+        "policy_digests": {"baseline": "c" * 64, "tuned": "d" * 64},
         "shared_authority_confirmed": True,
     }
 
@@ -89,7 +93,15 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
 
     def _reader() -> dict:
         calls["n"] += 1
-        return {"baseline": 0.7, "tuned": 0.8}
+        return {
+            "split": "test",
+            "split_manifest_sha256": split_sha,
+            "freeze_sha256": freeze,
+            "models": {"baseline": {"acc": 0.7}, "tuned": {"acc": 0.8}},
+            "model_digests": auth["model_digests"],
+            "policy_digests": auth["policy_digests"],
+            "paired_ids_sha256": "e" * 64,
+        }
 
     for bad_auth in (
         None,
@@ -102,14 +114,17 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
         with pytest.raises(stg.SealedTestGuardError):
             stg.execute_single_sealed_test_pass(
                 state_path=tmp_path / "denied.json",
+                results_path=tmp_path / "denied_res.json",
                 authorization=bad_auth,
                 expected_freeze_sha256=freeze,
                 reader_fn=_reader,
+                allow_local_test_only=True,
             )
     assert calls["n"] == 0
 
     # Concurrent invocation allows AT MOST ONE reader execution!
     state_ok = tmp_path / "once.json"
+    res_ok = tmp_path / "once_res.json"
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
     lock = threading.Lock()
@@ -119,9 +134,11 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
         try:
             stg.execute_single_sealed_test_pass(
                 state_path=state_ok,
+                results_path=res_ok,
                 authorization=auth,
                 expected_freeze_sha256=freeze,
                 reader_fn=_reader,
+                allow_local_test_only=True,
             )
             with lock:
                 outcomes.append("ok")
@@ -138,11 +155,9 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
     assert calls["n"] == 1
 
     # Regeneration from saved results works with ZERO second reader call!
-    saved_p = tmp_path / "saved.json"
-    saved_p.write_text(json.dumps({"baseline": 0.7, "tuned": 0.8}), encoding="utf-8")
     regen = stg.regenerate_from_saved_results(
         state_path=state_ok,
-        saved_results_path=saved_p,
+        saved_results_path=res_ok,
         expected_freeze_sha256=freeze,
         build_report_fn=lambda s: {"regenerated": True, **s},
     )
@@ -150,6 +165,7 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
 
     # Crash after reservation locks state at failed_uncertain_partial (no auto-reset!).
     state_crash = tmp_path / "crash.json"
+    res_crash = tmp_path / "crash_res.json"
 
     def _boom() -> dict:
         raise RuntimeError("simulated crash")
@@ -157,9 +173,11 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
     with pytest.raises(stg.SealedTestGuardError, match="failed_uncertain_partial"):
         stg.execute_single_sealed_test_pass(
             state_path=state_crash,
+            results_path=res_crash,
             authorization=auth,
             expected_freeze_sha256=freeze,
             reader_fn=_boom,
+            allow_local_test_only=True,
         )
     assert (
         json.loads(state_crash.read_text(encoding="utf-8"))["status"] == "failed_uncertain_partial"
@@ -167,8 +185,10 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
     with pytest.raises(stg.SealedTestGuardError, match="already exists"):
         stg.execute_single_sealed_test_pass(
             state_path=state_crash,
+            results_path=res_crash,
             authorization=auth,
             expected_freeze_sha256=freeze,
             reader_fn=_reader,
+            allow_local_test_only=True,
         )
     assert calls["n"] == 1
