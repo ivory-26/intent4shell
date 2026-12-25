@@ -120,10 +120,24 @@ class TestAuditCompleteness(unittest.TestCase):
         )
         self.assertEqual(rep["summary"]["n_inspected"], 91)
         self.assertTrue(all("text_sha256" not in r for r in raw_cands))
+        # Truncating both lists together must never produce a completed review.
+        with self.assertRaisesRegex(NLDWAuditError, "candidate count"):
+            build_report_from_human_answers(
+                {**doc, "answers": doc["answers"][:-1]},
+                raw_cands[:-1],
+                texts,
+                expected_input_digest="d" * 64,
+                git_sha="0" * 40,
+                config_sha256="a" * 64,
+                inspected_top_fraction=91 / 9003,
+                schema_path=ROOT / "contracts/schemas/noisy_train_audit.schema.json",
+            )
         # Reject invalid date format, wrong input digest, and extra row.
         for bad in (
             {**doc, "date": "25/12/2026"},
             {**doc, "reviewer": "  "},
+            {**doc, "reviewer": 123},
+            {**doc, "date": "2026-1-1"},
             {**doc, "input_digest": "e" * 64},
             {**doc, "answers": [*doc["answers"], {**doc["answers"][0], "sample_id": "extra"}]},
         ):
@@ -245,3 +259,165 @@ class TestAuditCompleteness(unittest.TestCase):
         self.assertEqual(m1, m2)
         self.assertIn("unavailable", m1)
         self.assertIn("Greedy soup member trace", m1)
+
+    def test_import_cli_rejects_bad_anchor_and_collision_and_imports_synthetic(self):
+        import json
+        from tempfile import TemporaryDirectory
+
+        from ml.src.contracts_io import sha256_file, sha256_json
+        from ml.src.nl_dw_audit import main as audit_main
+        from ml.src.splits import (
+            compute_fold_assignment_sha256,
+            compute_semantic_manifest_digest,
+        )
+
+        with TemporaryDirectory() as td:
+            d = Path(td)
+            fit_ids = [f"banking77:train:{i:05d}" for i in range(9003)]
+            val_ids = [f"banking77:train:{i:05d}" for i in range(9003, 10003)]
+            test_ids = [f"banking77:test:{i:05d}" for i in range(3080)]
+            fold_lists = [
+                {"fold": k, "ids": [fit_ids[i] for i in range(k, 9003, 5)]} for k in range(5)
+            ]
+            for e in fold_lists:
+                e["ids_sha256"] = sha256_json(e["ids"])
+            base = json.loads((ROOT / "contracts/splits.json").read_text(encoding="utf-8"))
+            man = dict(base)
+            man["roles"] = {
+                "train_fit": {
+                    **base["roles"]["train_fit"],
+                    "ids": fit_ids,
+                    "ids_sha256": sha256_json(fit_ids),
+                },
+                "val": {**base["roles"]["val"], "ids": val_ids, "ids_sha256": sha256_json(val_ids)},
+                "test": {
+                    **base["roles"]["test"],
+                    "ids": test_ids,
+                    "ids_sha256": sha256_json(test_ids),
+                },
+            }
+            man["folds"] = {
+                **base["folds"],
+                "fold_assignment_sha256": compute_fold_assignment_sha256(fold_lists),
+                "folds": fold_lists,
+            }
+            man["split_manifest_sha256"] = compute_semantic_manifest_digest(man)
+            man["generated_at"] = "2026-12-25T00:00:00Z"
+            compact = dict(man)
+            compact["roles"] = {r: {**b, "ids": None} for r, b in man["roles"].items()}
+            compact["folds"] = {**man["folds"], "folds": [{**e, "ids": None} for e in fold_lists]}
+
+            sp_path = d / "splits.json"
+            ct_path = d / "contract.json"
+            sp_path.write_text(json.dumps(man), encoding="utf-8")
+            ct_path.write_text(json.dumps(compact), encoding="utf-8")
+
+            cands = [{**r, "sample_id": fit_ids[i]} for i, r in enumerate(self.rows)]
+            texts = {sid: f"synthetic message {i}" for i, sid in enumerate(fit_ids)}
+            cands_for_file = [{k: v for k, v in r.items() if k != "text_sha256"} for r in cands]
+            cand_path = d / "cands.json"
+            cand_path.write_text(json.dumps({"candidates": cands_for_file}), encoding="utf-8")
+            cand_sha = sha256_file(cand_path)
+
+            txt_path = d / "texts.json"
+            txt_path.write_text(json.dumps(texts), encoding="utf-8")
+            ans_path = d / "answers.json"
+            ans_doc = {
+                "input_digest": "d" * 64,
+                "reviewer": "Synthetic Reviewer",
+                "date": "2026-12-25",
+                "answers": [
+                    {
+                        "sample_id": r["sample_id"],
+                        "text_sha256": sha256_bytes(texts[r["sample_id"]].encode("utf-8")),
+                        "decision": "KEEP_HARD",
+                        "note": "Synthetic ok.",
+                    }
+                    for r in cands
+                ],
+            }
+            ans_path.write_text(json.dumps(ans_doc), encoding="utf-8")
+            out_path = d / "audit.json"
+
+            # Bad candidates SHA anchor must fail.
+            with self.assertRaisesRegex(NLDWAuditError, "SHA-256 mismatch"):
+                audit_main(
+                    [
+                        "import",
+                        "--answers",
+                        str(ans_path),
+                        "--candidates",
+                        str(cand_path),
+                        "--expected-candidates-sha256",
+                        "0" * 64,
+                        "--expected-input-digest",
+                        "d" * 64,
+                        "--splits",
+                        str(sp_path),
+                        "--contract",
+                        str(ct_path),
+                        "--train-texts-json",
+                        str(txt_path),
+                        "--git-sha",
+                        "0" * 40,
+                        "--config-sha256",
+                        "a" * 64,
+                        "--out",
+                        str(out_path),
+                    ]
+                )
+            # Output collision must fail.
+            with self.assertRaisesRegex(NLDWAuditError, "collides"):
+                audit_main(
+                    [
+                        "import",
+                        "--answers",
+                        str(ans_path),
+                        "--candidates",
+                        str(cand_path),
+                        "--expected-candidates-sha256",
+                        cand_sha,
+                        "--expected-input-digest",
+                        "d" * 64,
+                        "--splits",
+                        str(sp_path),
+                        "--contract",
+                        str(ct_path),
+                        "--train-texts-json",
+                        str(txt_path),
+                        "--git-sha",
+                        "0" * 40,
+                        "--config-sha256",
+                        "a" * 64,
+                        "--out",
+                        str(ans_path),
+                    ]
+                )
+            # Positive end-to-end import + validate.
+            rc = audit_main(
+                [
+                    "import",
+                    "--answers",
+                    str(ans_path),
+                    "--candidates",
+                    str(cand_path),
+                    "--expected-candidates-sha256",
+                    cand_sha,
+                    "--expected-input-digest",
+                    "d" * 64,
+                    "--splits",
+                    str(sp_path),
+                    "--contract",
+                    str(ct_path),
+                    "--train-texts-json",
+                    str(txt_path),
+                    "--git-sha",
+                    "0" * 40,
+                    "--config-sha256",
+                    "a" * 64,
+                    "--out",
+                    str(out_path),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(audit_main(["validate", "--report", str(out_path)]), 0)

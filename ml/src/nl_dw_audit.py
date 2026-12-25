@@ -23,19 +23,25 @@ from scipy.special import logsumexp
 if __package__ in (None, ""):
     from contracts_io import (
         CONTRACT_VERSION,
+        atomic_write_json,
         atomic_write_text,
         load_json,
         sha256_bytes,
+        sha256_file,
         sha256_json,
     )
+    from split_guard import GuardedSplitLoader
 else:
     from .contracts_io import (
         CONTRACT_VERSION,
+        atomic_write_json,
         atomic_write_text,
         load_json,
         sha256_bytes,
+        sha256_file,
         sha256_json,
     )
+    from .split_guard import GuardedSplitLoader
 
 ALLOWED_HUMAN_DECISIONS = frozenset({"KEEP_HARD", "AMBIGUOUS", "SUSPECT_MISLABEL"})
 DEFAULT_DOWNWEIGHT = 0.4
@@ -331,9 +337,19 @@ def build_report_from_human_answers(
     notes: str = "",
 ) -> dict[str, Any]:
     """Validate an exported human answer doc end-to-end and emit a schema-valid report."""
+    # Never derive the expected size from the incoming sheet or the supplied rows.
+    plan = load_json(Path(__file__).resolve().parents[1] / "configs/issue4_plan.json")
+    expected = plan["nl_dw_audit"]["review_count"]
+    if type(expected) is not int or expected <= 0 or len(candidates) != expected:
+        raise NLDWAuditError("Frozen candidate count disagrees with the Issue 4 plan.")
+    if not math.isclose(inspected_top_fraction, expected / 9003, rel_tol=0, abs_tol=1e-12):
+        raise NLDWAuditError("Inspected fraction disagrees with the planned candidate count.")
+    if not isinstance(answers_doc.get("reviewer"), str):
+        raise NLDWAuditError("Reviewer must be a non-empty string.")
     date_raw = str(answers_doc.get("date") or "").strip()
     try:
-        datetime.strptime(date_raw, "%Y-%m-%d")
+        if datetime.strptime(date_raw, "%Y-%m-%d").date().isoformat() != date_raw:
+            raise ValueError("Use zero-padded ISO date components.")
     except ValueError as exc:
         raise NLDWAuditError(f"Invalid review date {date_raw!r}; expected YYYY-MM-DD.") from exc
     enriched = enrich_candidates_with_text_hashes(candidates, texts_by_id)
@@ -498,7 +514,7 @@ def apply_sample_downweights(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="NL-DW audit ranker, HTML exporter, and validator."
+        description="NL-DW audit ranker, HTML exporter, importer, and validator."
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p_chk = sub.add_parser(
@@ -511,14 +527,104 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[2]
         / "contracts/schemas/noisy_train_audit.schema.json",
     )
+
+    p_imp = sub.add_parser(
+        "import",
+        help="Validate human answers against frozen candidates & guarded train_fit texts.",
+    )
+    p_imp.add_argument("--answers", type=Path, required=True)
+    p_imp.add_argument("--candidates", type=Path, required=True)
+    p_imp.add_argument("--expected-candidates-sha256", type=str, required=True)
+    p_imp.add_argument("--expected-input-digest", type=str, required=True)
+    p_imp.add_argument("--splits", type=Path, required=True)
+    p_imp.add_argument("--train-texts-json", type=Path, required=True)
+    p_imp.add_argument("--git-sha", type=str, required=True)
+    p_imp.add_argument("--config-sha256", type=str, required=True)
+    p_imp.add_argument("--out", type=Path, required=True)
+    p_imp.add_argument(
+        "--status",
+        type=str,
+        choices=("audited_no_downweighting", "downweighted"),
+        default=None,
+    )
+    p_imp.add_argument("--notes", type=str, default="")
+    p_imp.add_argument(
+        "--contract",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "contracts/splits.json",
+    )
+    p_imp.add_argument(
+        "--splits-schema",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "contracts/splits.schema.json",
+    )
+    p_imp.add_argument(
+        "--schema",
+        type=Path,
+        default=Path(__file__).resolve().parents[2]
+        / "contracts/schemas/noisy_train_audit.schema.json",
+    )
+
     args = parser.parse_args(argv)
-    doc = load_json(args.report)
-    schema = load_json(args.schema)
-    errors = sorted(Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path))
-    if errors:
-        print(f"AUDIT_INVALID | {errors[0].message}")
-        return 1
-    print(f"AUDIT_OK | status={doc['status']} | n_inspected={doc['summary']['n_inspected']}")
+    if args.command == "validate":
+        doc = load_json(args.report)
+        schema = load_json(args.schema)
+        errors = sorted(Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path))
+        if errors:
+            print(f"AUDIT_INVALID | {errors[0].message}")
+            return 1
+        print(f"AUDIT_OK | status={doc['status']} | n_inspected={doc['summary']['n_inspected']}")
+        return 0
+
+    # Reject output collisions against any input file.
+    out_resolved = args.out.resolve()
+    for inp in (args.answers, args.candidates, args.splits, args.train_texts_json, args.contract):
+        if out_resolved == inp.resolve():
+            raise NLDWAuditError(f"Output path collides with protected input: {inp}")
+
+    # Verify frozen candidates file SHA against caller-supplied trusted anchor.
+    got_cand_sha = sha256_file(args.candidates)
+    if got_cand_sha != args.expected_candidates_sha256.lower():
+        raise NLDWAuditError(
+            f"Frozen candidates SHA-256 mismatch: got {got_cand_sha}, "
+            f"expected {args.expected_candidates_sha256}."
+        )
+    cands_doc = load_json(args.candidates)
+    candidates = cands_doc["candidates"] if isinstance(cands_doc, dict) else cands_doc
+    answers_doc = load_json(args.answers)
+
+    # Load training texts strictly through GuardedSplitLoader(purpose="noisy_label_audit").
+    raw_texts = load_json(args.train_texts_json)
+    loader = GuardedSplitLoader(
+        args.splits,
+        schema_path=args.splits_schema,
+        contract_path=args.contract,
+    )
+    loaded = loader.load_examples(
+        "noisy_label_audit",
+        lambda req_ids: [{"id": s, "text": raw_texts[s]} for s in req_ids],
+        role="train_fit",
+    )
+    texts_by_id = {row["id"]: row["text"] for row in loaded}
+
+    report = build_report_from_human_answers(
+        answers_doc,
+        candidates,
+        texts_by_id,
+        expected_input_digest=args.expected_input_digest,
+        git_sha=args.git_sha,
+        config_sha256=args.config_sha256,
+        inspected_top_fraction=len(candidates) / 9003,
+        schema_path=args.schema,
+        status=args.status,
+        notes=args.notes,
+    )
+    atomic_write_json(args.out, report)
+    s = report["summary"]
+    print(
+        f"AUDIT_IMPORTED | status={report['status']} | inspected={s['n_inspected']} | "
+        f"suspected={s['n_suspected']} | downweighted={s['n_downweighted']}"
+    )
     return 0
 
 
