@@ -21,10 +21,10 @@ from typing import Any
 
 if __package__ in (None, ""):
     from contracts_io import load_json
-    from export_guards import ExportGuardError, validate_approved_run_record
+    from export_guards import validate_approved_run_record
 else:
     from .contracts_io import load_json
-    from .export_guards import ExportGuardError, validate_approved_run_record
+    from .export_guards import validate_approved_run_record
 
 
 def _inspect_evidence_files(args: argparse.Namespace) -> dict[str, Any]:
@@ -125,63 +125,104 @@ def run_candidate_verification_orchestration(
 
 
 def _cmd_verify_candidate(args: argparse.Namespace) -> int:
-    if args.out_dir is None:
-        print(json.dumps({"status": "BLOCKED", "reason": "missing --out-dir"}), file=sys.stderr)
+    conflicting = [
+        flag
+        for flag, present in (
+            ("--checkpoint-identity-confirmed", args.checkpoint_identity_confirmed),
+            ("--model-freeze-confirmed", args.model_freeze_confirmed),
+            ("--freeze-record", args.freeze_record is not None),
+            ("--val-replay-bundle", args.val_replay_bundle is not None),
+            ("--policy-fp32", args.policy_fp32 is not None),
+            ("--policy-fp32-runtime-record", args.policy_fp32_runtime_record is not None),
+        )
+        if present
+    ]
+    if conflicting:
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": "conflicting_flags_for_verify_candidate",
+                    "conflicting": conflicting,
+                    "activation": False,
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
         return 2
     for attr, flag in (
+        ("out_dir", "--out-dir"),
         ("descriptor", "--descriptor"),
         ("approval_record", "--approval-record"),
-        ("policy_fp32", "--policy-fp32"),
+        ("model_version", "--model-version"),
+        ("config_sha256", "--config-sha256"),
     ):
-        val = getattr(args, attr, None)
-        if not val or not Path(val).is_file():
+        if getattr(args, attr, None) is None or (
+            isinstance(getattr(args, attr), str) and not str(getattr(args, attr)).strip()
+        ):
             print(
-                json.dumps({"status": "BLOCKED", "reason": f"missing {flag}"}),
+                json.dumps({"status": "BLOCKED", "reason": f"missing {flag}", "activation": False}),
                 file=sys.stderr,
             )
             return 2
-    try:
-        approval = load_json(Path(args.approval_record))
-        desc = load_json(Path(args.descriptor))
-        if (
-            approval.get("status") != "approved"
-            or not str(approval.get("approved_by") or "").strip()
-        ):
-            raise ExportGuardError("approval_record status must be 'approved' with approved_by.")
-        # Require explicit val_replay_bundle so CLI cannot run unverified real data.
-        if not args.val_replay_bundle or not Path(args.val_replay_bundle).is_file():
+    if args.training_rung is None:
+        print(
+            json.dumps(
+                {"status": "BLOCKED", "reason": "missing --training-rung", "activation": False}
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    for attr, flag in (("descriptor", "--descriptor"), ("approval_record", "--approval-record")):
+        path = Path(getattr(args, attr))
+        if not path.is_file() or path.is_symlink():
             print(
                 json.dumps(
                     {
                         "status": "BLOCKED",
-                        "reason": "missing --val-replay-bundle for candidate verification",
+                        "reason": f"{flag} missing or symlink",
+                        "activation": False,
                     }
                 ),
                 file=sys.stderr,
             )
             return 2
+    try:
+        desc = load_json(Path(args.descriptor))
+        approval = load_json(Path(args.approval_record))
         if __package__ in (None, ""):
-            from export_orchestrator import validate_checkpoint_descriptor
+            from candidate_verify import verify_fp32_candidate
         else:
-            from .export_orchestrator import validate_checkpoint_descriptor
-        lm = load_json(Path(args.contracts) / "label_map.json")
-        validate_checkpoint_descriptor(desc, expected_id2label=dict(lm["id2label"]))
+            from .candidate_verify import verify_fp32_candidate
+
+        report = verify_fp32_candidate(
+            descriptor=desc,
+            approval_record=approval,
+            contract_root=Path(args.contracts),
+            out_dir=Path(args.out_dir),
+            model_version=str(args.model_version),
+            training_rung=int(args.training_rung),
+            config_sha256=str(args.config_sha256),
+            smoke_texts_path=Path(args.smoke_texts_json) if args.smoke_texts_json else None,
+            config_json_path=Path(args.config_json) if args.config_json else None,
+        )
     except Exception as exc:
-        print(json.dumps({"status": "BLOCKED", "reason": str(exc)}), file=sys.stderr)
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": str(exc),
+                    "error_type": type(exc).__name__,
+                    "activation": False,
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
         return 2
-    print(
-        json.dumps(
-            {
-                "status": "BLOCKED",
-                "reason": "no_runtime_model_loader_or_freeze_authority_attached",
-                "activation": False,
-                "note": "Use run_candidate_verification_orchestration() with verified CPU adapters.",
-            },
-            indent=2,
-        ),
-        file=sys.stderr,
-    )
-    return 2
+    print(json.dumps(report, indent=2))
+    return 0 if report.get("status") == "GRAPH_SMOKE_VERIFIED" else 1
 
 
 def _cmd_production(args: argparse.Namespace) -> int:
@@ -286,6 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy-fp32", type=Path, default=None)
     parser.add_argument("--policy-fp32-runtime-record", type=Path, default=None)
     parser.add_argument("--val-replay-bundle", type=Path, default=None)
+    parser.add_argument("--model-version", type=str, default=None)
+    parser.add_argument("--training-rung", type=int, default=None)
+    parser.add_argument("--config-sha256", type=str, default=None)
+    parser.add_argument("--smoke-texts-json", type=Path, default=None)
+    parser.add_argument("--config-json", type=Path, default=None)
     parser.add_argument("--checkpoint-identity-confirmed", action="store_true", default=False)
     parser.add_argument("--model-freeze-confirmed", action="store_true", default=False)
     args = parser.parse_args(argv)
