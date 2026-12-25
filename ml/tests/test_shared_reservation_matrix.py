@@ -44,6 +44,10 @@ def _auth(*, freeze: str = FREEZE, split: str = SPLIT) -> dict[str, Any]:
 
 
 def _results_payload(*, freeze: str = FREEZE, split: str = SPLIT) -> dict[str, Any]:
+    row0_b = [2.0] + [-1.0] * 76
+    row1_b = [-1.0, 2.0] + [-1.0] * 75
+    row0_t = [3.0] + [-1.0] * 76
+    row1_t = [-1.0, 3.0] + [-1.0] * 75
     return {
         "split": "test",
         "freeze_sha256": freeze,
@@ -53,8 +57,8 @@ def _results_payload(*, freeze: str = FREEZE, split: str = SPLIT) -> dict[str, A
         "policy_digests": {"baseline": PB, "tuned": PT},
         "ids": ["banking77:test:00001", "banking77:test:00002"],
         "labels": [0, 1],
-        "logits_baseline": [[2.0, -1.0], [-1.0, 2.0]],
-        "logits_tuned": [[3.0, -1.0], [-1.0, 3.0]],
+        "logits_baseline": [row0_b, row1_b],
+        "logits_tuned": [row0_t, row1_t],
     }
 
 
