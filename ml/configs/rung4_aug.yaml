@@ -1,0 +1,76 @@
+schema_version: "1.1.0"
+contract_version: "1.1.0"
+rung: 4
+name: "rung4_aug"
+label: "Rung 4 (Rung 3 + 12% train-fold-only noise augmentation)"
+description: "Replaces 12% of FIT rows per epoch with one deterministic safe noise variant (typo/contraction/punct-drop); labels unchanged."
+seed: 42
+
+dataset:
+  id: "PolyAI/banking77"
+  revision: "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
+  train_file: "data/train-00000-of-00001.parquet"
+  num_labels: 77
+  id_prefix: "banking77"
+
+model:
+  id: "distilbert/distilbert-base-uncased"
+  revision: "12040accade4e8a0f71eabdb258fecc2e7e948be"
+
+tokenizer:
+  id: "distilbert/distilbert-base-uncased"
+  revision: "12040accade4e8a0f71eabdb258fecc2e7e948be"
+  max_length: 128
+  add_special_tokens: true
+  use_token_type_ids: false
+
+training:
+  epochs: 3
+  batch_size: 32
+  grad_accum_steps: 1
+  effective_batch_size: 32
+  fp16_amp: true
+  early_stopping: false
+  gradient_clip_norm: 1.0
+  num_workers: 2
+
+optimizer:
+  name: "adamw"
+  lr: 3.0e-5
+  head_lr: 3.0e-5
+  weight_decay: 0.01
+  llrd_decay: 0.90
+  schedule: "cosine"
+  warmup_ratio: 0.10
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
+
+regularization:
+  label_smoothing: 0.05
+  rdrop_alpha: 0.5
+
+class_weighting:
+  mode: "inverse_sqrt_normalized"
+
+augmentation:
+  enabled: true
+  rate: 0.12
+  min_rate: 0.10
+  max_rate: 0.15
+  methods:
+    - "typo/keyboard-neighbor"
+    - "contraction/expansion"
+    - "dropped_punctuation"
+  applied_to: "train_fold_only"
+  never_on: ["val", "test", "oos"]
+
+paths:
+  label_map: "contracts/label_map.json"
+  queue_map: "contracts/queue_map.json"
+  splits_schema: "contracts/splits.schema.json"
+  splits_contract: "contracts/splits.json"
+  splits_manifest: "artifacts/splits.json"
+  output_dir: "artifacts/models/ladder/rung4_aug"
+  cache_dir: "ml/.cache"
+  training_log_out: "artifacts/reports/training_log.json"
+  augmentation_report_out: "artifacts/reports/augmentation_report.json"
