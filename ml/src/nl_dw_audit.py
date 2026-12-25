@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import math
+import re
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -45,6 +47,7 @@ else:
 
 ALLOWED_HUMAN_DECISIONS = frozenset({"KEEP_HARD", "AMBIGUOUS", "SUSPECT_MISLABEL"})
 DEFAULT_DOWNWEIGHT = 0.4
+_HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 class NLDWAuditError(ValueError):
@@ -137,6 +140,9 @@ def generate_offline_review_html(
     input_digest: str,
 ) -> Path:
     """Write a self-contained escaped offline HTML review sheet (zero remote resources)."""
+    if not isinstance(input_digest, str) or not _HEX64_RE.fullmatch(input_digest):
+        raise NLDWAuditError("input_digest must be a 64-character hexadecimal SHA-256 string.")
+    digest_js = json.dumps(input_digest)
     rows_html: list[str] = []
     for c in candidates:
         sid = str(c["sample_id"])
@@ -186,7 +192,7 @@ function exportAnswers(){{
     const note=card.querySelector('.note').value.trim();
     out.push({{sample_id:sid,text_sha256:sha,decision:sel?sel.value:'',note:note}});
   }}
-  const blob=new Blob([JSON.stringify({{input_digest:{input_digest!r},reviewer,date,answers:out}},null,2)],{{type:'application/json'}});
+  const blob=new Blob([JSON.stringify({{input_digest:{digest_js},reviewer,date,answers:out}},null,2)],{{type:'application/json'}});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='nl_dw_answers.json'; a.click();
 }}
 </script></body></html>
