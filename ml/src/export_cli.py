@@ -117,8 +117,10 @@ def run_candidate_verification_orchestration(
     quantize_fn: Any | None = None,
 ) -> dict[str, Any]:
     """Non-activating pre-freeze candidate verification (no freeze flag required; never 'measured')."""
-    from .contracts_io import sha256_file
-    from .export_orchestrator import run_fixture_export_for_tests, validate_checkpoint_descriptor
+    if __package__ in (None, ""):
+        from export_orchestrator import run_fixture_export_for_tests
+    else:
+        from .export_orchestrator import run_fixture_export_for_tests
 
     lm = load_json(contract_root / "label_map.json")
     splits = load_json(contract_root / "splits.json")
