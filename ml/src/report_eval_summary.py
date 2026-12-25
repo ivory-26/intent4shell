@@ -350,21 +350,6 @@ def build_eval_summary(
             raise ReportValidationError(
                 f"Measured headline eval_summary requires split name 'test', got {split_meta.get('name')!r}."
             )
-        if (
-            not isinstance(missed_oos_auto_route_counts, Mapping)
-            or "baseline" not in missed_oos_auto_route_counts
-            or "tuned" not in missed_oos_auto_route_counts
-        ):
-            raise ReportValidationError(
-                "Measured eval_summary requires explicit missed_oos_auto_route_counts for both "
-                "baseline and tuned (never silently defaults unmeasured probe counts to 0)."
-            )
-        for role in ("baseline", "tuned"):
-            val = missed_oos_auto_route_counts[role]
-            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
-                raise ReportValidationError(
-                    f"missed_oos_auto_route_counts[{role!r}] must be a non-negative integer."
-                )
         labels_sha = compute_canonical_array_sha256(y)
         logits_b_sha = compute_canonical_array_sha256(zb)
         logits_t_sha = compute_canonical_array_sha256(zt)
@@ -416,6 +401,21 @@ def build_eval_summary(
                         raise ValueError(f"Saved sealed results {key} mismatch.")
         except ValueError as exc:
             raise ReportValidationError(str(exc)) from exc
+        if (
+            not isinstance(missed_oos_auto_route_counts, Mapping)
+            or "baseline" not in missed_oos_auto_route_counts
+            or "tuned" not in missed_oos_auto_route_counts
+        ):
+            raise ReportValidationError(
+                "Measured eval_summary requires explicit missed_oos_auto_route_counts for both "
+                "baseline and tuned (never silently defaults unmeasured probe counts to 0)."
+            )
+        for role in ("baseline", "tuned"):
+            val = missed_oos_auto_route_counts[role]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise ReportValidationError(
+                    f"missed_oos_auto_route_counts[{role!r}] must be a non-negative integer."
+                )
 
     b_blk, b_cost, b_vec = _evaluate_model_block(
         label="baseline",

@@ -209,7 +209,12 @@ def test_measured_eval_summary_rejects_missing_missed_oos_counts() -> None:
     pol = _synth_policy("baseline-synth")
     z = np.zeros((2, 77), dtype=np.float64)
     z[0, 0] = z[1, 1] = 5.0
-    with pytest.raises(ReportValidationError, match="missed_oos_auto_route_counts"):
+    with (
+        patch.object(
+            res_mod, "validate_sealed_eval_receipt", return_value={"freeze_sha256": "f" * 64}
+        ),
+        pytest.raises(ReportValidationError, match="missed_oos_auto_route_counts"),
+    ):
         res_mod.build_eval_summary(
             logits_baseline=z,
             logits_tuned=z,
