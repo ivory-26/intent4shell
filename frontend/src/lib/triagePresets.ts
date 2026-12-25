@@ -7,52 +7,51 @@ export type PresetCategory =
 
 export interface TriagePreset {
   id: PresetCategory;
+  num: string;
   shortLabel: string;
-  categoryLabel: string;
-  provenanceLabel: string;
+  lessonTag: string;
   text: string;
 }
 
 /**
- * Five starting preset texts from docs/DEMO_SCRIPT.md §2.
- * Each teaches one mechanism: clear auto-route, phrasing robustness,
- * cross-queue safety, tier confidence floor, and OOS abstention.
- * Re-verify against the trained model on `val` during integration.
+ * Five guided banking scenarios demonstrating each mechanism of the 3-gate
+ * routing engine: clear auto-route, phrasing robustness, cross-queue safety,
+ * tier confidence floor, and out-of-scope abstention.
  */
 export const TRIAGE_PRESETS: readonly TriagePreset[] = [
   {
     id: "auto_route",
+    num: "01",
     shortLabel: "Clear transfer delay",
-    categoryLabel: "In-domain auto-route",
-    provenanceLabel: "demo script · verify on val",
+    lessonTag: "Auto-Route",
     text: "I sent £200 to my sister's account yesterday morning but she still hasn't received it. The transfer shows as completed in my app.",
   },
   {
     id: "typo_slang",
+    num: "02",
     shortLabel: "Typo + slang",
-    categoryLabel: "Phrasing robustness",
-    provenanceLabel: "demo script · verify on val",
+    lessonTag: "Robustness",
     text: "yo my card got swallowd by the cash mashine lol, how do i get it back??",
   },
   {
     id: "cross_queue",
+    num: "03",
     shortLabel: "Cross-queue dual intent",
-    categoryLabel: "Cross-queue safety",
-    provenanceLabel: "demo script · verify on val",
+    lessonTag: "Queue Conflict",
     text: "I think someone got into my account — there's a transfer to an account I don't know and my card is missing from my wallet.",
   },
   {
     id: "high_risk_unsure",
+    num: "04",
     shortLabel: "High-risk, unsure",
-    categoryLabel: "Tier confidence floor",
-    provenanceLabel: "demo script · verify on val",
+    lessonTag: "Tier Floor",
     text: "There's a card payment on my statement I don't remember making. It might have been me but I'm not sure.",
   },
   {
     id: "oos_energy",
+    num: "05",
     shortLabel: "Out of scope",
-    categoryLabel: "OOS abstention",
-    provenanceLabel: "demo script · verify on val",
+    lessonTag: "OOD Guardrail",
     text: "Hey, can you recommend a good pizza place near King's Cross? Also what's the weather tomorrow?",
   },
 ] as const;
