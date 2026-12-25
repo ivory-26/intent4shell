@@ -154,6 +154,7 @@ positions 2–3 (ground truth used exclusively for scoring):
   `ml/tests/test_oos_bakeoff_hardening.py`, and `ml/tests/test_error_analysis_cli.py`.
 - **Remaining post-freeze:** run `ml/src/oos_bakeoff.py` on sealed `probe_eval`, run stress-slice
   inference evaluation, emit final `eval_summary.oos`, and record near-OOS misses as a separate
-  synthetic companion artifact. Owner review items pending on PR #54 (no new `ivory-26` reply on
-  `#54` at preflight): confirm OOF-only gallery / post-freeze near-OOS companion and uniform
-  `synthetic_authored_draft` provenance wording.
+  synthetic companion artifact. Owner scope confirmation recorded on PR #54
+  (`https://github.com/ivory-26/intent4shell/pull/54#issuecomment-8074020735`): uniform
+  `synthetic_authored_draft` tag accepted, OOF-only taxonomy with `near_oos_probe_companion` at
+  `n=0` accepted, and pre-freeze merge timing accepted (`probe_eval` and `test` stay sealed).
