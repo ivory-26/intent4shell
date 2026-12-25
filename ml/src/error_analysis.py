@@ -208,6 +208,8 @@ def build_error_taxonomy(
     seed: int = 42,
     provenance: str = "measured",
     upstream_provenance: Mapping[str, str] | None = None,
+    contract_splits_path: Path | str | None = None,
+    split_manifest_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Build schema-valid error_taxonomy.json (v1.1.0) strictly from clean train_fit OOF errors."""
     z = np.asarray(raw_logits)
@@ -239,6 +241,54 @@ def build_error_taxonomy(
             )
         if not all(str(sid).startswith("banking77:train:") for sid in ids):
             raise ValueError("Measured taxonomy requires namespaced banking77:train:* IDs.")
+        if folds is None or per_fold_policies is None or not verify_replayed_actions:
+            raise ValueError(
+                "Measured taxonomy requires folds, per_fold_policies, and "
+                "verify_replayed_actions=True for outer-fold proof."
+            )
+        f_arr = np.asarray(folds)
+        if f_arr.ndim != 1 or f_arr.shape != (n,) or f_arr.dtype.kind not in "iu":
+            raise ValueError("Measured taxonomy requires a 1D integer folds array of length 9003.")
+        if {int(x) for x in np.unique(f_arr)} != {0, 1, 2, 3, 4}:
+            raise ValueError("Measured taxonomy requires all 5 outer folds {0, 1, 2, 3, 4}.")
+        if {int(k) for k in per_fold_policies} != {0, 1, 2, 3, 4}:
+            raise ValueError("Measured taxonomy requires per_fold_policies for all 5 folds.")
+        c_path = (
+            Path(contract_splits_path)
+            if contract_splits_path is not None
+            else Path(__file__).resolve().parents[2] / "contracts/splits.json"
+        )
+        c_splits = load_json(c_path)
+        exp_train_fit_sha = c_splits["roles"]["train_fit"]["ids_sha256"]
+        ids_str = [str(s) for s in ids]
+        if sha256_json(ids_str) != exp_train_fit_sha and (
+            sha256_json(sorted(ids_str)) != exp_train_fit_sha
+        ):
+            raise ValueError(
+                "Measured taxonomy IDs do not match tracked contracts/splits.json "
+                "roles.train_fit.ids_sha256."
+            )
+        if split_manifest_path is not None:
+            sm = load_json(split_manifest_path)
+            expected_holdout: dict[str, int] = {}
+            fold_entries = sm["folds"]["folds"]
+            if len(fold_entries) != 5:
+                raise ValueError(f"Split manifest must contain 5 folds, got {len(fold_entries)}.")
+            for entry in fold_entries:
+                k = int(entry["fold"])
+                for sid_h in entry["ids"]:
+                    sid_hs = str(sid_h)
+                    if sid_hs in expected_holdout:
+                        raise ValueError(f"Duplicate holdout ID {sid_hs!r} across folds.")
+                    expected_holdout[sid_hs] = k
+            if set(expected_holdout) != set(ids_str):
+                raise ValueError("Measured IDs do not match split manifest holdout union.")
+            for idx, sid_s in enumerate(ids_str):
+                if int(f_arr[idx]) != expected_holdout[sid_s]:
+                    raise ValueError(
+                        f"Fold mismatch for {sid_s!r}: got {int(f_arr[idx])}, "
+                        f"expected {expected_holdout[sid_s]}."
+                    )
 
     z64 = z.astype(np.float64)
     y64 = y.astype(np.int64)
@@ -528,6 +578,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--text-hashes", type=Path, help="Optional JSON mapping sample_id->text_sha256."
     )
+    parser.add_argument(
+        "--splits", type=Path, help="Optional complete gitignored artifacts/splits.json manifest."
+    )
     parser.add_argument("--git-sha", type=str, default="0" * 40)
     parser.add_argument("--out", type=Path, help="Output path for error_taxonomy.json.")
     parser.add_argument(
@@ -613,6 +666,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_sha256=sha256_file(args.policy) if args.policy else "0" * 64,
             text_hashes_by_id=th_map,
             provenance=args.provenance,
+            contract_splits_path=root / "contracts/splits.json",
+            split_manifest_path=args.splits,
         )
         atomic_write_json(args.out, doc)
         print(f"TAXONOMY_WROTE | out={args.out} | records={len(doc['records'])}")

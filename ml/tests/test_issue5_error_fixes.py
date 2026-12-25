@@ -223,3 +223,68 @@ def test_oos_block_adapter_validates_against_eval_summary_schema() -> None:
     }
     errors = list(Draft202012Validator(sub_schema).iter_errors(block))
     assert not errors, f"OosBlock schema errors: {errors}"
+
+
+def test_measured_taxonomy_rejects_wrong_ids_and_missing_outer_folds() -> None:
+    lm = load_json(ROOT / "contracts/label_map.json")
+    qm = load_json(ROOT / "contracts/queue_map.json")
+    id2label = dict(lm["id2label"])
+    n = 9003
+    wrong_ids = [f"banking77:train:{v:05d}" for v in range(20000, 20000 + n)]
+    z = np.zeros((n, 77), dtype=np.float64)
+    z[:, 0] = 5.0
+    y = np.zeros(n, dtype=np.int64)
+    acts = np.zeros(n, dtype=np.int8)
+    folds = np.arange(n, dtype=np.int64) % 5
+    per_fold = {
+        k: {
+            "calibration": {"temperature": 1.0},
+            "oos_guardrail": {"enabled": True, "energy_threshold": 100.0},
+            "cross_queue_check": {"enabled": False, "max_margin_for_dual_intent_flag": 0.10},
+            "tier_thresholds": {
+                t: {
+                    "auto_min_p1": 0.4,
+                    "auto_min_margin": 0.0,
+                    "auto_max_entropy": 1.0,
+                    "assist_min_p1": 0.1,
+                }
+                for t in ("HIGH", "MEDIUM", "LOW")
+            },
+        }
+        for k in range(5)
+    }
+    common = dict(
+        raw_logits=z,
+        labels=y,
+        ids=wrong_ids,
+        outer_actions=acts,
+        temperature=1.0,
+        energy_threshold=100.0,
+        id2label=id2label,
+        queue_map=qm,
+        schema_path=ROOT / "contracts/schemas/error_taxonomy.schema.json",
+        git_sha="0" * 40,
+        config_sha256="a" * 64,
+        policy_sha256="b" * 64,
+        text_hashes_by_id=dict.fromkeys(wrong_ids, "a" * 64),
+        provenance="measured",
+    )
+    # Missing outer-fold proof MUST fail!
+    with pytest.raises(ValueError, match="outer-fold proof"):
+        build_error_taxonomy(**common)
+    # Wrong 9,003 IDs (even WITH valid-shaped folds & policies!) MUST fail split anchor!
+    with pytest.raises(ValueError, match=r"contracts/splits\.json"):
+        build_error_taxonomy(
+            **common,
+            folds=folds,
+            per_fold_policies=per_fold,
+            verify_replayed_actions=True,
+        )
+    # Missing fold 4 in per_fold_policies MUST fail!
+    with pytest.raises(ValueError, match="all 5 folds"):
+        build_error_taxonomy(
+            **common,
+            folds=folds,
+            per_fold_policies={k: v for k, v in per_fold.items() if k != 4},
+            verify_replayed_actions=True,
+        )
