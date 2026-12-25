@@ -12,6 +12,9 @@ No raw customer text or private row IDs appear in this document.
   **`240` deterministic variants** (5 transforms per base scenario).
 - **Provenance disclosure:** Explicitly labelled synthetic (`source`: `synthetic_draft_base` = `60`,
   `synthetic_draft_variant` = `240`). Evaluation-only; never presented as field evidence.
+  Note: duplicate-disambiguation suffixes (`"(case N)"`) are appended deterministically in
+  `ml/probes/messages_stress.csv` when transforms collide on normalized text; treat exact-string
+  uniqueness as a generator invariant rather than natural user variation.
 - **Category coverage:** `typo_slang` (`50`), `short_underspecified` (`50`),
   `polarity_contrast` (`50`), `long_complex` (`50`), `dual_intent_ambiguous` (`25`),
   `high_risk` (`25`), `near_oos` (`25`), `far_oos` (`25`).
@@ -21,6 +24,9 @@ No raw customer text or private row IDs appear in this document.
 ## 2. Frozen OOS Probe (`ml/probes/oos_probe.csv`) & Bake-Off
 
 - **Size & structure:** `220` synthetic rows (`id,text,source,subtype`; `source=synthetic_authored_draft`):
+  Per-row handwritten vs. offline-LLM attribution was not recorded at authoring time, so the
+  uniform `synthetic_authored_draft` tag is retained as an honest provenance boundary (evaluation-only;
+  never training, calibration, or field evidence).
   - **Far-OOS (`110`):** `far_unrelated` (`20`), `far_gibberish` (`19`), `far_weather` (`18`),
     `far_travel` (`18`), `far_tech` (`18`), `far_commerce` (`17`).
   - **Near-OOS (`110`):** `near_branch` (`20`), `near_loans` (`18`), `near_investments` (`18`),
@@ -30,9 +36,14 @@ No raw customer text or private row IDs appear in this document.
   subtype-balanced `probe_calib` and `probe_eval` partitions before scoring.
 - **Detector comparison (`ml/src/oos_bakeoff.py`):** Compares **Energy**, **MaxLogit**, **MSP**,
   **entropy**, and **margin** on identical `probe_eval` IDs/thresholds (AUROC, FPR@95%TPR,
-  TPR@1%FPR, ID flag rate, OOS recall). No Mahalanobis baseline (per D6 / ADR-0006).
+  TPR@1%FPR, ID flag rate, OOS recall). No Mahalanobis baseline (per D6 / ADR-0006). Threshold
+  fitting enforces a strict `ALLOWED_THRESHOLD_FIT_SPLITS` allowlist (`train_fit`, `oof`) so
+  `val`, `test`, `probe_calib`, `event_day_input`, and arbitrary strings are rejected; the legacy
+  `allow_heldout_eval` parameter is deprecated and ignored.
 - **Post-freeze limitation:** **`probe_eval` bake-off numbers are `NOT_YET_MEASURED`.**
-  Scoring runs once after model and policy freeze; no OOS metrics are fabricated here.
+  Scoring runs once after model and policy freeze; no OOS metrics are fabricated here. Existing
+  pre-freeze OOS development evidence lives in the Issue #3 LS × OOS probe diagnostic (separate from
+  reserved `probe_eval`).
 
 ## 3. OOF Error Taxonomy (`ml/src/error_analysis.py`)
 
@@ -40,7 +51,32 @@ No raw customer text or private row IDs appear in this document.
   (`9,003` rows, `policy_sha256=d55a3fece6bebc85e3c1984fdd64135274d5b57d5ba833b71a52f1e1e9687e5c`),
   validating all 5 holdout digests, tracked split hash, and replayed per-fold decisions.
 - **Measured `R3` OOF error total:** **`1,831` errors** out of `9,003` rows (`v4` SHA-256
-  `71c158f1...d6a0`, `v5` with tokenizer lengths SHA-256 `44fe3bdc...eede`).
+  `71c158f1...d6a0`, historical `v5` with tokenizer lengths SHA-256 `44fe3bdc...eede`).
+  Re-running the committed CLI with verified `train_fit` text, hash, and DistilBERT pre-truncation
+  token-count maps reproduced all `1,831` records, `6` family counts, `8` slice counts, confusable
+  pairs, decision impact, and `137` `cross_queue_conflict` flags with zero raw text emitted
+  (`v5` reproduction SHA-256 `df6f6711...2dea`).
+- **Reproducible CLI command (local private text/token inputs remain gitignored; zero raw text is
+  written to output):**
+
+  ```bash
+  python -m ml.src.error_analysis \
+    --oof artifacts/oof/r3 \
+    --policy artifacts/policy/routing_policy.tuned.json \
+    --sidecar tmp/issue-4/r3_policy_sidecar.json \
+    --outer-actions tmp/issue-4/outer_actions_reconciled.npz \
+    --text-hashes tmp/issue-5/train_fit_text_hashes.json \
+    --texts-json tmp/phase5d-6i/private/train_fit_texts.json \
+    --token-counts-json tmp/phase5d-6i/private/train_fit_token_counts.json \
+    --max-token-length 128 \
+    --splits artifacts/splits.json \
+    --provenance measured \
+    --out tmp/phase5d-6i/error_taxonomy.v6_candidate.json
+  ```
+
+  In `--provenance measured` mode, `--texts-json` is mandatory (hashes or token counts alone cannot
+  reproduce lexical/typo/word-length slices), input text hashes must match every `train_fit` ID,
+  and `--token-counts-json` rejects booleans and negative integers.
 - **Family counts & decision impact (distinguishing wrong intent vs wrong queue):**
 
 | Failure family | OOF errors (`n`) | Wrong `AUTO_ROUTE` (wrong queue) | Unnecessary `AGENT_ASSIST` | Unnecessary `HUMAN_ESCALATE` |
@@ -72,14 +108,27 @@ No raw customer text or private row IDs appear in this document.
 
 ## 4. Failure Gallery & Near-OOS Acceptance Discrepancy
 
-- **Gallery count:** **`12` OOF examples** across **`6` families** (`2` per family), including
-  confident wrong auto-routes, near-duplicate/same-queue confusions, and short/underspecified rows.
+- **Gallery count:** Historical `v5` contains **`12` OOF examples** across **`6` families**
+  (`2` per family), including confident wrong auto-routes, same-queue confusions, and
+  short/underspecified rows. The updated `error_analysis.py` builder additionally runs a bounded
+  inverted-index char 3-gram Jaccard scan (`df <= 250`, threshold `>= 0.80`) over the `1,831` OOF
+  errors and appends the top near-duplicate pair using hashed pair references (verified in
+  `error_taxonomy.v6_candidate.json`, SHA-256 `ae806cb4...592f`: **`14`** gallery entries, adding
+  exact normalized duplicate pair `[75ab9b66337d]` — `pending_top_up -> top_up_failed`
+  (`AGENT_ASSIST`, `p1=0.353`) vs `pending_top_up -> top_up_reverted` (`AUTO_ROUTE`, `p1=0.417`),
+  zero raw text emitted).
+- **Near-duplicate scan findings (`1,831` `R3` OOF errors):** **`3` exact normalized duplicate
+  groups** and **`45` near-duplicate pairs** with char 3-gram Jaccard `>= 0.80` (two exact pairs
+  share both true and predicted intents; one exact pair shares true intent with different predicted
+  intents; top non-exact pair Jaccard = `0.9638`).
 - **Honest discrepancy on "near-OOS miss":** Issue #5 lists *"near-OOS miss"* inside the
   embedded gallery alongside OOF-only rules. Because `error_taxonomy.json` must contain
   **in-distribution `train_fit` OOF errors only** and `probe_eval` remains **sealed until
   post-freeze**, `near_oos_probe_companion` is explicitly recorded as `n=0, error_count=0,
   synthetic=true`. No OOF near-OOS example is fabricated and `probe_eval` is not unsealed.
-  Near-OOS misses will be reported separately in the post-freeze `oos_bakeoff.py` companion output.
+  Post-freeze companion procedure: once `oos_bakeoff.py` scores sealed `probe_eval`, emit near-OOS
+  misses in a separate synthetic companion artifact (`eval_summary.oos` + companion list, zero
+  mixing into `train_fit` OOF records).
 
 ## 5. Exploratory Virtual-Card Top-3 Review Rule (`REJECTED`)
 
@@ -100,8 +149,11 @@ positions 2–3 (ground truth used exclusively for scoring):
 
 ## 6. Verification & Post-Freeze Remaining Items
 
-- **Automated tests:** `ml/tests/test_issue5_robustness.py` (`3`),
-  `ml/tests/test_issue5_error_fixes.py` (`6`), `ml/tests/test_taxonomy_folds.py` (`2`).
+- **Automated tests:** `ml/tests/test_issue5_robustness.py`,
+  `ml/tests/test_issue5_error_fixes.py`, `ml/tests/test_taxonomy_folds.py`,
+  `ml/tests/test_oos_bakeoff_hardening.py`, and `ml/tests/test_error_analysis_cli.py`.
 - **Remaining post-freeze:** run `ml/src/oos_bakeoff.py` on sealed `probe_eval`, run stress-slice
   inference evaluation, emit final `eval_summary.oos`, and record near-OOS misses as a separate
-  synthetic companion artifact.
+  synthetic companion artifact. Owner review items pending on PR #54 (no new `ivory-26` reply on
+  `#54` at preflight): confirm OOF-only gallery / post-freeze near-OOS companion and uniform
+  `synthetic_authored_draft` provenance wording.
