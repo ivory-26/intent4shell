@@ -11,12 +11,29 @@ Follows docs/EVALUATION.md §8:
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
 
-from .eval_metrics import compute_ece_equal_width
+if __package__ in (None, ""):
+    from eval_metrics import compute_ece_equal_width
+else:
+    from .eval_metrics import compute_ece_equal_width
+
+
+def compute_canonical_array_sha256(arr: np.ndarray) -> str:
+    """Compute SHA-256 over canonical dtype/shape header plus C-contiguous little-endian bytes."""
+    a = np.ascontiguousarray(arr)
+    dt = a.dtype.newbyteorder("<") if a.dtype.byteorder not in ("<", "|") else a.dtype
+    if dt != a.dtype:
+        a = a.astype(dt, copy=False)
+    header = f"{a.dtype.str}|{tuple(a.shape)}\n".encode("ascii")
+    h = hashlib.sha256()
+    h.update(header)
+    h.update(a.tobytes(order="C"))
+    return h.hexdigest()
 
 
 def validate_paired_inputs(
@@ -246,15 +263,30 @@ def compute_paired_bootstrap_deltas(
     return {k: _ci_summary(obs[k], draws[k]) for k in obs}
 
 
+def _require_hex64(value: Any, field: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(ch not in "0123456789abcdef" for ch in value)
+    ):
+        raise ValueError(f"{field} must be a 64-char lowercase hex SHA-256.")
+    return value
+
+
 def validate_sealed_eval_receipt(
     receipt: Mapping[str, Any] | None,
     *,
+    expected_freeze_sha256: str | None = None,
     expected_split_manifest_sha256: str | None = None,
     expected_paired_ids_sha256: str | None = None,
     expected_model_digests: Mapping[str, str] | None = None,
     expected_policy_digests: Mapping[str, str] | None = None,
+    expected_labels_sha256: str | None = None,
+    expected_logits_baseline_sha256: str | None = None,
+    expected_logits_tuned_sha256: str | None = None,
+    require_independent_anchors: bool = True,
 ) -> dict[str, Any]:
-    """Verify a completed single-pass sealed-test receipt before allowing measured headline."""
+    """Verify a completed single-pass sealed-test receipt AND bind array content digests."""
     if not isinstance(receipt, Mapping):
         raise ValueError(
             "Measured eval_summary requires a validated completed sealed-test receipt."
@@ -268,21 +300,48 @@ def validate_sealed_eval_receipt(
         raise ValueError(f"Sealed-test receipt test_eval_count must be integer 1, got {cnt!r}.")
     if receipt.get("split") != "test":
         raise ValueError(f"Sealed-test receipt split must be 'test', got {receipt.get('split')!r}.")
-    for field in ("freeze_sha256", "split_manifest_sha256", "results_sha256", "paired_ids_sha256"):
-        val = receipt.get(field)
-        if (
-            not isinstance(val, str)
-            or len(val) != 64
-            or any(c not in "0123456789abcdef" for c in val)
-        ):
-            raise ValueError(f"Sealed-test receipt {field} must be a 64-char hex SHA-256.")
-    if (
-        expected_split_manifest_sha256
-        and receipt["split_manifest_sha256"] != expected_split_manifest_sha256
+
+    for field in (
+        "freeze_sha256",
+        "split_manifest_sha256",
+        "results_sha256",
+        "paired_ids_sha256",
+        "labels_sha256",
+        "logits_baseline_sha256",
+        "logits_tuned_sha256",
     ):
-        raise ValueError("Sealed-test receipt split_manifest_sha256 mismatch.")
-    if expected_paired_ids_sha256 and receipt["paired_ids_sha256"] != expected_paired_ids_sha256:
-        raise ValueError("Sealed-test receipt paired_ids_sha256 mismatch.")
+        _require_hex64(receipt.get(field), f"Sealed-test receipt {field}")
+
+    if require_independent_anchors:
+        for exp_val, field in (
+            (expected_freeze_sha256, "expected_freeze_sha256"),
+            (expected_split_manifest_sha256, "expected_split_manifest_sha256"),
+            (expected_paired_ids_sha256, "expected_paired_ids_sha256"),
+            (expected_labels_sha256, "expected_labels_sha256"),
+            (expected_logits_baseline_sha256, "expected_logits_baseline_sha256"),
+            (expected_logits_tuned_sha256, "expected_logits_tuned_sha256"),
+        ):
+            _require_hex64(exp_val, field)
+        for exp_map, field in (
+            (expected_model_digests, "expected_model_digests"),
+            (expected_policy_digests, "expected_policy_digests"),
+        ):
+            if not isinstance(exp_map, Mapping) or set(exp_map.keys()) != {"baseline", "tuned"}:
+                raise ValueError(f"Missing independent anchor {field} for baseline and tuned.")
+            for role in ("baseline", "tuned"):
+                _require_hex64(exp_map[role], f"{field}.{role}")
+
+    for exp_val, rec_key in (
+        (expected_freeze_sha256, "freeze_sha256"),
+        (expected_split_manifest_sha256, "split_manifest_sha256"),
+        (expected_paired_ids_sha256, "paired_ids_sha256"),
+        (expected_labels_sha256, "labels_sha256"),
+        (expected_logits_baseline_sha256, "logits_baseline_sha256"),
+        (expected_logits_tuned_sha256, "logits_tuned_sha256"),
+    ):
+        if exp_val is not None and receipt[rec_key] != exp_val:
+            raise ValueError(f"Sealed-test receipt {rec_key} mismatch.")
+
     for key, exp in (
         ("model_digests", expected_model_digests),
         ("policy_digests", expected_policy_digests),
@@ -290,6 +349,8 @@ def validate_sealed_eval_receipt(
         got = receipt.get(key)
         if not isinstance(got, Mapping) or set(got.keys()) != {"baseline", "tuned"}:
             raise ValueError(f"Sealed-test receipt missing exact {key} for baseline and tuned.")
+        for role in ("baseline", "tuned"):
+            _require_hex64(got[role], f"Sealed-test receipt {key}.{role}")
         if exp is not None and dict(got) != dict(exp):
             raise ValueError(f"Sealed-test receipt {key} mismatch.")
     return dict(receipt)

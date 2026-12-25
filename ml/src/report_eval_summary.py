@@ -16,8 +16,15 @@ import numpy as np
 from sklearn.metrics import f1_score
 
 if __package__ in (None, ""):
-    from contracts_io import CONTRACT_VERSION, atomic_write_text, sha256_json
+    from contracts_io import (
+        CONTRACT_VERSION,
+        atomic_write_text,
+        load_json,
+        sha256_file,
+        sha256_json,
+    )
     from eval_bootstrap import (
+        compute_canonical_array_sha256,
         compute_paired_bootstrap_deltas,
         discrete_prefix_risk_coverage,
         validate_paired_inputs,
@@ -28,8 +35,15 @@ if __package__ in (None, ""):
     from policy_eval import compute_request_costs
     from report_ablation import ReportValidationError, _validate_against_schema
 else:
-    from .contracts_io import CONTRACT_VERSION, atomic_write_text, sha256_json
+    from .contracts_io import (
+        CONTRACT_VERSION,
+        atomic_write_text,
+        load_json,
+        sha256_file,
+        sha256_json,
+    )
     from .eval_bootstrap import (
+        compute_canonical_array_sha256,
         compute_paired_bootstrap_deltas,
         discrete_prefix_risk_coverage,
         validate_paired_inputs,
@@ -243,9 +257,11 @@ def build_eval_summary(
     n_resamples: int = 10000,
     ids_tuned: Sequence[str] | None = None,
     sealed_eval_receipt: Mapping[str, Any] | None = None,
+    expected_freeze_sha256: str | None = None,
     expected_split_manifest_sha256: str | None = None,
     expected_model_digests: Mapping[str, str] | None = None,
     expected_policy_digests: Mapping[str, str] | None = None,
+    saved_results_path: Path | str | None = None,
     missed_oos_auto_route_counts: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Assemble and validate eval_summary.json (v1.1.0); never fabricates sealed-test counts."""
@@ -294,14 +310,55 @@ def build_eval_summary(
             raise ReportValidationError(
                 f"Measured headline eval_summary requires split name 'test', got {split_meta.get('name')!r}."
             )
+        labels_sha = compute_canonical_array_sha256(y)
+        logits_b_sha = compute_canonical_array_sha256(zb)
+        logits_t_sha = compute_canonical_array_sha256(zt)
         try:
-            validate_sealed_eval_receipt(
+            verified_receipt = validate_sealed_eval_receipt(
                 sealed_eval_receipt,
+                expected_freeze_sha256=expected_freeze_sha256,
                 expected_split_manifest_sha256=expected_split_manifest_sha256,
                 expected_paired_ids_sha256=paired_ids_sha,
                 expected_model_digests=expected_model_digests,
                 expected_policy_digests=expected_policy_digests,
+                expected_labels_sha256=labels_sha,
+                expected_logits_baseline_sha256=logits_b_sha,
+                expected_logits_tuned_sha256=logits_t_sha,
+                require_independent_anchors=True,
             )
+            if saved_results_path is not None:
+                srp = Path(saved_results_path)
+                if not srp.is_file() or srp.is_symlink():
+                    raise ValueError(f"Saved sealed results file missing or symlink: {srp}")
+                if sha256_file(srp) != verified_receipt["results_sha256"]:
+                    raise ValueError("Saved sealed results raw-byte SHA-256 mismatch.")
+                saved_doc = load_json(srp)
+                if saved_doc.get("split") != "test":
+                    raise ValueError("Saved sealed results split must be 'test'.")
+                if saved_doc.get("freeze_sha256") != verified_receipt["freeze_sha256"]:
+                    raise ValueError("Saved sealed results freeze_sha256 mismatch.")
+                if (
+                    saved_doc.get("split_manifest_sha256")
+                    != verified_receipt["split_manifest_sha256"]
+                ):
+                    raise ValueError("Saved sealed results split_manifest_sha256 mismatch.")
+                if saved_doc.get("paired_ids_sha256") != paired_ids_sha:
+                    raise ValueError("Saved sealed results paired_ids_sha256 mismatch.")
+                if dict(saved_doc.get("model_digests") or {}) != dict(
+                    verified_receipt["model_digests"]
+                ):
+                    raise ValueError("Saved sealed results model_digests mismatch.")
+                if dict(saved_doc.get("policy_digests") or {}) != dict(
+                    verified_receipt["policy_digests"]
+                ):
+                    raise ValueError("Saved sealed results policy_digests mismatch.")
+                for key, exp_digest in (
+                    ("labels_sha256", labels_sha),
+                    ("logits_baseline_sha256", logits_b_sha),
+                    ("logits_tuned_sha256", logits_t_sha),
+                ):
+                    if saved_doc.get(key) != exp_digest:
+                        raise ValueError(f"Saved sealed results {key} mismatch.")
         except ValueError as exc:
             raise ReportValidationError(str(exc)) from exc
 

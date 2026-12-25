@@ -151,6 +151,24 @@ def execute_single_sealed_test_pass(
     meta = _validate_authorization(authorization, expected_freeze_sha256=expected_freeze_sha256)
     if state_path.is_symlink() or results_path.is_symlink():
         raise SealedTestGuardError("Denied: state_path and results_path must not be symlinks.")
+    if state_path.resolve() == results_path.resolve():
+        raise SealedTestGuardError("Denied: state_path and results_path must not alias each other.")
+    # Reject pre-existing state/results and unready output parents BEFORE reservation or reading!
+    if state_path.exists():
+        existing = load_json(state_path) if state_path.is_file() else {}
+        status = existing.get("status", "unknown") if isinstance(existing, Mapping) else "unknown"
+        raise SealedTestGuardError(
+            f"Denied: sealed-test state already exists (status={status!r}); automatic reset forbidden."
+        )
+    if results_path.exists():
+        raise SealedTestGuardError(
+            f"Denied: pre-existing results_path blocks reservation and read: {results_path}"
+        )
+    for parent in (state_path.parent, results_path.parent):
+        if parent.exists() and not parent.is_dir():
+            raise SealedTestGuardError(f"Denied: output parent is not a directory: {parent}")
+        if parent.is_symlink():
+            raise SealedTestGuardError(f"Denied: output parent must not be a symlink: {parent}")
     state_path.parent.mkdir(parents=True, exist_ok=True)
     results_path.parent.mkdir(parents=True, exist_ok=True)
 
