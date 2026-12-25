@@ -27,6 +27,107 @@ EXPECTED_INPUT_NAMES = ("input_ids", "attention_mask")
 EXPECTED_OUTPUT_NAMES = ("logits",)
 EXPECTED_NUM_LABELS = 77
 DEFAULT_VERIFY_SHAPES: tuple[tuple[int, int], ...] = ((1, 8), (2, 16), (4, 32))
+REDUCED_RANGE_MAX_ABS = 64
+ALLOWED_INT8_QUANT_OPS = frozenset({"MatMulInteger", "DynamicQuantizeLinear"})
+DISALLOWED_INT8_QUANT_OPS = frozenset(
+    {"ConvInteger", "QLinearConv", "QLinearAdd", "QLinearMatMul", "QuantizeLinear"}
+)
+
+
+def verify_int8_quantization_invariants(model: Any, onnx_mod: Any) -> dict[str, Any]:
+    """Enforce verified INT8 v2 invariants: MatMul-only, FP32 head/embeddings, reduce_range, valid scales/ZPs."""
+    from onnx import numpy_helper
+
+    graph = model.graph
+    n_mmi = 0
+    for node in graph.node:
+        op = str(node.op_type or "")
+        name = str(node.name or "")
+        parts = [tok for tok in name.replace("/", ".").split(".") if tok]
+        if op in DISALLOWED_INT8_QUANT_OPS:
+            raise StagedGraphError(f"Disallowed non-MatMul quantized op {op!r} at {name!r}.")
+        if op in ALLOWED_INT8_QUANT_OPS:
+            if op == "MatMulInteger":
+                n_mmi += 1
+                if "embeddings" in parts:
+                    raise StagedGraphError(f"Quantized embedding node rejected: {name!r} ({op}).")
+            if "pre_classifier" in parts or "classifier" in parts:
+                raise StagedGraphError(f"Quantized classifier head node rejected: {name!r} ({op}).")
+            # Reject DynamicQuantizeLinear applied directly to embedding weight/lookup tables
+            # (ORT inserts DynamicQuantizeLinear after embeddings/LayerNorm output feeding layer.0 Q/K/V).
+            if op == "DynamicQuantizeLinear" and any(
+                ("word_embeddings" in inp.lower() or "position_embeddings" in inp.lower())
+                for inp in node.input
+            ):
+                raise StagedGraphError(f"Quantized embedding node rejected: {name!r} ({op}).")
+    if n_mmi == 0:
+        raise StagedGraphError("Expected at least one MatMulInteger node in INT8 v2 graph.")
+
+    inits = {init.name: init for init in graph.initializer}
+    for name, init in inits.items():
+        low = name.lower()
+        if (
+            ("word_embeddings.weight" in low or "position_embeddings.weight" in low)
+            and not low.endswith(("_quantized", "_scale", "_zero_point"))
+            and init.data_type != onnx_mod.TensorProto.FLOAT
+        ):
+            raise StagedGraphError(
+                f"Embedding table {name!r} must remain FLOAT (FP32), got {onnx_mod.TensorProto.DataType.Name(init.data_type)!r}."
+            )
+    q_weights = [k for k in inits if k.endswith("_quantized")]
+    if not q_weights:
+        raise StagedGraphError("INT8 v2 graph contains zero quantized weight initializers.")
+
+    max_abs_w = 0
+    for name in q_weights:
+        low = name.lower()
+        if "embeddings" in low:
+            raise StagedGraphError(f"Quantized embedding initializer rejected: {name!r}.")
+        if "pre_classifier" in low or ".classifier." in low or "/classifier/" in low:
+            raise StagedGraphError(f"Quantized classifier head initializer rejected: {name!r}.")
+        init = inits[name]
+        if init.data_type != onnx_mod.TensorProto.INT8:
+            raise StagedGraphError(
+                f"Quantized weight {name!r} must have INT8 dtype, got {onnx_mod.TensorProto.DataType.Name(init.data_type)!r}."
+            )
+        arr = numpy_helper.to_array(init)
+        w_max = int(np.max(np.abs(arr.astype(np.int32)))) if arr.size else 0
+        if w_max > REDUCED_RANGE_MAX_ABS:
+            raise StagedGraphError(
+                f"Quantized weight {name!r} violates reduced-range [-64, 64] (max |w|={w_max})."
+            )
+        max_abs_w = max(max_abs_w, w_max)
+
+    scale_names = sorted(k for k in inits if k.endswith("_scale"))
+    if not scale_names:
+        raise StagedGraphError("INT8 v2 graph missing quantization scale initializers.")
+    for sname in scale_names:
+        s_init = inits[sname]
+        s_arr = np.asarray(numpy_helper.to_array(s_init), dtype=np.float64)
+        if s_arr.size == 0 or not np.all(np.isfinite(s_arr)) or np.any(s_arr <= 0.0):
+            raise StagedGraphError(f"Invalid non-finite or non-positive scale tensor: {sname!r}.")
+        zp_name = sname[: -len("_scale")] + "_zero_point"
+        if zp_name in inits:
+            z_init = inits[zp_name]
+            if z_init.data_type not in (onnx_mod.TensorProto.INT8, onnx_mod.TensorProto.UINT8):
+                raise StagedGraphError(
+                    f"Invalid zero_point dtype for {zp_name!r}: {onnx_mod.TensorProto.DataType.Name(z_init.data_type)!r}."
+                )
+            z_arr = np.asarray(numpy_helper.to_array(z_init))
+            if z_arr.shape != s_arr.shape:
+                raise StagedGraphError(
+                    f"Mismatched zero_point shape for {zp_name!r}: {z_arr.shape} vs scale {s_arr.shape}."
+                )
+
+    return {
+        "n_matmul_integer": n_mmi,
+        "n_quant_weights": len(q_weights),
+        "n_scales": len(scale_names),
+        "max_abs_quant_weight": max_abs_w,
+        "all_scales_finite_positive": True,
+        "embeddings_quantized": False,
+        "reduced_range_verified": True,
+    }
 
 
 class StagedGraphError(ValueError):
@@ -148,6 +249,9 @@ def verify_staged_onnx_file(
         raise StagedGraphError(
             f"ONNX classifier head verification failed: {head_check.get('reason')}"
         )
+    quant_audit = (
+        verify_int8_quantization_invariants(model, onnx) if require_backbone_quantized else None
+    )
 
     shape_checks: list[dict[str, Any]] = []
     if check_ort:
@@ -191,6 +295,7 @@ def verify_staged_onnx_file(
         "input_names": in_names,
         "output_names": out_names,
         "head_check": head_check,
+        "quant_audit": quant_audit,
         "shape_checks": shape_checks,
         "num_nodes": len(nodes),
     }

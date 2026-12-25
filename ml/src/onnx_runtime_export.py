@@ -8,6 +8,8 @@ are installed in an approved environment.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -15,12 +17,24 @@ from typing import Any
 import numpy as np
 
 if __package__ in (None, ""):
+    from contracts_io import sha256_file
+    from export_graph_check import verify_int8_quantization_invariants
     from export_onnx import HEAD_MODULES, verify_fp32_classifier_head
 else:
+    from .contracts_io import sha256_file
+    from .export_graph_check import verify_int8_quantization_invariants
     from .export_onnx import HEAD_MODULES, verify_fp32_classifier_head
 
 NUM_LABELS = 77
 DEFAULT_BATCH_LENGTH_SHAPES: tuple[tuple[int, int], ...] = ((1, 8), (2, 16), (4, 32))
+# Verified v2 INT8 dynamic quantization configuration (prevents non-VNNI AVX2 VPMADDUBSW saturation
+# and keeps embeddings and classifier heads strictly FP32).
+INT8_QUANTIZATION_CONFIG: dict[str, Any] = {
+    "op_types_to_quantize": ("MatMul",),
+    "per_channel": True,
+    "reduce_range": True,
+    "weight_type": "QInt8",
+}
 
 
 def inspect_onnx_graph(onnx_path: Path | str) -> dict[str, Any]:
@@ -140,7 +154,13 @@ def quantize_int8_preserve_head(
     num_labels: int = NUM_LABELS,
     head_modules: Sequence[str] = HEAD_MODULES,
 ) -> dict[str, Any]:
-    """Run shape-inference preprocessing and per-channel dynamic INT8 excluding classifier head."""
+    """Run fresh temp preprocessing and reduced-range MatMul-only dynamic INT8 excluding head/embeddings.
+
+    Stages both preprocessed and quantized graphs inside a disposable temp directory and atomically
+    replaces `int8_onnx_path` only after head, embedding, reduced-range, scale/zero-point, and ORT
+    dynamic-shape verification all pass (prevents stale cache reuse or partial outputs).
+    """
+    import onnx
     from onnxruntime.quantization import (
         QuantType,
         quant_pre_process,
@@ -150,30 +170,44 @@ def quantize_int8_preserve_head(
     fp32 = Path(fp32_onnx_path)
     out = Path(int8_onnx_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    prep = out.with_name(f"{out.stem}.preprocessed.onnx")
-    quant_pre_process(str(fp32), str(prep), skip_symbolic_shape=True)
-    excluded = find_head_nodes_to_exclude(prep, head_modules=head_modules)
-    if not excluded:
-        raise ValueError("Refusing INT8 quantization: zero FP32 head nodes found to exclude.")
-    quantize_dynamic(
-        model_input=str(prep),
-        model_output=str(out),
-        per_channel=True,
-        weight_type=QuantType.QInt8,
-        nodes_to_exclude=excluded,
-    )
-    info = inspect_onnx_graph(out)
-    head_check = verify_fp32_classifier_head(
-        info["nodes"],
-        tensor_dtypes=info["tensor_dtypes"],
-        output_names=info["output_names"],
-        require_backbone_quantized=True,
-    )
-    if head_check.get("passed") is not True:
-        raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
-    ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
+    with tempfile.TemporaryDirectory(prefix=f".{out.stem}_", dir=str(out.parent)) as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        prep = tmp_root / "model.preprocessed.onnx"
+        candidate = tmp_root / out.name
+        quant_pre_process(str(fp32), str(prep), skip_symbolic_shape=True)
+        excluded = find_head_nodes_to_exclude(prep, head_modules=head_modules)
+        if not excluded:
+            raise ValueError("Refusing INT8 quantization: zero FP32 head nodes found to exclude.")
+        quantize_dynamic(
+            model_input=str(prep),
+            model_output=str(candidate),
+            op_types_to_quantize=list(INT8_QUANTIZATION_CONFIG["op_types_to_quantize"]),
+            per_channel=bool(INT8_QUANTIZATION_CONFIG["per_channel"]),
+            reduce_range=bool(INT8_QUANTIZATION_CONFIG["reduce_range"]),
+            weight_type=QuantType.QInt8,
+            nodes_to_exclude=excluded,
+        )
+        info = inspect_onnx_graph(candidate)
+        head_check = verify_fp32_classifier_head(
+            info["nodes"],
+            tensor_dtypes=info["tensor_dtypes"],
+            output_names=info["output_names"],
+            require_backbone_quantized=True,
+        )
+        if head_check.get("passed") is not True:
+            raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
+        quant_model = onnx.load(str(candidate), load_external_data=False)
+        quant_audit = verify_int8_quantization_invariants(quant_model, onnx)
+        ort_shapes = validate_ort_dynamic_shapes(candidate, num_labels=num_labels)
+        os.replace(candidate, out)
     return {
         "path": str(out),
+        "graph_sha256": sha256_file(out),
+        "quantization_config": {
+            **INT8_QUANTIZATION_CONFIG,
+            "op_types_to_quantize": list(INT8_QUANTIZATION_CONFIG["op_types_to_quantize"]),
+        },
+        "quant_audit": quant_audit,
         "excluded_nodes": excluded,
         "head_check": head_check,
         "shape_checks": ort_shapes,
