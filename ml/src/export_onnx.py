@@ -275,6 +275,8 @@ def evaluate_int8_parity_gate(
     temp_int8: float | None = None,
     policy_int8: Mapping[str, Any] | None = None,
     num_labels: int = 77,
+    runtime_override: str | None = None,
+    runtime_override_reason: str | None = None,
 ) -> dict[str, Any]:
     """Fail-closed ADR-0008 parity gate & ADR-0015 routing stability evaluator.
 
@@ -353,17 +355,27 @@ def evaluate_int8_parity_gate(
     else:
         rt_stab = {"status": "unmeasured_runtime_oof_unavailable"}
 
-    selected = "onnx_int8" if (parity_passed and has_rt_cal) else "onnx_fp32"
-    fallback_reason = None
-    if selected == "onnx_fp32":
-        if not head_ok:
-            fallback_reason = "fp32_classifier_head_verification_failed"
-        elif macro_f1_drop > MACRO_F1_DROP_MAX:
-            fallback_reason = "macro_f1_drop_exceeded"
-        elif ece_increase > ECE_INCREASE_MAX:
-            fallback_reason = "ece_increase_exceeded"
-        elif not has_rt_cal:
-            fallback_reason = "runtime_specific_oof_calibration_unverified"
+    if runtime_override not in (None, "onnx_fp32", "onnx_int8"):
+        raise ValueError(f"Unsupported runtime_override: {runtime_override!r}.")
+    if runtime_override == "onnx_int8" and not (parity_passed and has_rt_cal):
+        raise ValueError(
+            "Cannot force onnx_int8 when parity gate failed or INT8 OOF calibration is unverified."
+        )
+    if runtime_override == "onnx_fp32":
+        selected = "onnx_fp32"
+        fallback_reason = runtime_override_reason or "maintainer_approved_fp32_selection"
+    else:
+        selected = "onnx_int8" if (parity_passed and has_rt_cal) else "onnx_fp32"
+        fallback_reason = None
+        if selected == "onnx_fp32":
+            if not head_ok:
+                fallback_reason = "fp32_classifier_head_verification_failed"
+            elif macro_f1_drop > MACRO_F1_DROP_MAX:
+                fallback_reason = "macro_f1_drop_exceeded"
+            elif ece_increase > ECE_INCREASE_MAX:
+                fallback_reason = "ece_increase_exceeded"
+            elif not has_rt_cal:
+                fallback_reason = "runtime_specific_oof_calibration_unverified"
 
     return {
         "selected_runtime": selected,

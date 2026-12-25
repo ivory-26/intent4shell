@@ -318,3 +318,74 @@ def test_cli_native_skips_optimum_and_smoke_dispatch(monkeypatch, capsys, tmp_pa
     monkeypatch.setitem(sys.modules, "ml.src.onnx_runtime_export", fake_mod)
     assert export_main(["--smoke", "--out-dir", str(tmp_path), "--exporter", "legacy"]) == 0
     assert called == {"out_dir": tmp_path, "use_dynamo": False}
+
+
+def test_maintainer_fp32_override_preserves_passed_int8_parity() -> None:
+    lm = load_json(ROOT / "contracts/label_map.json")
+    qm = load_json(ROOT / "contracts/queue_map.json")
+    pol = load_json(ROOT / "contracts/routing_policy.json")
+    ql = build_queue_lookup(dict(lm["id2label"]), qm)
+    rng = np.random.default_rng(11)
+    y = np.arange(77) % 77
+    zf = rng.normal(0.0, 0.5, size=(77, 77))
+    zf[np.arange(77), y] += 5.0
+    zi = zf + rng.normal(0.0, 0.01, size=(77, 77))
+
+    gate = evaluate_int8_parity_gate(
+        zf,
+        zi,
+        y,
+        queue_lookup=ql,
+        policy_fp32=pol,
+        temp_fp32=1.0,
+        head_check_result={"passed": True},
+        runtime_oof_provenance={
+            "verified": True,
+            "split": "train_fit",
+            "runtime": "onnx_int8",
+        },
+        temp_int8=1.0,
+        policy_int8=pol,
+        runtime_override="onnx_fp32",
+        runtime_override_reason="maintainer_approved_fp32_routing_safety",
+    )
+    assert gate["parity_gate"]["passed"] is True
+    assert gate["selected_runtime"] == "onnx_fp32"
+    assert gate["fallback_reason"] == "maintainer_approved_fp32_routing_safety"
+
+    manifest = build_active_model_manifest(
+        model_name="tuned",
+        model_version="tuned-rung3-fold",
+        training_rung=3,
+        gate_result=gate,
+        tokenizer_files_sha256={
+            "tokenizer.json": "a" * 64,
+            "tokenizer_config.json": "b" * 64,
+            "special_tokens_map.json": "c" * 64,
+        },
+        split_manifest_sha256="d" * 64,
+        config_sha256="e" * 64,
+        git_sha="e678d1d",
+        calibration_source="artifacts/policy/routing_policy.tuned.json",
+        schema_path=ROOT / "contracts/schemas/active_model.schema.json",
+        provenance="illustrative",
+        fp32_exists=True,
+        int8_exists=True,
+        notes="INT8 parity passed; FP32 selected per maintainer decision.",
+    )
+    assert manifest["selected_runtime"] == "onnx_fp32"
+    assert manifest["parity_gate"]["passed"] is True
+    assert manifest["candidates"]["int8"]["gate_result"]["passed"] is True
+
+    # Cannot override a failed parity gate to onnx_int8.
+    with pytest.raises(ValueError, match="Cannot force onnx_int8"):
+        evaluate_int8_parity_gate(
+            zf,
+            zi,
+            y,
+            queue_lookup=ql,
+            policy_fp32=pol,
+            temp_fp32=1.0,
+            head_check_result={"passed": False},
+            runtime_override="onnx_int8",
+        )
