@@ -133,18 +133,26 @@ def export_fp32_onnx(
         "do_constant_folding": True,
     }
     export_kwargs["dynamo"] = use_dynamo
-    torch.onnx.export(wrapper, (dummy_ids, dummy_mask), str(out), **export_kwargs)
-    info = inspect_onnx_graph(out)
-    head_check = verify_fp32_classifier_head(
-        info["nodes"],
-        tensor_dtypes=info["tensor_dtypes"],
-        output_names=info["output_names"],
-        require_backbone_quantized=False,
-    )
-    if head_check.get("passed") is not True:
-        raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
-    ort_shapes = validate_ort_dynamic_shapes(out, num_labels=num_labels)
-    return {"path": str(out), "head_check": head_check, "shape_checks": ort_shapes}
+    with tempfile.TemporaryDirectory(prefix=f".{out.stem}_", dir=str(out.parent)) as tmp_dir:
+        candidate = Path(tmp_dir) / out.name
+        torch.onnx.export(wrapper, (dummy_ids, dummy_mask), str(candidate), **export_kwargs)
+        info = inspect_onnx_graph(candidate)
+        head_check = verify_fp32_classifier_head(
+            info["nodes"],
+            tensor_dtypes=info["tensor_dtypes"],
+            output_names=info["output_names"],
+            require_backbone_quantized=False,
+        )
+        if head_check.get("passed") is not True:
+            raise ValueError(f"Invalid ONNX classification head: {head_check['reason']}")
+        ort_shapes = validate_ort_dynamic_shapes(candidate, num_labels=num_labels)
+        os.replace(candidate, out)
+    return {
+        "path": str(out),
+        "graph_sha256": sha256_file(out),
+        "head_check": head_check,
+        "shape_checks": ort_shapes,
+    }
 
 
 def quantize_int8_preserve_head(
@@ -168,7 +176,11 @@ def quantize_int8_preserve_head(
     )
 
     fp32 = Path(fp32_onnx_path)
+    if not fp32.is_file() or fp32.is_symlink():
+        raise FileNotFoundError(f"FP32 input graph missing or symlink: {fp32}")
     out = Path(int8_onnx_path)
+    if out.is_symlink():
+        raise ValueError(f"Refusing to write INT8 graph through symlink: {out}")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{out.stem}_", dir=str(out.parent)) as tmp_dir:
         tmp_root = Path(tmp_dir)

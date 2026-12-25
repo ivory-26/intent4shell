@@ -287,3 +287,17 @@ def test_crlf_induced_raw_byte_digest_mismatch(tmp_path: Path) -> None:
     assert sha256_file(p_lf) == exp
     assert sha256_file(p_crlf) != exp
     assert hashlib.sha256(p_crlf.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == exp
+
+
+def test_quantize_rejects_missing_fp32_input(tmp_path: Path) -> None:
+    pytest.importorskip("onnxruntime")
+    missing_fp32 = tmp_path / "does_not_exist_fp32.onnx"
+    with pytest.raises(FileNotFoundError, match="FP32 input graph missing"):
+        ore.quantize_int8_preserve_head(missing_fp32, tmp_path / "out_int8.onnx")
+
+
+def test_export_fp32_uses_atomic_temp_staging() -> None:
+    src = inspect.getsource(ore.export_fp32_onnx)
+    assert "TemporaryDirectory" in src
+    assert "os.replace(" in src
+    assert '"graph_sha256": sha256_file(out)' in src
