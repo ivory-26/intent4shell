@@ -381,7 +381,9 @@ def run_nested_policy_fit(
             ),
             "energy_sweep": e_sweep,
             "outer_pooled_cost": {
-                k: v for k, v in pooled_cost.items() if k != "per_request_primary"
+                k: v
+                for k, v in pooled_cost.items()
+                if k not in ("per_request_primary", "weighted_wrong_auto_high")
             },
             "outer_by_predicted_tier": by_pred_tier,
             "outer_by_true_tier": by_true_tier,

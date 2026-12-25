@@ -157,6 +157,7 @@ def compute_request_costs(
         "assist_rate": float(np.sum(w * assist_mask) / w_sum) if w_sum > 0 else 0.0,
         "escalate_rate": float(np.sum(w * esc_mask) / w_sum) if w_sum > 0 else 0.0,
         "total_cost_primary": float(np.sum(w * per_req_primary)),
+        "weighted_wrong_auto_high": float(np.sum(w * wrong_auto_high)),
         "per_request_primary": per_req_primary,
         "counts": {
             "n": len(act),

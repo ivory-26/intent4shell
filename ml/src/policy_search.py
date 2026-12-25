@@ -58,7 +58,7 @@ def _eval_thresholds_obj(
     return {
         "mean_cost": cost["mean_cost_primary"],
         "auto_coverage": cost["auto_coverage"],
-        "high_wrong_auto": cost["counts"]["wrong_auto_by_true_tier"]["HIGH"],
+        "high_wrong_auto": float(cost["weighted_wrong_auto_high"]),
         "key": _threshold_tuple(tier_thresholds),
         "tier_thresholds": copy.deepcopy(dict(tier_thresholds)),
     }
@@ -75,7 +75,7 @@ def _select_admissible_best(
         key=lambda v: (
             -float(v["auto_coverage"]),
             float(v["mean_cost"]),
-            int(v["high_wrong_auto"]),
+            float(v["high_wrong_auto"]),
             tuple(v["key"]),
         )
     )
