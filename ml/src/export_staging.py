@@ -159,8 +159,12 @@ def stage_and_finalize(
     require_full_evidence: bool,
     supervised_labels_by_id: Mapping[str, int] | None = None,
     verify_onnx_bytes: bool = False,
+    runtime_override: str | None = None,
+    runtime_override_reason: str | None = None,
 ) -> dict[str, Any]:
     """Stage FP32 (and INT8 if present), verify bindings/signatures/OOF, and publish atomically."""
+    if runtime_override not in (None, "onnx_fp32", "onnx_int8"):
+        raise error_cls(f"Unsupported runtime_override: {runtime_override!r}.")
     if export_fn is None:
         raise error_cls("export_fn must be explicitly supplied.")
     expected_pol_name = f"routing_policy.{verified['model_name']}.json"
@@ -322,8 +326,14 @@ def stage_and_finalize(
                 ),
                 temp_int8=temp_int8,
                 policy_int8=policy_int8,
+                runtime_override=runtime_override,
+                runtime_override_reason=runtime_override_reason,
             )
         else:
+            if runtime_override == "onnx_int8":
+                raise error_cls(
+                    "Cannot force onnx_int8 when INT8 candidate is unavailable or unverified."
+                )
             reason = (
                 "fp32_classifier_head_verification_failed"
                 if (int8_present and not int8_head_ok)

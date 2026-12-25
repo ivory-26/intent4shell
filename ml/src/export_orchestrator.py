@@ -469,6 +469,8 @@ def run_production_export(
     policy_int8_runtime_record: Mapping[str, Any] | None = None,
     supervised_labels_by_id: Mapping[str, int] | None = None,
     require_measured_policy: bool = True,
+    runtime_override: str | None = None,
+    runtime_override_reason: str | None = None,
 ) -> dict[str, Any]:
     """Fail-closed production export orchestrator (ALWAYS measured; no fixture bypass)."""
     _require_strict_true(checkpoint_identity_confirmed, "checkpoint_identity_confirmed")
@@ -539,6 +541,8 @@ def run_production_export(
         serving_fold=approved["fold"],
         require_full_evidence=True,
         supervised_labels_by_id=supervised_labels_by_id,
+        runtime_override=runtime_override,
+        runtime_override_reason=runtime_override_reason,
     )
 
 
