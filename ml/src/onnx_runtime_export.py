@@ -79,6 +79,7 @@ def export_fp32_onnx(
     num_labels: int = NUM_LABELS,
     opset_version: int = 17,
     sample_seq_len: int = 16,
+    use_dynamo: bool = False,
 ) -> dict[str, Any]:
     """Export a PyTorch classifier to dynamic-axis FP32 ONNX with `input_ids` and `attention_mask`."""
     import torch
@@ -99,20 +100,20 @@ def export_fp32_onnx(
             return res.logits if hasattr(res, "logits") else res
 
     wrapper = _LogitWrapper(model).eval()
-    torch.onnx.export(
-        wrapper,
-        (dummy_ids, dummy_mask),
-        str(out),
-        input_names=["input_ids", "attention_mask"],
-        output_names=["logits"],
-        dynamic_axes={
+    export_kwargs: dict[str, Any] = {
+        "input_names": ["input_ids", "attention_mask"],
+        "output_names": ["logits"],
+        "dynamic_axes": {
             "input_ids": {0: "batch", 1: "seq"},
             "attention_mask": {0: "batch", 1: "seq"},
             "logits": {0: "batch"},
         },
-        opset_version=opset_version,
-        do_constant_folding=True,
-    )
+        "opset_version": opset_version,
+        "do_constant_folding": True,
+    }
+    if not use_dynamo:
+        export_kwargs["dynamo"] = False
+    torch.onnx.export(wrapper, (dummy_ids, dummy_mask), str(out), **export_kwargs)
     info = inspect_onnx_graph(out)
     head_check = verify_fp32_classifier_head(
         info["nodes"],
@@ -221,3 +222,40 @@ def check_tokenizer_parity(
         if a["input_ids"] != b["input_ids"] or a["attention_mask"] != b["attention_mask"]:
             mismatches += 1
     return {"n_checked": len(texts), "mismatches": mismatches, "passed": mismatches == 0}
+
+
+def run_tiny_smoke_export(
+    out_dir: Path | str,
+    *,
+    num_labels: int = NUM_LABELS,
+    use_dynamo: bool = False,
+) -> dict[str, Any]:
+    """Offline tiny randomly initialized 77-class DistilBERT FP32+INT8 smoke (no active_model.json)."""
+    import torch
+    from transformers import DistilBertConfig, DistilBertForSequenceClassification
+
+    target = Path(out_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(42)
+    cfg = DistilBertConfig(
+        vocab_size=128,
+        max_position_embeddings=64,
+        n_layers=1,
+        n_heads=2,
+        dim=16,
+        hidden_dim=32,
+        num_labels=num_labels,
+    )
+    model = DistilBertForSequenceClassification(cfg).eval()
+    fp32_res = export_fp32_onnx(
+        model,
+        target / "tiny_fp32.onnx",
+        num_labels=num_labels,
+        use_dynamo=use_dynamo,
+    )
+    int8_res = quantize_int8_preserve_head(
+        target / "tiny_fp32.onnx",
+        target / "tiny_int8.onnx",
+        num_labels=num_labels,
+    )
+    return {"mode": "tiny_offline_smoke", "fp32": fp32_res, "int8": int8_res}

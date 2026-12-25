@@ -61,6 +61,21 @@ def _normalize_dtype(raw: Any) -> str:
     return str(raw or "").strip().lower().removeprefix("tensor_proto.").removeprefix("onnx.")
 
 
+def _bfs_reachable_tensors(
+    start_tensors: set[str],
+    edges: Mapping[str, list[str]],
+) -> set[str]:
+    visited = set(start_tensors)
+    stack = list(start_tensors)
+    while stack:
+        cur = stack.pop()
+        for nxt in edges.get(cur, ()):
+            if nxt not in visited:
+                visited.add(nxt)
+                stack.append(nxt)
+    return visited
+
+
 def verify_fp32_classifier_head(
     graph_nodes: Sequence[Mapping[str, Any]],
     *,
@@ -68,20 +83,33 @@ def verify_fp32_classifier_head(
     output_names: Sequence[str] | None = None,
     require_backbone_quantized: bool = False,
 ) -> dict[str, Any]:
-    """Fail-closed inspection proving pre_classifier & classifier are real FP32 weight-bearing ops.
+    """Fail-closed graph inspection proving pre_classifier & classifier are connected FP32 ops.
 
-    Rejects Identity-only stubs, FLOAT16/INT8 tensors, missing dtype metadata, quantized head ops,
-    and (optionally) INT8 graphs where zero backbone nodes were quantized.
+    Traces real tensor edges (NO substring matches):
+    - Every linear head op's non-empty inputs must have explicit FP32 dtype evidence.
+    - `pre_classifier` output must reach a `classifier` input along real graph edges.
+    - `classifier` output (or its bias Add) must match an exact entry in `output_names`.
+    - When `require_backbone_quantized=True`, a quantized backbone node must be an
+      ancestor of `pre_classifier` (rejects standalone disconnected quantization markers).
     """
     matched_ops: dict[str, list[str]] = {h: [] for h in HEAD_MODULES}
     linear_hits: dict[str, list[Mapping[str, Any]]] = {h: [] for h in HEAD_MODULES}
     quant_head_hits: list[dict[str, str]] = []
     dtype_errors: list[str] = []
-    backbone_quant_nodes = 0
+    backbone_quant_nodes: list[Mapping[str, Any]] = []
 
+    fwd_edges: dict[str, list[str]] = {}
+    rev_edges: dict[str, list[str]] = {}
     for node in graph_nodes:
         name = str(node.get("name") or "")
         op = str(node.get("op_type") or "")
+        inps = [str(x) for x in (node.get("inputs") or ()) if x]
+        outs = [str(x) for x in (node.get("outputs") or ()) if x]
+        for inp in inps:
+            fwd_edges.setdefault(inp, []).extend(outs)
+        for out in outs:
+            rev_edges.setdefault(out, []).extend(inps)
+
         is_head_any = False
         for h in HEAD_MODULES:
             if _matches_module(node, h):
@@ -92,15 +120,15 @@ def verify_fp32_classifier_head(
                 if op in LINEAR_HEAD_OPS:
                     linear_hits[h].append(node)
         if not is_head_any and op in QUANT_OP_TYPES:
-            backbone_quant_nodes += 1
+            backbone_quant_nodes.append(node)
 
     missing_linear = [h for h in HEAD_MODULES if not linear_hits[h]]
-    # Require explicit FP32 dtype evidence for every head linear op's inputs/weights.
+    # Require explicit FP32 dtype evidence for EVERY input tensor of every linear head op.
     for h in HEAD_MODULES:
         for node in linear_hits[h]:
             n_name = str(node.get("name") or "")
             node_dtype = node.get("dtype")
-            inputs = list(node.get("inputs") or ())
+            inputs = [str(x) for x in (node.get("inputs") or ()) if x]
             if not inputs and node_dtype is None:
                 dtype_errors.append(f"{h}:{n_name}:missing_inputs_and_dtype")
                 continue
@@ -108,32 +136,50 @@ def verify_fp32_classifier_head(
                 dtype_errors.append(f"{h}:{n_name}:bad_dtype={node_dtype!r}")
                 continue
             if tensor_dtypes is not None:
-                checked = 0
                 for inp in inputs:
-                    if inp in tensor_dtypes:
-                        checked += 1
-                        dt = _normalize_dtype(tensor_dtypes[inp])
-                        if dt not in FP32_DTYPES:
-                            dtype_errors.append(f"{h}:{n_name}:{inp}:bad_dtype={dt!r}")
-                if checked == 0 and node_dtype is None:
-                    dtype_errors.append(f"{h}:{n_name}:missing_tensor_dtype_info")
+                    if inp not in tensor_dtypes:
+                        dtype_errors.append(f"{h}:{n_name}:{inp}:unknown_tensor_dtype")
+                        continue
+                    dt = _normalize_dtype(tensor_dtypes[inp])
+                    if dt not in FP32_DTYPES:
+                        dtype_errors.append(f"{h}:{n_name}:{inp}:bad_dtype={dt!r}")
             elif node_dtype is None:
                 dtype_errors.append(f"{h}:{n_name}:missing_dtype_metadata")
 
-    # Optionally check classifier output connects to graph logits output.
+    # Trace real edge connectivity: pre_classifier -> classifier -> exact graph output.
+    pre_outs = {
+        str(o) for n in linear_hits["pre_classifier"] for o in (n.get("outputs") or ()) if o
+    }
+    cls_inps = {str(i) for n in linear_hits["classifier"] for i in (n.get("inputs") or ()) if i}
+    cls_outs = {str(o) for n in linear_hits["classifier"] for o in (n.get("outputs") or ()) if o}
+    pre_inps = {str(i) for n in linear_hits["pre_classifier"] for i in (n.get("inputs") or ()) if i}
+
+    head_chain_connected = bool(pre_outs and cls_inps) and bool(
+        _bfs_reachable_tensors(pre_outs, fwd_edges) & cls_inps
+    )
     logits_connected = True
     if output_names is not None and linear_hits["classifier"]:
-        out_set = set(output_names)
-        cls_outs = {str(o) for n in linear_hits["classifier"] for o in (n.get("outputs") or ())}
-        logits_connected = bool(cls_outs & out_set) or any(
-            str(o) in str(ref) for ref in cls_outs for o in out_set
-        )
+        out_set = {str(o) for o in output_names}
+        # Exact match only (NO substring check!) along forward edges from classifier outputs.
+        logits_connected = bool(_bfs_reachable_tensors(cls_outs, fwd_edges) & out_set)
 
-    backbone_ok = (not require_backbone_quantized) or (backbone_quant_nodes > 0)
+    # Backbone quantization must lie on the path feeding pre_classifier (not a disconnected marker).
+    if require_backbone_quantized:
+        ancestors = _bfs_reachable_tensors(pre_inps, rev_edges)
+        backbone_quant_on_path = sum(
+            1
+            for qnode in backbone_quant_nodes
+            if ({str(o) for o in (qnode.get("outputs") or ()) if o} & ancestors)
+        )
+    else:
+        backbone_quant_on_path = len(backbone_quant_nodes)
+
+    backbone_ok = (not require_backbone_quantized) or (backbone_quant_on_path > 0)
     passed = (
         (not missing_linear)
         and (not quant_head_hits)
         and (not dtype_errors)
+        and head_chain_connected
         and logits_connected
         and backbone_ok
     )
@@ -144,10 +190,12 @@ def verify_fp32_classifier_head(
         reason = f"quantized_head_nodes:{len(quant_head_hits)}"
     elif dtype_errors:
         reason = f"head_dtype_violation:{dtype_errors[0]}"
+    elif not head_chain_connected:
+        reason = "pre_classifier_not_connected_to_classifier"
     elif not logits_connected:
         reason = "classifier_not_connected_to_logits"
     elif not backbone_ok:
-        reason = "no_backbone_quantization_detected"
+        reason = "no_backbone_quantization_on_logits_path"
 
     return {
         "passed": passed,
@@ -155,7 +203,8 @@ def verify_fp32_classifier_head(
         "missing_modules": missing_linear,
         "quantized_hits": quant_head_hits,
         "dtype_errors": dtype_errors,
-        "backbone_quant_nodes": backbone_quant_nodes,
+        "backbone_quant_nodes": backbone_quant_on_path,
+        "head_chain_connected": head_chain_connected,
         "logits_connected": logits_connected,
         "matched_nodes": matched_ops,
     }
@@ -442,22 +491,46 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ONNX FP32/INT8 exporter and parity gate CLI.")
     parser.add_argument("--models", type=str, default="baseline,tuned")
     parser.add_argument("--gate-split", type=str, default="val", choices=("val",))
+    parser.add_argument("--backend", type=str, default="native", choices=("native", "optimum"))
     parser.add_argument("--dry-run", action="store_true", help="Check runtime deps & print plan.")
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Run offline tiny random 77-class DistilBERT ONNX smoke (never writes active_model.json).",
+    )
+    parser.add_argument("--out-dir", type=Path, help="Temporary output directory for --smoke.")
+    parser.add_argument("--exporter", type=str, default="legacy", choices=("legacy", "dynamo"))
     args = parser.parse_args(argv)
 
-    deps = {
-        pkg: bool(importlib.util.find_spec(pkg))
-        for pkg in ("torch", "transformers", "onnx", "onnxruntime", "optimum")
-    }
+    req_pkgs = (
+        ("torch", "transformers", "onnx", "onnxruntime")
+        if args.backend == "native"
+        else ("torch", "transformers", "onnx", "onnxruntime", "optimum")
+    )
+    deps = {pkg: bool(importlib.util.find_spec(pkg)) for pkg in req_pkgs}
     if args.dry_run:
         print(
-            f"EXPORT_DRY_RUN | models={args.models} | gate_split={args.gate_split} | "
+            f"EXPORT_DRY_RUN | backend={args.backend} | exporter={args.exporter} | "
+            f"models={args.models} | gate_split={args.gate_split} | "
             f"deps={deps} | head_exclusions={list(HEAD_MODULES)}"
         )
         return 0
     missing = [k for k, v in deps.items() if not v]
     if missing:
         raise RuntimeError(f"Export blocked by missing optional dependencies: {missing}")
+    if args.smoke:
+        if not args.out_dir:
+            raise ValueError("--smoke requires --out-dir pointing to temporary storage.")
+        if __package__ in (None, ""):
+            from onnx_runtime_export import run_tiny_smoke_export
+        else:
+            from .onnx_runtime_export import run_tiny_smoke_export
+
+        res = run_tiny_smoke_export(args.out_dir, use_dynamo=(args.exporter == "dynamo"))
+        print(
+            f"EXPORT_SMOKE_OK | fp32_head={res['fp32']['head_check']['passed']} | int8_head={res['int8']['head_check']['passed']}"
+        )
+        return 0
     raise RuntimeError("Production export awaits owner confirmation of checkpoint identity.")
 
 
