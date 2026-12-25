@@ -262,8 +262,12 @@ class TestAuditCompleteness(unittest.TestCase):
 
     def test_import_cli_rejects_bad_anchor_and_collision_and_imports_synthetic(self):
         import json
+        from contextlib import redirect_stdout
+        from io import StringIO
         from tempfile import TemporaryDirectory
+        from unittest.mock import patch
 
+        from ml.src import nl_dw_audit
         from ml.src.contracts_io import sha256_file, sha256_json
         from ml.src.nl_dw_audit import main as audit_main
         from ml.src.splits import (
@@ -271,6 +275,8 @@ class TestAuditCompleteness(unittest.TestCase):
             compute_semantic_manifest_digest,
         )
 
+        plan = json.loads((ROOT / "ml/configs/issue4_plan.json").read_text(encoding="utf-8"))
+        plan_sha = sha256_json(plan)
         with TemporaryDirectory() as td:
             d = Path(td)
             fit_ids = [f"banking77:train:{i:05d}" for i in range(9003)]
@@ -361,7 +367,7 @@ class TestAuditCompleteness(unittest.TestCase):
                         "--git-sha",
                         "0" * 40,
                         "--config-sha256",
-                        "a" * 64,
+                        plan_sha,
                         "--out",
                         str(out_path),
                     ]
@@ -388,11 +394,66 @@ class TestAuditCompleteness(unittest.TestCase):
                         "--git-sha",
                         "0" * 40,
                         "--config-sha256",
-                        "a" * 64,
+                        plan_sha,
                         "--out",
                         str(ans_path),
                     ]
                 )
+            base_args = [
+                "import",
+                "--answers",
+                str(ans_path),
+                "--candidates",
+                str(cand_path),
+                "--expected-candidates-sha256",
+                cand_sha,
+                "--expected-input-digest",
+                "d" * 64,
+                "--splits",
+                str(sp_path),
+                "--contract",
+                str(ct_path),
+                "--train-texts-json",
+                str(txt_path),
+                "--git-sha",
+                "0" * 40,
+                "--config-sha256",
+                plan_sha,
+            ]
+            for flag in ("--schema", "--splits-schema"):
+                with self.assertRaisesRegex(NLDWAuditError, "collides"):
+                    audit_main([*base_args, flag, str(out_path), "--out", str(out_path)])
+            with (
+                patch.object(
+                    nl_dw_audit, "GuardedSplitLoader", side_effect=ValueError("bad split")
+                ),
+                patch.object(nl_dw_audit, "load_json", wraps=nl_dw_audit.load_json) as spy,
+            ):
+                with self.assertRaisesRegex(ValueError, "bad split"):
+                    audit_main([*base_args, "--counts-only"])
+                self.assertFalse(any(c.args[0] in (ans_path, txt_path) for c in spy.call_args_list))
+
+            preview = json.loads(json.dumps(ans_doc))
+            preview["answers"][0]["decision"] = "SUSPECT_MISLABEL"
+            ans_path.write_text(json.dumps(preview), encoding="utf-8")
+            small = {sid: texts[sid] for sid in fit_ids[:91]}
+            txt_path.write_text(json.dumps(small), encoding="utf-8")
+            buf = StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(audit_main([*base_args, "--counts-only"]), 0)
+            self.assertIn("SUSPECT_MISLABEL=1", buf.getvalue())
+            self.assertIn("KEEP_HARD=90", buf.getvalue())
+            self.assertNotIn("synthetic", buf.getvalue().lower())
+            self.assertNotIn(fit_ids[0], buf.getvalue())
+            self.assertFalse(out_path.exists())
+            with self.assertRaisesRegex(NLDWAuditError, "Suspects"):
+                audit_main([*base_args, "--out", str(out_path)])
+            self.assertFalse(out_path.exists())
+            txt_path.write_text(json.dumps({**small, val_ids[0]: "fixture"}), encoding="utf-8")
+            with self.assertRaisesRegex(NLDWAuditError, "Text map"):
+                audit_main([*base_args, "--counts-only"])
+            txt_path.write_text(json.dumps(texts), encoding="utf-8")
+            ans_path.write_text(json.dumps(ans_doc), encoding="utf-8")
             # Positive end-to-end import + validate.
             rc = audit_main(
                 [
@@ -414,7 +475,7 @@ class TestAuditCompleteness(unittest.TestCase):
                     "--git-sha",
                     "0" * 40,
                     "--config-sha256",
-                    "a" * 64,
+                    plan_sha,
                     "--out",
                     str(out_path),
                 ]

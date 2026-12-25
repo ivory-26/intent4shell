@@ -231,7 +231,9 @@ def validate_human_answers(
         dec = str(row.get("decision") or "")
         if dec not in ALLOWED_HUMAN_DECISIONS:
             raise NLDWAuditError(f"Invalid or blank decision {dec!r} for {sid!r}.")
-        note = str(row.get("note") or "").strip()
+        if not isinstance(row.get("note"), str):
+            raise NLDWAuditError("An answer rationale must be text.")
+        note = row["note"].strip()
         if not note:
             raise NLDWAuditError(f"Blank rationale note for {sid!r}.")
         seen.add(sid)
@@ -323,20 +325,17 @@ def enrich_candidates_with_text_hashes(
     return enriched
 
 
-def build_report_from_human_answers(
+def _validated_import(
     answers_doc: Mapping[str, Any],
     candidates: Sequence[Mapping[str, Any]],
     texts_by_id: Mapping[str, str],
     *,
     expected_input_digest: str,
-    git_sha: str,
-    config_sha256: str,
     inspected_top_fraction: float,
-    schema_path: Path | str,
-    status: str | None = None,
-    notes: str = "",
-) -> dict[str, Any]:
-    """Validate an exported human answer doc end-to-end and emit a schema-valid report."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Verify the same evidence for preview counts and a real disposition."""
+    if not isinstance(expected_input_digest, str) or not expected_input_digest.strip():
+        raise NLDWAuditError("Missing trusted input digest.")
     # Never derive the expected size from the incoming sheet or the supplied rows.
     plan = load_json(Path(__file__).resolve().parents[1] / "configs/issue4_plan.json")
     expected = plan["nl_dw_audit"]["review_count"]
@@ -358,6 +357,30 @@ def build_report_from_human_answers(
         enriched,
         texts_by_id,
         expected_input_digest=expected_input_digest,
+    )
+    return enriched, validated
+
+
+def build_report_from_human_answers(
+    answers_doc: Mapping[str, Any],
+    candidates: Sequence[Mapping[str, Any]],
+    texts_by_id: Mapping[str, str],
+    *,
+    expected_input_digest: str,
+    git_sha: str,
+    config_sha256: str,
+    inspected_top_fraction: float,
+    schema_path: Path | str,
+    status: str | None = None,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Validate an exported human answer doc end-to-end and emit a schema-valid report."""
+    enriched, validated = _validated_import(
+        answers_doc,
+        candidates,
+        texts_by_id,
+        expected_input_digest=expected_input_digest,
+        inspected_top_fraction=inspected_top_fraction,
     )
     return build_noisy_train_audit_report(
         git_sha=git_sha,
@@ -540,7 +563,11 @@ def main(argv: list[str] | None = None) -> int:
     p_imp.add_argument("--train-texts-json", type=Path, required=True)
     p_imp.add_argument("--git-sha", type=str, required=True)
     p_imp.add_argument("--config-sha256", type=str, required=True)
-    p_imp.add_argument("--out", type=Path, required=True)
+    dest = p_imp.add_mutually_exclusive_group(required=True)
+    dest.add_argument("--out", type=Path)
+    dest.add_argument(
+        "--counts-only", action="store_true", help="Validate and count without writing."
+    )
     p_imp.add_argument(
         "--status",
         type=str,
@@ -576,11 +603,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"AUDIT_OK | status={doc['status']} | n_inspected={doc['summary']['n_inspected']}")
         return 0
 
-    # Reject output collisions against any input file.
-    out_resolved = args.out.resolve()
-    for inp in (args.answers, args.candidates, args.splits, args.train_texts_json, args.contract):
-        if out_resolved == inp.resolve():
-            raise NLDWAuditError(f"Output path collides with protected input: {inp}")
+    plan_path = Path(__file__).resolve().parents[1] / "configs/issue4_plan.json"
+    if args.out is not None:
+        protected = (
+            args.answers,
+            args.candidates,
+            args.splits,
+            args.train_texts_json,
+            args.contract,
+            args.splits_schema,
+            args.schema,
+            plan_path,
+        )
+        if args.out.resolve() in {path.resolve() for path in protected}:
+            raise NLDWAuditError("Output path collides with a protected input.")
+        if args.out.exists() or args.out.is_symlink():
+            raise NLDWAuditError("Use a fresh report path to preserve prior audit evidence.")
+    if args.counts_only and (args.status is not None or args.notes):
+        raise NLDWAuditError("Counts-only mode does not accept a disposition.")
+    if args.config_sha256 != sha256_json(load_json(plan_path)):
+        raise NLDWAuditError("Audit plan digest mismatch.")
 
     # Verify frozen candidates file SHA against caller-supplied trusted anchor.
     got_cand_sha = sha256_file(args.candidates)
@@ -591,21 +633,45 @@ def main(argv: list[str] | None = None) -> int:
         )
     cands_doc = load_json(args.candidates)
     candidates = cands_doc["candidates"] if isinstance(cands_doc, dict) else cands_doc
-    answers_doc = load_json(args.answers)
-
-    # Load training texts strictly through GuardedSplitLoader(purpose="noisy_label_audit").
-    raw_texts = load_json(args.train_texts_json)
     loader = GuardedSplitLoader(
         args.splits,
         schema_path=args.splits_schema,
         contract_path=args.contract,
     )
-    loaded = loader.load_examples(
-        "noisy_label_audit",
-        lambda req_ids: [{"id": s, "text": raw_texts[s]} for s in req_ids],
-        role="train_fit",
-    )
-    texts_by_id = {row["id"]: row["text"] for row in loaded}
+    expected = load_json(plan_path)["nl_dw_audit"]["review_count"]
+    chosen = {row["sample_id"] for row in candidates}
+    if len(chosen) != expected or len(candidates) != expected:
+        raise NLDWAuditError("Candidate list does not match planned unique review count.")
+
+    def reader(req_ids: tuple[str, ...]) -> list[dict[str, str]]:
+        allowed = set(req_ids)
+        if not chosen <= allowed:
+            raise NLDWAuditError("Audit candidate outside train_fit.")
+        # Accept a minimal private map or the original full train_fit map.
+        raw = load_json(args.train_texts_json)
+        if not isinstance(raw, dict) or set(raw) not in (chosen, allowed):
+            raise NLDWAuditError("Text map must match exactly the candidates or train_fit.")
+        if any(not isinstance(raw[sid], str) or not raw[sid].strip() for sid in chosen):
+            raise NLDWAuditError("Invalid candidate text.")
+        return [{"id": sid, "text": raw[sid]} if sid in chosen else {"id": sid} for sid in req_ids]
+
+    loaded = loader.load_examples("noisy_label_audit", reader, role="train_fit")
+    texts_by_id = {row["id"]: row["text"] for row in loaded if row["id"] in chosen}
+    answers_doc = load_json(args.answers)
+    if args.counts_only:
+        validated = _validated_import(
+            answers_doc,
+            candidates,
+            texts_by_id,
+            expected_input_digest=args.expected_input_digest,
+            inspected_top_fraction=len(candidates) / 9003,
+        )[1]
+        counts = Counter(row["decision"] for row in validated)
+        print(
+            "AUDIT_COUNTS_ONLY | "
+            + " | ".join(f"{kind}={counts[kind]}" for kind in sorted(ALLOWED_HUMAN_DECISIONS))
+        )
+        return 0
 
     report = build_report_from_human_answers(
         answers_doc,
