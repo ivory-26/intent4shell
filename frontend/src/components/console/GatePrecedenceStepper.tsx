@@ -11,7 +11,7 @@ export interface GatePrecedenceStepperProps {
   preview?: boolean;
 }
 
-type NodeStatus = "pass" | "block" | "escalate" | "assist" | "skipped" | "preview" | "out";
+type NodeStatus = "pass" | "pass-out" | "block" | "escalate" | "assist" | "skipped" | "preview" | "out";
 
 interface StepNode {
   id: "s0" | "g1" | "g2" | "g3" | "out";
@@ -30,8 +30,11 @@ function statusBorder(status: NodeStatus): string {
   if (status === "assist") {
     return "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]";
   }
-  if (status === "pass") {
+  if (status === "pass-out") {
     return "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] text-[var(--verdict-auto-fg)]";
+  }
+  if (status === "pass") {
+    return "border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--ink-primary)]";
   }
   if (status === "skipped") {
     return "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] opacity-60";
@@ -125,7 +128,7 @@ function buildNodes(
   const tripGate: "g1" | "g2" | "none" = g1Blocked ? "g1" : g2Conflict ? "g2" : "none";
   const strokeColor =
     action === "AUTO_ROUTE"
-      ? "var(--verdict-auto-border)"
+      ? "var(--border-control)"
       : action === "AGENT_ASSIST"
         ? "var(--verdict-assist-border)"
         : "var(--verdict-escalate-border)";
@@ -211,7 +214,7 @@ function buildNodes(
         badge: response.needs_review ? "Review" : "Clear",
         status:
           action === "AUTO_ROUTE"
-            ? "pass"
+            ? "pass-out"
             : action === "AGENT_ASSIST"
               ? "assist"
               : "escalate",

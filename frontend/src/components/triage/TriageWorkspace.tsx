@@ -69,7 +69,7 @@ function verdictMeta(action: RoutingAction) {
       label: "Auto-Route",
       badgeClass:
         "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] text-[var(--verdict-auto-fg)]",
-      stripeClass: "border-l-[var(--verdict-auto-border)]",
+      stripeClass: "",
       Icon: CheckCircle2,
     };
   }
@@ -78,7 +78,7 @@ function verdictMeta(action: RoutingAction) {
       label: "Agent Assist",
       badgeClass:
         "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]",
-      stripeClass: "border-l-[var(--verdict-assist-border)]",
+      stripeClass: "border-l-[3px] border-l-[var(--verdict-assist-border)]",
       Icon: AlertTriangle,
     };
   }
@@ -86,7 +86,7 @@ function verdictMeta(action: RoutingAction) {
     label: "Human Escalate",
     badgeClass:
       "border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] text-[var(--verdict-escalate-fg)]",
-    stripeClass: "border-l-[var(--verdict-escalate-border)]",
+    stripeClass: "border-l-[3px] border-l-[var(--verdict-escalate-border)]",
     Icon: ShieldAlert,
   };
 }
@@ -513,7 +513,7 @@ export function TriageWorkspace() {
               aria-label="Routing verdict"
               aria-live="polite"
               className={cn(
-                "rounded-[2px] border border-l-[3px] border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4",
+                "rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4",
                 vMeta.stripeClass,
               )}
             >

@@ -23,9 +23,9 @@
   --border-strong: var(--border-control);
 
   /* Verdict semantic tokens (AA verified) */
-  --verdict-auto-fg: #046c4e;
-  --verdict-auto-bg: #ecfdf5;
-  --verdict-auto-border: #047857;
+  --verdict-auto-fg: #3730a3;
+  --verdict-auto-bg: #eef2ff;
+  --verdict-auto-border: #4f46e5;
 
   --verdict-assist-fg: #8a3b08;
   --verdict-assist-bg: #fffbeb;
@@ -76,9 +76,9 @@
   --border-hairline: var(--border-subtle);
   --border-control: #616a7d;
 
-  --verdict-auto-fg: #34d399;
-  --verdict-auto-bg: #06261d;
-  --verdict-auto-border: #10b981;
+  --verdict-auto-fg: #a5b4fc;
+  --verdict-auto-bg: #161830;
+  --verdict-auto-border: #6366f1;
 
   --verdict-assist-fg: #fbbf24;
   --verdict-assist-bg: #291904;

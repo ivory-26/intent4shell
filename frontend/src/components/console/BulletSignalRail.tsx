@@ -49,14 +49,13 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
   const entropyBreached = entropyMax != null && signals.entropy_norm > entropyMax;
   const energyBreached = signals.oos_flagged;
 
-  // Determine which single signal decided the active verdict
+  // Determine which single signal decided the active verdict (only breached/alert verdicts color a rail)
   let decidingId: string | null = null;
   if (energyBreached) decidingId = "energy";
   else if (signals.cross_queue_conflict) decidingId = "margin";
   else if (p1Breached) decidingId = "p1";
   else if (marginBreached) decidingId = "margin";
   else if (entropyBreached) decidingId = "entropy";
-  else if (action === "AUTO_ROUTE") decidingId = "p1";
 
   const meters: MeterSpec[] = [
     {
@@ -206,10 +205,10 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
                       className={cn(
                         "rounded-[2px] border px-1.5 py-0.5 text-[10px]",
                         meter.isDeciding && meter.breached
-                          ? "border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] text-[var(--verdict-escalate-fg)]"
-                          : meter.isDeciding && action === "AUTO_ROUTE"
-                            ? "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] text-[var(--verdict-auto-fg)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+                          ? action === "AGENT_ASSIST"
+                            ? "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]"
+                            : "border-[var(--verdict-escalate-border)] bg-[var(--verdict-escalate-bg)] text-[var(--verdict-escalate-fg)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
                       )}
                     >
                       {meter.deltaText}
