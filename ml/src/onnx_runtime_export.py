@@ -181,6 +181,23 @@ def quantize_int8_preserve_head(
     out = Path(int8_onnx_path)
     if out.is_symlink():
         raise ValueError(f"Refusing to write INT8 graph through symlink: {out}")
+    if out.is_dir():
+        raise ValueError(f"INT8 output path must be a file, not a directory: {out}")
+    # Fail-closed input/output path collision checks (normalized, relative/abs, parent alias, hard-link).
+    fp32_res = fp32.resolve(strict=True)
+    out_res = out.resolve(strict=False)
+    if fp32_res == out_res:
+        raise ValueError(f"Refusing INT8 quantization: output path aliases FP32 input ({out}).")
+    if out.exists():
+        try:
+            if os.path.samefile(fp32, out):
+                raise ValueError(
+                    f"Refusing INT8 quantization: output hard-links FP32 input ({out})."
+                )
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot safely compare FP32 input and INT8 output paths: {exc}"
+            ) from exc
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{out.stem}_", dir=str(out.parent)) as tmp_dir:
         tmp_root = Path(tmp_dir)

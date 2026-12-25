@@ -34,21 +34,31 @@ DISALLOWED_INT8_QUANT_OPS = frozenset(
 )
 
 
-def verify_int8_quantization_invariants(model: Any, onnx_mod: Any) -> dict[str, Any]:
-    """Enforce verified INT8 v2 invariants: MatMul-only, FP32 head/embeddings, reduce_range, valid scales/ZPs."""
+def verify_int8_quantization_invariants(
+    model: Any,
+    onnx_mod: Any,
+    *,
+    require_distilbert_embeddings: bool | None = None,
+) -> dict[str, Any]:
+    """Enforce verified INT8 v2 invariants: MatMul-only, FP32 head/embeddings, connectivity, reduce_range, scales/ZPs."""
     from onnx import numpy_helper
 
     graph = model.graph
     n_mmi = 0
+    mmi_nodes: list[Any] = []
+    has_distilbert_emb_nodes = False
     for node in graph.node:
         op = str(node.op_type or "")
         name = str(node.name or "")
         parts = [tok for tok in name.replace("/", ".").split(".") if tok]
+        if "distilbert" in parts and "embeddings" in parts:
+            has_distilbert_emb_nodes = True
         if op in DISALLOWED_INT8_QUANT_OPS:
             raise StagedGraphError(f"Disallowed non-MatMul quantized op {op!r} at {name!r}.")
         if op in ALLOWED_INT8_QUANT_OPS:
             if op == "MatMulInteger":
                 n_mmi += 1
+                mmi_nodes.append(node)
                 if "embeddings" in parts:
                     raise StagedGraphError(f"Quantized embedding node rejected: {name!r} ({op}).")
             if "pre_classifier" in parts or "classifier" in parts:
@@ -64,33 +74,83 @@ def verify_int8_quantization_invariants(model: Any, onnx_mod: Any) -> dict[str, 
         raise StagedGraphError("Expected at least one MatMulInteger node in INT8 v2 graph.")
 
     inits = {init.name: init for init in graph.initializer}
+    must_have_emb = (
+        has_distilbert_emb_nodes
+        if require_distilbert_embeddings is None
+        else require_distilbert_embeddings
+    )
+    found_word_emb = False
+    found_pos_emb = False
     for name, init in inits.items():
         low = name.lower()
-        if (
-            ("word_embeddings.weight" in low or "position_embeddings.weight" in low)
-            and not low.endswith(("_quantized", "_scale", "_zero_point"))
-            and init.data_type != onnx_mod.TensorProto.FLOAT
-        ):
-            raise StagedGraphError(
-                f"Embedding table {name!r} must remain FLOAT (FP32), got {onnx_mod.TensorProto.DataType.Name(init.data_type)!r}."
-            )
+        is_word = "word_embeddings.weight" in low and not low.endswith(
+            ("_quantized", "_scale", "_zero_point")
+        )
+        is_pos = "position_embeddings.weight" in low and not low.endswith(
+            ("_quantized", "_scale", "_zero_point")
+        )
+        if is_word or is_pos:
+            if init.data_type != onnx_mod.TensorProto.FLOAT:
+                raise StagedGraphError(
+                    f"Embedding table {name!r} must remain FLOAT (FP32), got {onnx_mod.TensorProto.DataType.Name(init.data_type)!r}."
+                )
+            if is_word:
+                found_word_emb = True
+            if is_pos:
+                found_pos_emb = True
+    if must_have_emb and not (found_word_emb and found_pos_emb):
+        raise StagedGraphError(
+            "Missing required DistilBERT FP32 embedding tables "
+            f"(word_embeddings={found_word_emb}, position_embeddings={found_pos_emb})."
+        )
+
     q_weights = [k for k in inits if k.endswith("_quantized")]
     if not q_weights:
         raise StagedGraphError("INT8 v2 graph contains zero quantized weight initializers.")
 
-    max_abs_w = 0
+    # Trace real MatMulInteger connectivity so detached dummy initializers/scales cannot pass.
+    consumed_w: set[str] = set()
+    consumed_zp: set[str] = set()
+    for nd in mmi_nodes:
+        if len(nd.input) < 2 or nd.input[1] not in inits:
+            raise StagedGraphError(
+                f"MatMulInteger node {nd.name!r} missing connected weight initializer."
+            )
+        wn = nd.input[1]
+        if not wn.endswith("_quantized"):
+            raise StagedGraphError(
+                f"MatMulInteger node {nd.name!r} weight {wn!r} is not a *_quantized initializer."
+            )
+        consumed_w.add(wn)
+        if len(nd.input) >= 4 and nd.input[3]:
+            zpn = nd.input[3]
+            if zpn not in inits:
+                raise StagedGraphError(
+                    f"MatMulInteger node {nd.name!r} missing connected zero_point initializer {zpn!r}."
+                )
+            consumed_zp.add(zpn)
+
     for name in q_weights:
         low = name.lower()
         if "embeddings" in low:
             raise StagedGraphError(f"Quantized embedding initializer rejected: {name!r}.")
         if "pre_classifier" in low or ".classifier." in low or "/classifier/" in low:
             raise StagedGraphError(f"Quantized classifier head initializer rejected: {name!r}.")
+        if name not in consumed_w:
+            raise StagedGraphError(
+                f"Detached unconsumed quantized weight initializer rejected: {name!r}."
+            )
+
+    w_shapes: dict[str, tuple[int, ...]] = {}
+    max_abs_w = 0
+    for name in sorted(consumed_w):
         init = inits[name]
         if init.data_type != onnx_mod.TensorProto.INT8:
             raise StagedGraphError(
                 f"Quantized weight {name!r} must have INT8 dtype, got {onnx_mod.TensorProto.DataType.Name(init.data_type)!r}."
             )
         arr = numpy_helper.to_array(init)
+        w_shapes[name] = tuple(int(d) for d in arr.shape)
         w_max = int(np.max(np.abs(arr.astype(np.int32)))) if arr.size else 0
         if w_max > REDUCED_RANGE_MAX_ABS:
             raise StagedGraphError(
@@ -102,12 +162,23 @@ def verify_int8_quantization_invariants(model: Any, onnx_mod: Any) -> dict[str, 
     if not scale_names:
         raise StagedGraphError("INT8 v2 graph missing quantization scale initializers.")
     for sname in scale_names:
+        base_stem = sname[: -len("_scale")]
+        w_pair = base_stem + "_quantized"
+        if w_pair not in consumed_w:
+            raise StagedGraphError(f"Unassociated scale initializer rejected: {sname!r}.")
         s_init = inits[sname]
         s_arr = np.asarray(numpy_helper.to_array(s_init), dtype=np.float64)
         if s_arr.size == 0 or not np.all(np.isfinite(s_arr)) or np.any(s_arr <= 0.0):
             raise StagedGraphError(f"Invalid non-finite or non-positive scale tensor: {sname!r}.")
-        zp_name = sname[: -len("_scale")] + "_zero_point"
+        w_sh = w_shapes[w_pair]
+        if len(w_sh) >= 2 and s_arr.ndim > 0 and s_arr.size != 1 and s_arr.shape != (w_sh[-1],):
+            raise StagedGraphError(
+                f"Mismatched per-channel scale shape for {sname!r}: {s_arr.shape} vs weight output dim {w_sh[-1]}."
+            )
+        zp_name = base_stem + "_zero_point"
         if zp_name in inits:
+            if consumed_zp and zp_name not in consumed_zp:
+                raise StagedGraphError(f"Detached zero_point initializer rejected: {zp_name!r}.")
             z_init = inits[zp_name]
             if z_init.data_type not in (onnx_mod.TensorProto.INT8, onnx_mod.TensorProto.UINT8):
                 raise StagedGraphError(
@@ -126,6 +197,7 @@ def verify_int8_quantization_invariants(model: Any, onnx_mod: Any) -> dict[str, 
         "max_abs_quant_weight": max_abs_w,
         "all_scales_finite_positive": True,
         "embeddings_quantized": False,
+        "distilbert_embeddings_present": found_word_emb and found_pos_emb,
         "reduced_range_verified": True,
     }
 

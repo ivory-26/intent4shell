@@ -301,3 +301,44 @@ def test_export_fp32_uses_atomic_temp_staging() -> None:
     assert "TemporaryDirectory" in src
     assert "os.replace(" in src
     assert '"graph_sha256": sha256_file(out)' in src
+
+
+def test_quantize_rejects_fp32_input_output_collisions(tmp_path: Path) -> None:
+    import os
+
+    pytest.importorskip("onnxruntime")
+    fp32 = tmp_path / "sub" / "model_fp32.onnx"
+    fp32.parent.mkdir(parents=True, exist_ok=True)
+    sentinel = b"ORIGINAL-FP32-BYTES-MUST-NOT-CHANGE"
+    fp32.write_bytes(sentinel)
+
+    # 1. Identical path
+    with pytest.raises(ValueError, match="aliases FP32 input"):
+        ore.quantize_int8_preserve_head(fp32, fp32)
+    assert fp32.read_bytes() == sentinel
+
+    # 2. Parent-directory alias (../sub/model_fp32.onnx)
+    parent_alias = fp32.parent / ".." / "sub" / "model_fp32.onnx"
+    with pytest.raises(ValueError, match="aliases FP32 input"):
+        ore.quantize_int8_preserve_head(fp32, parent_alias)
+    assert fp32.read_bytes() == sentinel
+
+    # 3. Relative vs absolute alias
+    cwd = Path.cwd()
+    try:
+        os.chdir(tmp_path)
+        with pytest.raises(ValueError, match="aliases FP32 input"):
+            ore.quantize_int8_preserve_head(fp32, Path("sub/model_fp32.onnx"))
+    finally:
+        os.chdir(cwd)
+    assert fp32.read_bytes() == sentinel
+
+    # 4. Hard-link alias
+    hardlink = tmp_path / "hardlink_out.onnx"
+    try:
+        os.link(fp32, hardlink)
+    except OSError:
+        pytest.skip("Hard links not permitted on this filesystem.")
+    with pytest.raises(ValueError, match="hard-links FP32 input"):
+        ore.quantize_int8_preserve_head(fp32, hardlink)
+    assert fp32.read_bytes() == sentinel
