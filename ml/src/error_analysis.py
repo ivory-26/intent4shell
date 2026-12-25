@@ -159,7 +159,9 @@ def _compute_per_row_signals(
         ck = float(pol_k["cross_queue_check"]["max_margin_for_dual_intent_flag"])
         sk = extract_signals(raw_logits[mask], temperature=tk, queue_lookup=ql)
         if merged is None:
-            merged = {key: np.empty((n, *val.shape[1:]), dtype=val.dtype) for key, val in sk.items()}
+            merged = {
+                key: np.empty((n, *val.shape[1:]), dtype=val.dtype) for key, val in sk.items()
+            }
         for key, val in sk.items():
             merged[key][mask] = val
         row_temp[mask] = tk
@@ -319,7 +321,11 @@ def build_error_taxonomy(
             t_sha = sha256_bytes(f"illustrative:{sid}".encode())
 
         wc = int(word_lens[i]) if word_lens[i] >= 0 else None
-        tok_cnt = int(token_counts_by_id[sid]) if (token_counts_by_id and sid in token_counts_by_id) else None
+        tok_cnt = (
+            int(token_counts_by_id[sid])
+            if (token_counts_by_id and sid in token_counts_by_id)
+            else None
+        )
         fam, note = _classify_error_family(
             true_intent=t_name,
             pred_intent=p_name,
@@ -407,7 +413,9 @@ def build_error_taxonomy(
             "name": name,
             "n": cnt,
             "accuracy_top1": round(float(np.mean(pt == yt)), 6),
-            "macro_f1": round(float(f1_score(yt, pt, labels=present, average="macro", zero_division=0)), 6),
+            "macro_f1": round(
+                float(f1_score(yt, pt, labels=present, average="macro", zero_division=0)), 6
+            ),
             "notes": notes,
             "synthetic": synthetic,
             "error_count": int(np.sum(pt != yt)),
@@ -421,9 +429,17 @@ def build_error_taxonomy(
         _slice("high_risk_true_tier", hi_mask, "Ground-truth HIGH-risk queue intents."),
         _slice("rare_classes_lt50", rare_mask, "Intents with fewer than 50 train_fit rows."),
         _slice("short_le_5_tokens", short_mask, "Whitespace word count <= 5."),
-        _slice("long_gt_p95_tokens", long_mask, "Whitespace word count > p95 (not proof of truncation)."),
+        _slice(
+            "long_gt_p95_tokens",
+            long_mask,
+            "Whitespace word count > p95 (not proof of truncation).",
+        ),
         _slice("typo_slang_cue", typo_mask, "Surface informal/slang cue in train_fit text."),
-        _slice("dual_intent_cross_queue", dual_mask, "Predicted top-1 != top-2 queue within margin cap."),
+        _slice(
+            "dual_intent_cross_queue",
+            dual_mask,
+            "Predicted top-1 != top-2 queue within margin cap.",
+        ),
         _slice(
             "near_oos_probe_companion",
             np.zeros(n, dtype=bool),
@@ -440,7 +456,9 @@ def build_error_taxonomy(
         chosen = sorted(
             by_fam[fam],
             key=lambda r: (
-                0 if (r["action"] == "AUTO_ROUTE" and r["true_queue_id"] != r["predicted_queue_id"]) else 1,
+                0
+                if (r["action"] == "AUTO_ROUTE" and r["true_queue_id"] != r["predicted_queue_id"])
+                else 1,
                 -r["p1"],
                 r["sample_id"],
             ),
@@ -499,13 +517,17 @@ def build_error_taxonomy(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build or validate OOF-only error_taxonomy.json (v1.1.0).")
+    parser = argparse.ArgumentParser(
+        description="Build or validate OOF-only error_taxonomy.json (v1.1.0)."
+    )
     parser.add_argument("--validate", type=Path, help="Validate an existing error_taxonomy.json.")
     parser.add_argument("--oof", type=Path, help="OOF directory containing oof_logits.npz.")
     parser.add_argument("--policy", type=Path, help="Fitted routing_policy JSON.")
     parser.add_argument("--sidecar", type=Path, help="Policy sidecar JSON with outer_fold_details.")
     parser.add_argument("--outer-actions", type=Path, help="Optional NPZ containing outer_actions.")
-    parser.add_argument("--text-hashes", type=Path, help="Optional JSON mapping sample_id->text_sha256.")
+    parser.add_argument(
+        "--text-hashes", type=Path, help="Optional JSON mapping sample_id->text_sha256."
+    )
     parser.add_argument("--git-sha", type=str, default="0" * 40)
     parser.add_argument("--out", type=Path, help="Output path for error_taxonomy.json.")
     parser.add_argument(
@@ -516,7 +538,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--schema",
         type=Path,
-        default=Path(__file__).resolve().parents[2] / "contracts/schemas/error_taxonomy.schema.json",
+        default=Path(__file__).resolve().parents[2]
+        / "contracts/schemas/error_taxonomy.schema.json",
     )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args(argv)
@@ -538,7 +561,11 @@ def main(argv: list[str] | None = None) -> int:
         root = args.root.resolve()
         lm = load_json(root / "contracts/label_map.json")
         qm = load_json(root / "contracts/queue_map.json")
-        pol = load_json(args.policy) if args.policy else load_json(root / "contracts/routing_policy.json")
+        pol = (
+            load_json(args.policy)
+            if args.policy
+            else load_json(root / "contracts/routing_policy.json")
+        )
         sc = load_json(args.sidecar) if args.sidecar else None
         oof_npz = args.oof / "oof_logits.npz"
         with np.load(oof_npz, allow_pickle=False) as ar:
