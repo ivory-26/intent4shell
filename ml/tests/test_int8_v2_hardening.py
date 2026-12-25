@@ -174,6 +174,7 @@ def test_verify_int8_invariants_rejects_bad_configs() -> None:
 def test_stale_quantization_output_never_preserved_on_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    pytest.importorskip("onnx")
     pytest.importorskip("onnxruntime")
     fp32 = tmp_path / "model_fp32.onnx"
     int8 = tmp_path / "model_int8.onnx"
@@ -290,6 +291,7 @@ def test_crlf_induced_raw_byte_digest_mismatch(tmp_path: Path) -> None:
 
 
 def test_quantize_rejects_missing_fp32_input(tmp_path: Path) -> None:
+    pytest.importorskip("onnx")
     pytest.importorskip("onnxruntime")
     missing_fp32 = tmp_path / "does_not_exist_fp32.onnx"
     with pytest.raises(FileNotFoundError, match="FP32 input graph missing"):
@@ -306,6 +308,7 @@ def test_export_fp32_uses_atomic_temp_staging() -> None:
 def test_quantize_rejects_fp32_input_output_collisions(tmp_path: Path) -> None:
     import os
 
+    pytest.importorskip("onnx")
     pytest.importorskip("onnxruntime")
     fp32 = tmp_path / "sub" / "model_fp32.onnx"
     fp32.parent.mkdir(parents=True, exist_ok=True)
