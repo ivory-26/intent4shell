@@ -68,9 +68,14 @@ def find_head_nodes_to_exclude(
     excluded: list[str] = []
     for node in info["nodes"]:
         name = str(node.get("name") or "")
+        op_type = str(node.get("op_type") or "")
         parts = [tok for tok in name.replace("/", ".").split(".") if tok]
         if any(mod in parts for mod in head_modules) and name:
             excluded.append(name)
+            # ORT quantize_dynamic decomposes Gemm node `X` into `X_MatMul` + `X_Add`
+            # before applying nodes_to_exclude, so exclude the decomposed name too.
+            if op_type == "Gemm":
+                excluded.append(f"{name}_MatMul")
     return sorted(set(excluded))
 
 
@@ -146,7 +151,7 @@ def quantize_int8_preserve_head(
     out = Path(int8_onnx_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     prep = out.with_name(f"{out.stem}.preprocessed.onnx")
-    quant_pre_process(str(fp32), str(prep), skip_symbolic_shape=False)
+    quant_pre_process(str(fp32), str(prep), skip_symbolic_shape=True)
     excluded = find_head_nodes_to_exclude(prep, head_modules=head_modules)
     if not excluded:
         raise ValueError("Refusing INT8 quantization: zero FP32 head nodes found to exclude.")
