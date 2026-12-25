@@ -29,18 +29,61 @@ DETECTOR_TO_SCHEMA_SIGNAL = {
 }
 
 
+def _require_finite_float(value: Any, *, name: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a finite real number, got bool {value!r}.")
+    val = float(value)
+    if not math.isfinite(val):
+        raise ValueError(f"{name} must be finite, got {value!r}.")
+    return val
+
+
+def _validate_row_ids(row_ids: Sequence[str], *, expected_len: int, group_name: str) -> list[str]:
+    if len(row_ids) != expected_len:
+        raise ValueError(
+            f"{group_name} length {len(row_ids)} does not match logits rows {expected_len}."
+        )
+    out: list[str] = []
+    seen: set[str] = set()
+    for idx, rid in enumerate(row_ids):
+        if not isinstance(rid, str) or not rid.strip():
+            raise ValueError(f"{group_name}[{idx}] must be a non-empty string.")
+        if rid in seen:
+            raise ValueError(f"Duplicate ID {rid!r} detected in {group_name}.")
+        seen.add(rid)
+        out.append(rid)
+    return out
+
+
+def _validate_label_order(
+    labels_id: Sequence[str] | None,
+    labels_oos: Sequence[str] | None,
+    *,
+    num_classes: int,
+) -> None:
+    if (labels_id is None) != (labels_oos is None):
+        raise ValueError("Provide both id_label_order and oos_label_order or neither.")
+    if labels_id is None or labels_oos is None:
+        return
+    if len(labels_id) != num_classes or len(labels_oos) != num_classes:
+        raise ValueError("Label order length must match logits class dimension.")
+    if list(labels_id) != list(labels_oos):
+        raise ValueError("Class label order mismatch between ID and OOS logits.")
+
+
 def compute_oos_signal_scores(
     raw_logits: np.ndarray, *, temperature: float = 1.0
 ) -> dict[str, np.ndarray]:
     """Compute all 5 OOS scores oriented so HIGHER = MORE OOS-LIKE."""
-    if not math.isfinite(float(temperature)) or float(temperature) <= 0.0:
+    temp = _require_finite_float(temperature, name="temperature")
+    if temp <= 0.0:
         raise ValueError(f"temperature must be finite and > 0, got {temperature!r}.")
     z = np.asarray(raw_logits, dtype=np.float64)
     if z.ndim != 2 or z.shape[0] == 0 or z.shape[1] < 2:
         raise ValueError("raw_logits must be a non-empty 2D array [N, C>=2].")
     if not np.all(np.isfinite(z)):
         raise ValueError("Non-finite values in raw_logits.")
-    probs = softmax_fp64(z, temperature=temperature)
+    probs = softmax_fp64(z, temperature=temp)
     order = np.argsort(-probs, axis=1, kind="mergesort")
     rows = np.arange(z.shape[0])
     p1 = probs[rows, order[:, 0]]
@@ -67,9 +110,7 @@ def evaluate_detector(
     """Compute AUROC, both FPR@95%TPR orientations, TPR@1%FPR, ID flag rate, and OOS recall."""
     if orientation != "higher_is_oos":
         raise ValueError("Only 'higher_is_oos' orientation is permitted in the frozen bake-off.")
-    thr = float(operating_threshold)
-    if not math.isfinite(thr):
-        raise ValueError(f"operating_threshold must be finite, got {operating_threshold!r}.")
+    thr = _require_finite_float(operating_threshold, name="operating_threshold")
     s_id = np.asarray(id_scores, dtype=np.float64)
     s_oos = np.asarray(oos_scores, dtype=np.float64)
     if s_id.ndim != 1 or s_oos.ndim != 1:
@@ -132,6 +173,11 @@ def run_oos_bakeoff(
     temperature: float = 1.0,
     evaluation_split_name: str,
     allow_heldout_eval: bool = False,
+    id_row_ids: Sequence[str] | None = None,
+    oos_row_ids: Sequence[str] | None = None,
+    expected_num_classes: int | None = None,
+    id_label_order: Sequence[str] | None = None,
+    oos_label_order: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Run all 5 detectors on identical ID/OOS rows using pre-fitted thresholds (no tuning)."""
     if (
@@ -142,19 +188,45 @@ def run_oos_bakeoff(
             f"Invalid evaluation_split_name {evaluation_split_name!r}; "
             f"expected one of {sorted(ALLOWED_BAKEOFF_SPLITS)}."
         )
+    if not isinstance(allow_heldout_eval, bool):
+        raise ValueError("allow_heldout_eval must be a bool.")
     if evaluation_split_name == "probe_eval" and not allow_heldout_eval:
         raise PermissionError(
             "Refusing to score reserved probe_eval without explicit allow_heldout_eval=True."
         )
-    id_sig = compute_oos_signal_scores(id_logits, temperature=temperature)
-    oos_sig = compute_oos_signal_scores(oos_logits, temperature=temperature)
+    z_id = np.asarray(id_logits, dtype=np.float64)
+    z_oos = np.asarray(oos_logits, dtype=np.float64)
+    if z_id.ndim != 2 or z_oos.ndim != 2:
+        raise ValueError("id_logits and oos_logits must be 2D arrays [N, C].")
+    if z_id.shape[1] != z_oos.shape[1]:
+        raise ValueError(
+            f"Class dimension mismatch between ID ({z_id.shape[1]}) and OOS ({z_oos.shape[1]})."
+        )
+    if expected_num_classes is not None and z_id.shape[1] != expected_num_classes:
+        raise ValueError(f"Expected {expected_num_classes} classes, got {z_id.shape[1]}.")
+    _validate_label_order(id_label_order, oos_label_order, num_classes=z_id.shape[1])
+    if (id_row_ids is None) != (oos_row_ids is None):
+        raise ValueError("Provide both id_row_ids and oos_row_ids or neither.")
+    if id_row_ids is not None and oos_row_ids is not None:
+        clean_id = _validate_row_ids(
+            id_row_ids, expected_len=z_id.shape[0], group_name="id_row_ids"
+        )
+        clean_oos = _validate_row_ids(
+            oos_row_ids, expected_len=z_oos.shape[0], group_name="oos_row_ids"
+        )
+        overlap = set(clean_id).intersection(clean_oos)
+        if overlap:
+            raise ValueError(f"ID/OOS row overlap detected ({len(overlap)} shared ID(s)).")
+    id_sig = compute_oos_signal_scores(z_id, temperature=temperature)
+    oos_sig = compute_oos_signal_scores(z_oos, temperature=temperature)
     results: dict[str, Any] = {}
     for name in sorted(id_sig.keys()):
         if name not in operating_thresholds:
             raise ValueError(f"Missing pre-fitted operating threshold for detector {name!r}.")
-        results[name] = evaluate_detector(
-            id_sig[name], oos_sig[name], operating_threshold=float(operating_thresholds[name])
+        thr_val = _require_finite_float(
+            operating_thresholds[name], name=f"operating_thresholds[{name!r}]"
         )
+        results[name] = evaluate_detector(id_sig[name], oos_sig[name], operating_threshold=thr_val)
     return {
         "split": evaluation_split_name,
         "temperature_for_prob_signals": float(temperature),
@@ -175,6 +247,10 @@ def build_eval_summary_oos_block(
     operating_quantile: float,
 ) -> dict[str, Any]:
     """Adapt bakeoff output to the closed eval_summary.schema.json OosBlock (no extra keys)."""
+    op_thr = _require_finite_float(operating_threshold, name="operating_threshold")
+    op_q = _require_finite_float(operating_quantile, name="operating_quantile")
+    if not (0.0 < op_q < 1.0):
+        raise ValueError(f"operating_quantile must be in (0, 1), got {op_q!r}.")
     det_rows: list[dict[str, Any]] = []
     for key in ("energy_raw_t1", "neg_max_logit", "neg_msp", "entropy_norm", "neg_margin"):
         d = bakeoff["detectors"][key]
@@ -207,7 +283,7 @@ def build_eval_summary_oos_block(
         "probe": dict(probe_info),
         "detector_bakeoff": det_rows,
         "threshold_sweep": [dict(pt) for pt in threshold_sweep],
-        "operating_threshold": float(operating_threshold),
-        "operating_quantile": float(operating_quantile),
+        "operating_threshold": op_thr,
+        "operating_quantile": op_q,
         "direction_note": "All detector scores oriented higher=more-OOS-like; Energy uses raw T=1 logits.",
     }
