@@ -13,6 +13,7 @@ multiple machines. Real execution is disabled unless an explicit trusted
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from collections.abc import Callable, Mapping
@@ -65,6 +66,27 @@ def _require_hex64(value: Any, field: str) -> str:
     ):
         raise SealedTestGuardError(f"Denied: {field} must be a 64-char hex SHA-256.")
     return value
+
+
+def _read_existing_state_status(state_path: Path) -> str:
+    """Best-effort read of an existing state file's status; never raises or alters the lock."""
+    try:
+        if not state_path.is_file() or state_path.is_symlink():
+            return "unknown"
+        existing = load_json(state_path)
+        if not isinstance(existing, Mapping):
+            return "unknown"
+        raw_status = existing.get("status")
+        return str(raw_status) if raw_status else "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _deny_existing_state(state_path: Path) -> SealedTestGuardError:
+    status = _read_existing_state_status(state_path)
+    return SealedTestGuardError(
+        f"Denied: sealed-test state already exists (status={status!r}); automatic reset forbidden."
+    )
 
 
 def _validate_authorization(
@@ -204,11 +226,7 @@ def execute_single_sealed_test_pass(
         raise SealedTestGuardError("Denied: state_path and results_path must not alias each other.")
     # Reject pre-existing state/results and unready output parents BEFORE reservation or reading!
     if state_path.exists():
-        existing = load_json(state_path) if state_path.is_file() else {}
-        status = existing.get("status", "unknown") if isinstance(existing, Mapping) else "unknown"
-        raise SealedTestGuardError(
-            f"Denied: sealed-test state already exists (status={status!r}); automatic reset forbidden."
-        )
+        raise _deny_existing_state(state_path)
     if results_path.exists():
         raise SealedTestGuardError(
             f"Denied: pre-existing results_path blocks reservation and read: {results_path}"
@@ -227,10 +245,15 @@ def execute_single_sealed_test_pass(
     try:
         fd = os.open(str(state_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError as exc:
-        existing = load_json(state_path) if state_path.is_file() else {}
-        status = existing.get("status", "unknown")
+        # Ambiguous ownership if another lock appeared: never call mark_failed or touch the lock.
+        raise _deny_existing_state(state_path) from exc
+    except OSError as exc:
+        # Genuine claim owner failed before creating any local lock file; record failure safely.
+        if reservation_backend is not None:
+            with contextlib.suppress(Exception):
+                reservation_backend.mark_failed(expected_freeze_sha256, type(exc).__name__)
         raise SealedTestGuardError(
-            f"Denied: sealed-test state already exists (status={status!r}); automatic reset forbidden."
+            "Denied: local reservation file creation failed after shared claim; reservation locked."
         ) from exc
 
     reserved_doc = {
