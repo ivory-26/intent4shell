@@ -272,6 +272,8 @@ def evaluate_int8_parity_gate(
     temp_fp32: float,
     head_check_result: Mapping[str, Any] | None,
     runtime_oof_provenance: Mapping[str, Any] | None = None,
+    runtime_oof_verified: bool = False,
+    oof_verification_context: Mapping[str, Any] | None = None,
     temp_int8: float | None = None,
     policy_int8: Mapping[str, Any] | None = None,
     num_labels: int = 77,
@@ -280,8 +282,11 @@ def evaluate_int8_parity_gate(
 ) -> dict[str, Any]:
     """Fail-closed ADR-0008 parity gate & ADR-0015 routing stability evaluator.
 
-    Requires explicit head_check_result (no implicit True default) and verified
-    runtime_oof_provenance before INT8 can be selected.
+    Requires explicit head_check_result (no implicit True default) and either an internal
+    ``runtime_oof_verified=True`` (set strictly by ``export_staging`` after full 5-fold
+    cryptographic verification) or a concrete ``oof_verification_context`` validated through
+    ``export_orchestrator.validate_runtime_oof_provenance``. Arbitrary dicts containing
+    ``verified=True`` alone are NEVER trusted.
     """
     zf = np.asarray(fp32_logits, dtype=np.float64)
     zi = np.asarray(int8_logits, dtype=np.float64)
@@ -330,12 +335,17 @@ def evaluate_int8_parity_gate(
         class_to_tier=queue_lookup["class_to_tier"],
     )
 
-    has_rt_prov = bool(
-        runtime_oof_provenance
-        and runtime_oof_provenance.get("verified") is True
-        and runtime_oof_provenance.get("split") == "train_fit"
-        and runtime_oof_provenance.get("runtime") == "onnx_int8"
-    )
+    has_rt_prov = bool(runtime_oof_verified is True)
+    if not has_rt_prov and runtime_oof_provenance is not None and oof_verification_context:
+        if __package__ in (None, ""):
+            from export_orchestrator import validate_runtime_oof_provenance
+        else:
+            from .export_orchestrator import validate_runtime_oof_provenance
+        has_rt_prov = bool(
+            validate_runtime_oof_provenance(
+                runtime_oof_provenance, **dict(oof_verification_context)
+            )
+        )
     has_rt_cal = (temp_int8 is not None) and (policy_int8 is not None) and has_rt_prov
     if has_rt_cal:
         assert temp_int8 is not None and policy_int8 is not None
@@ -555,7 +565,11 @@ def main(argv: list[str] | None = None) -> int:
             f"EXPORT_SMOKE_OK | fp32_head={res['fp32']['head_check']['passed']} | int8_head={res['int8']['head_check']['passed']}"
         )
         return 0
-    raise RuntimeError("Production export awaits owner confirmation of checkpoint identity.")
+    raise RuntimeError(
+        "Direct production export via export_onnx.py is disabled to prevent unverified runs. "
+        "Use `python -m ml.src.export_cli --dry-run` / `--verify-candidate` / "
+        "`--prefreeze-stage` / `--production` with explicit evidence records."
+    )
 
 
 if __name__ == "__main__":

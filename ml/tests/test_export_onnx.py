@@ -207,7 +207,7 @@ def test_parity_gate_fail_closed_provenance_and_disk_manifest(tmp_path: Path) ->
         head_check_result=None,
         temp_int8=1.0,
         policy_int8=pol,
-        runtime_oof_provenance={"verified": True, "split": "train_fit", "runtime": "onnx_int8"},
+        runtime_oof_verified=True,
     )
     assert res_nohead["parity_gate"]["passed"] is False
     assert res_nohead["selected_runtime"] == "onnx_fp32"
@@ -228,7 +228,7 @@ def test_parity_gate_fail_closed_provenance_and_disk_manifest(tmp_path: Path) ->
     assert res_unver["selected_runtime"] == "onnx_fp32"
     assert res_unver["fallback_reason"] == "runtime_specific_oof_calibration_unverified"
 
-    # Full verified evidence selects INT8.
+    # Verified internal flag (set only after full 5-fold cryptographic check) selects INT8.
     res_ok = evaluate_int8_parity_gate(
         z_f,
         z_f.copy(),
@@ -239,7 +239,7 @@ def test_parity_gate_fail_closed_provenance_and_disk_manifest(tmp_path: Path) ->
         head_check_result={"passed": True},
         temp_int8=1.0,
         policy_int8=pol,
-        runtime_oof_provenance={"verified": True, "split": "train_fit", "runtime": "onnx_int8"},
+        runtime_oof_verified=True,
     )
     assert res_ok["selected_runtime"] == "onnx_int8"
 

@@ -225,6 +225,69 @@ def _cmd_verify_candidate(args: argparse.Namespace) -> int:
     return 0 if report.get("status") == "GRAPH_SMOKE_VERIFIED" else 1
 
 
+def _cmd_prefreeze_stage(args: argparse.Namespace) -> int:
+    """Validate and stage pre-freeze manifest/inventory WITHOUT requiring a final freeze tag."""
+    for attr, flag in (("out_dir", "--out-dir"),):
+        if getattr(args, attr, None) is None:
+            print(json.dumps({"status": "BLOCKED", "reason": f"missing {flag}"}), file=sys.stderr)
+            return 2
+    out_dir = Path(args.out_dir).resolve()
+    if not out_dir.is_dir():
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": "out_dir_must_be_existing_staged_bundle_directory",
+                }
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    if __package__ in (None, ""):
+        from bundle_manifest import verify_root_artifact_manifest
+    else:
+        from .bundle_manifest import verify_root_artifact_manifest
+    man_path = out_dir / "MANIFEST.prefreeze.sha256"
+    if not man_path.is_file():
+        man_path = out_dir / "MANIFEST.sha256"
+    if not man_path.is_file():
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": "missing MANIFEST.prefreeze.sha256 or MANIFEST.sha256 in --out-dir",
+                }
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        res = verify_root_artifact_manifest(
+            man_path,
+            out_dir,
+            include_reports=bool(args.require_full_reports),
+        )
+    except Exception as exc:
+        print(
+            json.dumps({"status": "BLOCKED", "reason": str(exc), "error_type": type(exc).__name__}),
+            file=sys.stderr,
+        )
+        return 2
+    print(
+        json.dumps(
+            {
+                "status": "PREFREEZE_BUNDLE_VERIFIED",
+                "activation": False,
+                "freeze_tag_required": False,
+                "test_eval_count": 0,
+                **res,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def _cmd_production(args: argparse.Namespace) -> int:
     check = _inspect_evidence_files(args)
     missing = list(check["missing"])
@@ -310,10 +373,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Run isolated synthetic two-model illustrative bundle rehearsal.",
     )
     mode.add_argument(
+        "--prefreeze-stage",
+        action="store_true",
+        help="Verify non-activating pre-freeze bundle manifest (no freeze tag required).",
+    )
+    mode.add_argument(
         "--production",
         action="store_true",
         help="Fail-closed production activation check (requires trusted freeze record).",
     )
+    parser.add_argument("--require-full-reports", action="store_true", default=False)
     parser.add_argument("--models", type=str, default="baseline,tuned")
     parser.add_argument("--gate-split", type=str, default="val", choices=("val",))
     parser.add_argument("--out-dir", type=Path, default=None)
@@ -344,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_illustrative_e2e(args)
     if args.verify_candidate:
         return _cmd_verify_candidate(args)
+    if args.prefreeze_stage:
+        return _cmd_prefreeze_stage(args)
     if args.dry_run:
         return _cmd_dry_run(args)
     return _cmd_production(args)

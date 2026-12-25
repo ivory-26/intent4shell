@@ -323,11 +323,7 @@ def stage_and_finalize(
                 policy_fp32=policy_fp32,
                 temp_fp32=temp_fp32,
                 head_check_result={"passed": int8_head_ok},
-                runtime_oof_provenance=(
-                    {"verified": True, "split": "train_fit", "runtime": "onnx_int8"}
-                    if rt_ok
-                    else None
-                ),
+                runtime_oof_verified=bool(rt_ok),
                 temp_int8=temp_int8,
                 policy_int8=policy_int8,
                 runtime_override=runtime_override,
