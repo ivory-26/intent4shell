@@ -52,7 +52,7 @@ export function BulletSignalRail({ response, policy }: BulletSignalRailProps) {
   const entropyBreached = entropyMax != null && signals.entropy_norm > entropyMax;
   const energyBreached = signals.oos_flagged;
   const conflictP1Decider =
-    signals.cross_queue_conflict && !energyBreached && p1BelowAssist && riskTier !== "HIGH";
+    signals.cross_queue_conflict && !energyBreached && p1BelowAssist;
 
   // Determine which single signal decided the active verdict (only breached/alert verdicts color a rail)
   let decidingId: string | null = null;
