@@ -90,6 +90,7 @@ def _inspect_payload_metadata(ckpt_path: Path, torch_mod: Any) -> dict[str, Any]
     for key in (
         "epoch",
         "best_epoch",
+        "global_step",
         "run_key",
         "fold",
         "config_hash",
@@ -101,6 +102,13 @@ def _inspect_payload_metadata(ckpt_path: Path, torch_mod: Any) -> dict[str, Any]
             val = payload[key]
             if isinstance(val, (str, int, float, bool)) or val is None:
                 meta[key] = val
+    prov = payload.get("provenance_hashes")
+    if isinstance(prov, Mapping):
+        meta["provenance_hashes"] = {
+            str(k): v
+            for k, v in prov.items()
+            if isinstance(v, (str, int, float, bool)) or v is None
+        }
     return meta
 
 
@@ -189,22 +197,24 @@ def verify_fp32_candidate(
     import torch
 
     payload_meta = _inspect_payload_metadata(verified["checkpoint_path"], torch)
-    # Verify embedded payload metadata when present against approved identity.
-    if payload_meta.get("run_key") is not None and payload_meta["run_key"] != approved["run_key"]:
-        raise CandidateVerificationError(
-            f"Checkpoint payload run_key mismatch: {payload_meta['run_key']!r} != {approved['run_key']!r}."
-        )
-    if payload_meta.get("fold") is not None and payload_meta["fold"] != approved["fold"]:
-        raise CandidateVerificationError(
-            f"Checkpoint payload fold mismatch: {payload_meta['fold']!r} != {approved['fold']!r}."
-        )
-    if payload_meta.get("config_hash") is not None and payload_meta["config_hash"] != config_sha256:
-        raise CandidateVerificationError("Checkpoint payload config_hash mismatch.")
-    if (
-        payload_meta.get("split_manifest_sha256") is not None
-        and payload_meta["split_manifest_sha256"] != split_sha
+    nested_prov = payload_meta.get("provenance_hashes") or {}
+    # Verify embedded top-level AND nested provenance_hashes metadata when present.
+    for key, expected_val in (
+        ("run_key", approved["run_key"]),
+        ("fold", approved["fold"]),
+        ("config_hash", config_sha256),
+        ("split_manifest_sha256", split_sha),
     ):
-        raise CandidateVerificationError("Checkpoint payload split_manifest_sha256 mismatch.")
+        top_val = payload_meta.get(key)
+        nest_val = nested_prov.get(key) if isinstance(nested_prov, Mapping) else None
+        if top_val is not None and top_val != expected_val:
+            raise CandidateVerificationError(
+                f"Checkpoint payload {key} mismatch: {top_val!r} != {expected_val!r}."
+            )
+        if nest_val is not None and nest_val != expected_val:
+            raise CandidateVerificationError(
+                f"Checkpoint nested provenance_hashes.{key} mismatch: {nest_val!r} != {expected_val!r}."
+            )
 
     # Export the EXACT verified loaded instance to FP32 ONNX (no external callback allowed).
     if __package__ in (None, ""):
@@ -313,11 +323,12 @@ def verify_fp32_candidate(
         "status": "GRAPH_SMOKE_VERIFIED" if all_within_tol else "BLOCKED_NUMERICAL_MISMATCH",
         "mode": "fp32_candidate_graph_smoke",
         "activation": False,
-        "provenance": "synthetic_smoke",
+        "provenance": "illustrative",
         "canonical_active_model_written": False,
         "measured_validation_metrics": None,
         "int8_eligible": None,
         "serving_ready": False,
+        "opset_version": int(opset_version),
         "verified_at": datetime.now(UTC).isoformat(),
         "role": approved["model_name"],
         "model_version": model_version,
