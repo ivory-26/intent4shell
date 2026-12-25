@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.1.0",
+  "contract_version": "1.1.0",
+  "plan_id": "intentfit-issue4-prospective-v1",
+  "status": "frozen_before_scoring",
+  "target_models": {
+    "baseline": {
+      "rung": 0,
+      "config": "ml/configs/rung0_vanilla.yaml",
+      "selected_ls": null,
+      "note": "Vanilla DistilBERT fine-tune; 5 folds, 3 epochs, seed 42, fixed_final epoch 3."
+    },
+    "tuned": {
+      "rung": 3,
+      "config": "ml/configs/rung3_classweight.yaml",
+      "selected_ls": 0.05,
+      "note": "Leading Issue #3 candidate (R3 class-weighted + R-Drop + LLRD + LS 0.05); 5 folds, 3 epochs, seed 42, fixed_final epoch 3."
+    },
+    "excluded_from_issue4_training": [
+      "rung1",
+      "rung2_rdrop",
+      "rung4_aug",
+      "rung5_supcon",
+      "5_epoch",
+      "onnx_export"
+    ]
+  },
+  "soup_selection": {
+    "provenance": "proposed_default_within_d4_d20",
+    "candidates": ["best_single", "uniform_soup", "greedy_soup"],
+    "selection_split": "val",
+    "selection_purpose_single": "fold_selection",
+    "selection_purpose_soup": "soup_selection",
+    "primary_metric": "accuracy_top1",
+    "single_tie_break": ["accuracy_top1_desc", "raw_nll_asc", "fold_index_asc"],
+    "bootstrap_resamples": 10000,
+    "bootstrap_seed": 42,
+    "require_ci_lower_gt_zero": true,
+    "require_ece_non_regression": true,
+    "ece_definition": "15_bin_equal_width_raw_t1",
+    "soup_tie_break": ["accuracy_top1_desc", "raw_ece_asc", "prefer_uniform"],
+    "calibration_eligibility_rule": "D4/D20/ADR-0016: calibration row IDs must be strictly disjoint from union of all contributing training IDs and member selection IDs; 4-of-5 LOFO soup is benchmark-only and never eligible for policy fitting.",
+    "fallback_when_nested_soup_unavailable": "eligible_best_single_fold"
+  },
+  "calibration_and_energy": {
+    "provenance": "project_requirement",
+    "temperature_bounds": [0.05, 20.0],
+    "temperature_fallback_on_flat": 1.0,
+    "energy_temperature": 1.0,
+    "energy_quantile": 0.95,
+    "energy_quantile_method": "linear",
+    "energy_sweep_quantiles": [0.90, 0.92, 0.95, 0.97, 0.99],
+    "oos_comparison_operator": "strict_gt"
+  },
+  "policy_and_cmto": {
+    "provenance": "proposed_default_within_d5_d9",
+    "cost_tier_source": "true_queue",
+    "threshold_tier_source": "predicted_top1_queue",
+    "cost_defaults": {
+      "wrong_auto_route": {"HIGH": 10.0, "MEDIUM": 3.0, "LOW": 1.0},
+      "missed_oos_auto_route": 8.0,
+      "unnecessary_agent_assist": 0.5,
+      "unnecessary_human_escalate": 1.0
+    },
+    "cost_sensitivity_multipliers": [0.5, 1.0, 2.0, 5.0],
+    "cost_sensitivity_sidecar_multipliers": [0.2],
+    "primary_accounting": "queue_level_all_reviews_charged_in_optimizer_correct_only_in_counterfactual_attribution",
+    "cross_queue_check": {
+      "enabled": true,
+      "max_margin_for_dual_intent_flag": 0.10,
+      "escalate_if_either_queue_high_risk": true
+    },
+    "grids": {
+      "auto_min_p1": [0.40, 0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.925, 0.95, 0.975, 0.99, 1.0],
+      "auto_min_margin": [0.0, 0.025, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.65, 0.80, 1.0],
+      "auto_max_entropy": [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.70, 0.85, 1.0],
+      "assist_min_p1": [0.10, 0.20, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.70, 0.80, 0.90]
+    },
+    "tie_delta_cost_units": 0.005,
+    "tie_rule": "admissible set has mean_cost <= global_min_cost + 0.005; then prefer higher auto coverage, lower mean_cost, fewer true-HIGH wrong autos, then lexicographic thresholds.",
+    "max_sweeps_per_start": 10,
+    "tier_order": ["HIGH", "MEDIUM", "LOW"],
+    "nested_cv_outer_folds": 5,
+    "nested_cv_inner_folds": 5,
+    "nested_cv_seed": 42,
+    "bootstrap_stability_resamples": 200,
+    "bootstrap_stability_seed": 42,
+    "paired_delta_resamples": 10000,
+    "paired_delta_seed": 42,
+    "reported_oof_metrics_tier_convention": "outer_pooled_by_predicted_tier_with_true_tier_harm",
+    "bayes_diagnostic_only": true,
+    "bayes_q_oos": 0.0
+  },
+  "nl_dw_audit": {
+    "provenance": "proposed_default_within_d7_adr0007",
+    "ranking_source": "clean_r3_oof_raw_t1_unweighted_unsmoothed_nll",
+    "normalization": "per_class_population_sd_zscore_zero_for_constant",
+    "sort_order": ["z_desc", "raw_loss_desc", "sample_id_asc"],
+    "review_count": 91,
+    "review_fraction_formula": "ceil(0.01 * 9003) / 9003",
+    "allowed_human_decisions": ["KEEP_HARD", "AMBIGUOUS", "SUSPECT_MISLABEL"],
+    "treatment_downweight_multiplier": 0.4,
+    "treatment_primary_metric": "val_macro_f1_delta_treatment_minus_control",
+    "treatment_requires_separate_compute_and_owner_alignment": true,
+    "audit_only_status_when_no_mislabels": "audited_no_downweighting"
+  },
+  "owner_reconciliation_items": [
+    "Issue 4 legacy text mentions LOFO-soup OOF; D4/D20/ADR-0016 govern (single-model fallback unless nested cross-fitted calibration is authorized and executed).",
+    "Confirm ADR-0007 audit-only outcome (audited_no_downweighting) when human review finds no convincing mislabels.",
+    "Confirm R0 baseline checkpoint identity for downstream Issue 6 export (historical full R0 vs Issue 4 fold R0)."
+  ]
+}
