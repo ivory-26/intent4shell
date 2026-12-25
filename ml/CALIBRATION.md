@@ -58,6 +58,18 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 | `wrong_auto_x2` | 0.3979 | 0.3601 |
 | `wrong_auto_x5` | 0.6918 | 0.7320 |
 
+### Component-Wise One-at-a-Time Cost Sensitivity (Primary Total Cost)
+
+| Component | Scope | R0 x0.2 | R0 x0.5 | R0 x1 | R0 x2 | R0 x5 | R3 x0.2 | R3 x0.5 | R3 x1 | R3 x2 | R3 x5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `wrong_auto_route.HIGH` | ID OOF | 2404.5 | 2515.5 | 2700.5 | 3070.5 | 4180.5 | 1630.0 | 1816.0 | 2126.0 | 2746.0 | 4606.0 |
+| `wrong_auto_route.MEDIUM` | ID OOF | 2383.7 | 2502.5 | 2700.5 | 3096.5 | 4284.5 | 1773.2 | 1905.5 | 2126.0 | 2567.0 | 3890.0 |
+| `wrong_auto_route.LOW` | ID OOF | 2607.7 | 2642.5 | 2700.5 | 2816.5 | 3164.5 | 2082.0 | 2098.5 | 2126.0 | 2181.0 | 2346.0 |
+| `unnecessary_agent_assist` | ID OOF | 1695.3 | 2072.2 | 2700.5 | 3957.0 | 7726.5 | 1731.6 | 1879.5 | 2126.0 | 2619.0 | 4098.0 |
+| `unnecessary_human_escalate` | ID OOF | 2250.9 | 2419.5 | 2700.5 | 3262.5 | 4948.5 | 1712.4 | 1867.5 | 2126.0 | 2643.0 | 4194.0 |
+
+- `missed_oos_auto_route` (OOS-only scope): **`unmeasured_awaiting_probe_eval`** (no OOS rows enter the ID OOF objective).
+
 | Quantile | R0 threshold | R0 ID flag rate | R3 threshold | R3 ID flag rate |
 |---|---:|---:|---:|---:|
 | `0.90` | -4.1840 | 0.1001 | -4.1430 | 0.1001 |
@@ -75,7 +87,7 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 
 - Baseline (`R0`): fold `0`, `val` raw acc `0.7080`, SHA-256 `5a316e8a956f2366189fb8f403aed15b27d3323f70f2ddf8cf8c6f28234b7e9e`
 - Tuned (`R3`, LS `0.05`): fold `1`, `val` raw acc `0.8110`, SHA-256 `a9d758594e0524c30d7d1ce2bd82f881fd75725689fdd8094915b40aeaa4974b`
-- Selection confirmation: Confirmed by repository owner for export-verification scope only (not merge, activation, or release freeze).
+- Selection confirmation: Confirmed by maintainer (`ivory-26`) for Issue #6 export-verification scope only ([PR #50 comment 8062988278](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8062988278); standing confirmation [comment 8071545419](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8071545419)). Not merge, activation, deployment, or release freeze.
 
 ## Bayes Expected-Cost Diagnostic (`diagnostic_only=true`)
 
@@ -98,17 +110,18 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 - Audit report SHA-256: `1ce63558ea0126ef0fff301aed63772aaacdd76f7cd506fcc9d4abe49713efc3`
 - Aggregate decisions: `KEEP_HARD=49`, `AMBIGUOUS=24`, `SUSPECT_MISLABEL=18` (targeted top-1% audit: `18/91` = `19.78%` reviewed; `18/9003` = `0.20%` of `train_fit`; not a dataset-wide error rate and not confirmed errors).
 - Suspect profile: `16` distinct true intents, `18` unique true-to-predicted pairs (no repeated pair cluster), risk tiers `HIGH=5`, `MEDIUM=4`, `LOW=9`.
-- Decision rationale: Human review of 91 high-loss train_fit examples identified 49 hard examples, 24 ambiguous examples and 18 suspected mislabels across 16 true intents. The suspected cases remain unconfirmed, with no repeated true-to-predicted intent pair. The existing training weights were retained to preserve the evaluated pipeline. No treatment experiment was conducted, and no treatment benefit or degradation is claimed. Classification decisions were human-provided, with AI-assisted rationales independently reviewed by a second human reviewer.
+- Decision rationale: Maintainer-approved deviation under ADR-0007 ([PR #50 comment 8071545419](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8071545419)), exercising the `treatment_requires_separate_compute_and_owner_alignment` branch in `ml/configs/issue4_plan.json` (owner alignment granted in writing; no treatment compute allocated). This is NOT the default 'no convincing mislabels' audit-only outcome and is NOT a claim that zero mislabels exist. The 18 suspected cases (0.20% of `train_fit`; no repeated true-to-predicted pair cluster) remain unconfirmed and at full weight to avoid introducing an uncalibrated late recipe change. No treatment experiment was conducted, and no treatment benefit or degradation is claimed.
 - Provenance: Classification decisions were provided by the original human reviewer; PII-free rationales were AI-assisted drafts independently reviewed and confirmed by a second human reviewer.
 - Treatment experiment: `not_run` (no weights applied; no treatment benefit or degradation claimed).
 - Privacy note: `noisy_train_audit.json` remains local/gitignored and is not published as a Release asset without separate privacy review.
 
 ## Known Limitations & Unresolved Release Decisions
 
-- Proposed disposition `audited_no_downweighting` awaits maintainer confirmation; not a release or deployment approval.
-- R3 operating policy predicted-HIGH precision (`96.89%`) remains below the `99%` target; no waiver has been granted.
+- NL-DW `audited_no_downweighting` is an explicit maintainer-approved deviation ([PR #50 comment 8071545419](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8071545419)) — not the default 'no convincing mislabels' outcome and not a claim of zero mislabels.
+- R3 operating policy predicted-HIGH precision (`96.89%`) remains below the `99%` target; reporting approach confirmed by maintainer ([PR #50 comment 8071545419](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8071545419)), target not waived, no alternative thresholds adopted.
 - Official BANKING77 `test` split (3,080 rows) and `probe_eval` remain sealed (`test_eval_count = 0`).
 - No downweighting treatment experiment was run; no treatment benefit or degradation is claimed.
+- Component-wise `missed_oos_auto_route` sensitivity remains `unmeasured_awaiting_probe_eval` until post-freeze OOS scoring.
 - The precomputed selection summaries contain empty `greedy_trace: []` arrays; both original Kaggle `soup_trace.json` files preserve all five member-selection steps (R0 retained `[0]`; R3 retained `[1, 0]`).
 
 ## Artifact Digests

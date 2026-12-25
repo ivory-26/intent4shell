@@ -1,6 +1,6 @@
 # Checkpoint selection for baseline and tuned routing
 
-**Decision requested** — Confirm R0 fold 0 as the baseline and R3 fold 1 as the tuned checkpoint for the next export stage. The checkpoint hashes below identify the proposed files. The selection is provisional until the maintainer confirms it.
+**Confirmed by maintainer (`ivory-26`) for export-verification scope only** — R0 fold 0 (baseline) and R3 fold 1 (tuned) were confirmed in [PR #50 comment 8062988278](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8062988278) (standing confirmation recorded in [PR #50 comment 8071545419](https://github.com/ivory-26/intent4shell/pull/50#issuecomment-8071545419)). This authorizes Issue #6 export verification only — **not** merge, production activation, deployment, release freeze, or closing Issue #4.
 
 ## Why these folds
 
@@ -90,7 +90,7 @@ Both measured v1.1.0 policies use `fit_source=oof`, `fit_split=train_fit`, raw e
 | Tuned | MEDIUM | 0.4 | 0.0 | 0.3 | 0.1 |
 | Tuned | LOW | 0.4 | 0.0 | 0.3 | 0.1 |
 
-The [backend loader](../backend/app/inference.py) expects separate files under `artifacts/policy/` for baseline and tuned. The proposed mapping preserves that separation. In the measured outer-CV results, R3 predicted-HIGH auto-route precision was 96.89%, below the 99% target. Confirming checkpoint identities leaves routing safety and deployment approval open.
+The [backend loader](../backend/app/inference.py) expects separate files under `artifacts/policy/` for baseline and tuned. The confirmed mapping preserves that separation. In the measured outer-CV results, R3 predicted-HIGH auto-route precision was 96.89%, below the 99% target. Confirming checkpoint identities for export verification leaves routing safety, release freeze, and deployment approval open.
 
 ## Export checks still pending
 
