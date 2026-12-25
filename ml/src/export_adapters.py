@@ -40,6 +40,18 @@ def force_offline_cpu_env() -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 
+def _safe_torch_load_cpu(ckpt_path: Path, torch_mod: Any) -> Any:
+    """Load training checkpoint on CPU with weights_only=True + narrow NumPy RNG allowlist.
+
+    Supports real save_atomic_epoch_checkpoint + capture_rng_states payloads (which store
+    NumPy uint32 RNG arrays) without disabling safe unpickling globally.
+    """
+    ma = getattr(np, "_core", getattr(np, "core", None)).multiarray
+    safe_types = [ma._reconstruct, np.ndarray, np.dtype, type(np.dtype("uint32"))]
+    with torch_mod.serialization.safe_globals(safe_types):
+        return torch_mod.load(ckpt_path, map_location="cpu", weights_only=True)
+
+
 def load_approved_distilbert_cpu(
     *,
     descriptor: Mapping[str, Any],
@@ -91,7 +103,7 @@ def load_approved_distilbert_cpu(
         )
     tokenizer = AutoTokenizer.from_pretrained(str(verified["tokenizer_dir"]), local_files_only=True)
     model = DistilBertForSequenceClassification(cfg)
-    payload = torch.load(verified["checkpoint_path"], map_location="cpu", weights_only=True)
+    payload = _safe_torch_load_cpu(verified["checkpoint_path"], torch)
     state_dict = (
         payload["model_state_dict"]
         if isinstance(payload, Mapping) and "model_state_dict" in payload

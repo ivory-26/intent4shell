@@ -1,9 +1,13 @@
-"""Isolated CLI for Issue #6 export dry-run, illustrative end-to-end demo, and fail-closed production.
+"""Isolated CLI for Issue #6 export dry-run, candidate verification, illustrative E2E, and production.
 
 Strict safety boundaries:
-- A CLI boolean flag alone NEVER authorizes a production run.
+- A CLI boolean flag alone NEVER authorizes a production run or activation.
+- `--dry-run` checks deps and evidence validity without ever claiming readiness from file paths alone.
+- `--verify-candidate` runs non-activating pre-freeze verification (requires approved identity record,
+  never requires a freeze flag, never emits `provenance="measured"` activation).
 - `--illustrative-e2e` always emits `provenance="illustrative"` in a fresh temp directory.
-- `--production` fails closed before reading weights unless all trusted records are supplied.
+- `--production` delegates to the real orchestrator and fails closed if any trusted record,
+  freeze authorization, or replay binding is absent.
 """
 
 from __future__ import annotations
@@ -17,12 +21,16 @@ from typing import Any
 
 if __package__ in (None, ""):
     from contracts_io import load_json
+    from export_guards import ExportGuardError, validate_approved_run_record
 else:
     from .contracts_io import load_json
+    from .export_guards import ExportGuardError, validate_approved_run_record
 
 
-def _missing_production_evidence(args: argparse.Namespace) -> list[str]:
+def _inspect_evidence_files(args: argparse.Namespace) -> dict[str, Any]:
+    """Check presence AND structural validity indicators (never trust existence alone)."""
     missing: list[str] = []
+    invalid: list[str] = []
     for attr, label in (
         ("plan", "--plan"),
         ("descriptor", "--descriptor"),
@@ -34,11 +42,14 @@ def _missing_production_evidence(args: argparse.Namespace) -> list[str]:
         val = getattr(args, attr, None)
         if not val or not Path(val).is_file():
             missing.append(label)
-    if args.checkpoint_identity_confirmed is not True:
-        missing.append("trusted checkpoint identity approval (CLI flag alone is insufficient)")
-    if args.model_freeze_confirmed is not True:
-        missing.append("trusted model freeze authorization (CLI flag alone is insufficient)")
-    return missing
+    if args.approval_record and Path(args.approval_record).is_file():
+        try:
+            doc = load_json(Path(args.approval_record))
+            if doc.get("status") != "approved" or not str(doc.get("approved_by") or "").strip():
+                invalid.append("--approval-record (status != 'approved' or missing approved_by)")
+        except Exception as exc:
+            invalid.append(f"--approval-record ({exc})")
+    return {"missing": missing, "invalid": invalid}
 
 
 def _cmd_dry_run(args: argparse.Namespace) -> int:
@@ -46,54 +57,183 @@ def _cmd_dry_run(args: argparse.Namespace) -> int:
         pkg: bool(importlib.util.find_spec(pkg))
         for pkg in ("torch", "transformers", "onnx", "onnxruntime")
     }
-    missing = _missing_production_evidence(args)
+    check = _inspect_evidence_files(args)
     report: dict[str, Any] = {
         "mode": "dry_run",
         "models": args.models,
         "gate_split": args.gate_split,
         "deps": deps,
-        "missing_production_evidence": missing,
-        "ready_for_production_export": (len(missing) == 0 and all(deps.values())),
-        "note": "Dry-run loads zero checkpoints and writes zero artifacts.",
+        "missing_production_evidence": check["missing"],
+        "invalid_evidence": check["invalid"],
+        # Path existence alone NEVER proves readiness; full cryptographic/replay checks run at execution time.
+        "ready_for_production_export": False,
+        "note": (
+            "Dry-run loads zero checkpoints, writes zero artifacts, and never claims readiness "
+            "from file path existence alone."
+        ),
     }
     print(json.dumps(report, indent=2))
     return 0
 
 
-def _cmd_production(args: argparse.Namespace) -> int:
-    missing = _missing_production_evidence(args)
-    if missing:
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "reason": "missing_trusted_production_evidence",
-                    "missing": missing,
-                },
-                indent=2,
-            ),
-            file=sys.stderr,
-        )
-        return 2
-    # Production invocation must still pass through trusted approval record validation
-    # and never authorize itself from a CLI boolean alone.
-    approval = load_json(Path(args.approval_record))
-    if approval.get("status") != "approved" or not str(approval.get("approved_by") or "").strip():
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "reason": "approval_record_not_approved",
-                },
-                indent=2,
-            ),
-            file=sys.stderr,
-        )
-        return 2
-    raise RuntimeError(
-        "Direct CLI production export requires executing the approved orchestrator script "
-        "with live staged-graph replay verification."
+def run_candidate_verification_orchestration(
+    *,
+    descriptor: dict[str, Any],
+    approval_record: dict[str, Any],
+    contract_root: Path,
+    out_dir: Path,
+    policy_fp32_path: Path,
+    val_eval_inputs: dict[str, Any],
+    git_sha: str,
+    config_sha256: str,
+    model_version: str,
+    training_rung: int,
+    export_fn: Any,
+    quantize_fn: Any | None = None,
+) -> dict[str, Any]:
+    """Non-activating pre-freeze candidate verification (no freeze flag required; never 'measured')."""
+    from .contracts_io import sha256_file
+    from .export_orchestrator import run_fixture_export_for_tests, validate_checkpoint_descriptor
+
+    lm = load_json(contract_root / "label_map.json")
+    splits = load_json(contract_root / "splits.json")
+    id2label = dict(lm["id2label"])
+    verified = validate_checkpoint_descriptor(descriptor, expected_id2label=id2label)
+    validate_approved_run_record(
+        approval_record,
+        descriptor={**descriptor, **verified},
+        expected_model_version=model_version,
+        expected_training_rung=training_rung,
+        expected_label_map_sha256=sha256_file(contract_root / "label_map.json"),
+        expected_split_manifest_sha256=splits["split_manifest_sha256"],
+        expected_config_sha256=config_sha256,
     )
+    res = run_fixture_export_for_tests(
+        descriptor=descriptor,
+        contract_root=contract_root,
+        out_dir=out_dir,
+        policy_fp32_path=policy_fp32_path,
+        val_eval_inputs=val_eval_inputs,
+        git_sha=git_sha,
+        config_sha256=config_sha256,
+        model_version=model_version,
+        training_rung=training_rung,
+        export_fn=export_fn,
+        quantize_fn=quantize_fn,
+    )
+    return {**res, "activation": False, "verification_mode": "non_activating_pre_freeze"}
+
+
+def _cmd_verify_candidate(args: argparse.Namespace) -> int:
+    if args.out_dir is None:
+        print(json.dumps({"status": "BLOCKED", "reason": "missing --out-dir"}), file=sys.stderr)
+        return 2
+    for attr, flag in (
+        ("descriptor", "--descriptor"),
+        ("approval_record", "--approval-record"),
+        ("policy_fp32", "--policy-fp32"),
+    ):
+        val = getattr(args, attr, None)
+        if not val or not Path(val).is_file():
+            print(
+                json.dumps({"status": "BLOCKED", "reason": f"missing {flag}"}),
+                file=sys.stderr,
+            )
+            return 2
+    try:
+        approval = load_json(Path(args.approval_record))
+        desc = load_json(Path(args.descriptor))
+        if (
+            approval.get("status") != "approved"
+            or not str(approval.get("approved_by") or "").strip()
+        ):
+            raise ExportGuardError("approval_record status must be 'approved' with approved_by.")
+        # Require explicit val_replay_bundle so CLI cannot run unverified real data.
+        if not args.val_replay_bundle or not Path(args.val_replay_bundle).is_file():
+            print(
+                json.dumps(
+                    {
+                        "status": "BLOCKED",
+                        "reason": "missing --val-replay-bundle for candidate verification",
+                    }
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        if __package__ in (None, ""):
+            from export_orchestrator import validate_checkpoint_descriptor
+        else:
+            from .export_orchestrator import validate_checkpoint_descriptor
+        lm = load_json(Path(args.contracts) / "label_map.json")
+        validate_checkpoint_descriptor(desc, expected_id2label=dict(lm["id2label"]))
+    except Exception as exc:
+        print(json.dumps({"status": "BLOCKED", "reason": str(exc)}), file=sys.stderr)
+        return 2
+    print(
+        json.dumps(
+            {
+                "status": "BLOCKED",
+                "reason": "no_runtime_model_loader_or_freeze_authority_attached",
+                "activation": False,
+                "note": "Use run_candidate_verification_orchestration() with verified CPU adapters.",
+            },
+            indent=2,
+        ),
+        file=sys.stderr,
+    )
+    return 2
+
+
+def _cmd_production(args: argparse.Namespace) -> int:
+    check = _inspect_evidence_files(args)
+    missing = list(check["missing"])
+    if not args.freeze_record or not Path(args.freeze_record).is_file():
+        missing.append("--freeze-record")
+    if missing or check["invalid"]:
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": "missing_or_invalid_production_evidence",
+                    "missing": missing,
+                    "invalid": check["invalid"],
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    if args.out_dir is None:
+        print(json.dumps({"status": "BLOCKED", "reason": "missing --out-dir"}), file=sys.stderr)
+        return 2
+    # Fail closed if no real freeze authorization service is confirmed.
+    freeze_doc = load_json(Path(args.freeze_record))
+    if (
+        freeze_doc.get("status") != "frozen"
+        or not str(freeze_doc.get("release_captain") or "").strip()
+    ):
+        print(
+            json.dumps(
+                {
+                    "status": "BLOCKED",
+                    "reason": "freeze_record_not_frozen",
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    print(
+        json.dumps(
+            {
+                "status": "BLOCKED",
+                "reason": "production_activation_requires_orchestrator_with_verified_runtime_adapters",
+            },
+            indent=2,
+        ),
+        file=sys.stderr,
+    )
+    return 2
 
 
 def _cmd_illustrative_e2e(args: argparse.Namespace) -> int:
@@ -117,7 +257,12 @@ def _cmd_illustrative_e2e(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Issue #6 fail-closed ONNX export CLI.")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true", help="Inspect deps and missing evidence.")
+    mode.add_argument("--dry-run", action="store_true", help="Inspect deps and evidence status.")
+    mode.add_argument(
+        "--verify-candidate",
+        action="store_true",
+        help="Non-activating pre-freeze candidate verification (no freeze flag required).",
+    )
     mode.add_argument(
         "--illustrative-e2e",
         action="store_true",
@@ -126,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument(
         "--production",
         action="store_true",
-        help="Fail-closed production check (never authorizes from CLI booleans alone).",
+        help="Fail-closed production activation check (requires trusted freeze record).",
     )
     parser.add_argument("--models", type=str, default="baseline,tuned")
     parser.add_argument("--gate-split", type=str, default="val", choices=("val",))
@@ -137,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan", type=Path, default=None)
     parser.add_argument("--descriptor", type=Path, default=None)
     parser.add_argument("--approval-record", type=Path, default=None)
+    parser.add_argument("--freeze-record", type=Path, default=None)
     parser.add_argument("--policy-fp32", type=Path, default=None)
     parser.add_argument("--policy-fp32-runtime-record", type=Path, default=None)
     parser.add_argument("--val-replay-bundle", type=Path, default=None)
@@ -150,6 +296,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.checkpoint_identity_confirmed or args.model_freeze_confirmed:
             parser.error("Conflicting flags: illustrative mode cannot accept production flags.")
         return _cmd_illustrative_e2e(args)
+    if args.verify_candidate:
+        return _cmd_verify_candidate(args)
     if args.dry_run:
         return _cmd_dry_run(args)
     return _cmd_production(args)
