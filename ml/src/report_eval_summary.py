@@ -17,12 +17,24 @@ from sklearn.metrics import f1_score
 
 if __package__ in (None, ""):
     from contracts_io import CONTRACT_VERSION, atomic_write_text, sha256_json
+    from eval_bootstrap import (
+        compute_paired_bootstrap_deltas,
+        discrete_prefix_risk_coverage,
+        validate_paired_inputs,
+        validate_sealed_eval_receipt,
+    )
     from eval_metrics import compute_ece_equal_width, exact_mcnemar_test, softmax_fp64
     from policy_core import TIERS, decide_vectorized, extract_signals
     from policy_eval import compute_request_costs
     from report_ablation import ReportValidationError, _validate_against_schema
 else:
     from .contracts_io import CONTRACT_VERSION, atomic_write_text, sha256_json
+    from .eval_bootstrap import (
+        compute_paired_bootstrap_deltas,
+        discrete_prefix_risk_coverage,
+        validate_paired_inputs,
+        validate_sealed_eval_receipt,
+    )
     from .eval_metrics import compute_ece_equal_width, exact_mcnemar_test, softmax_fp64
     from .policy_core import TIERS, decide_vectorized, extract_signals
     from .policy_eval import compute_request_costs
@@ -68,35 +80,8 @@ def _nll_and_brier(probs: np.ndarray, labels: np.ndarray) -> tuple[float, float]
 def _risk_coverage_curve(
     probs: np.ndarray, correct_q: np.ndarray, correct_i: np.ndarray
 ) -> dict[str, Any]:
-    conf = np.max(probs, axis=1)
-    order = np.argsort(-conf)
-    n = len(conf)
-    cov_list = np.linspace(0.1, 1.0, 10)
-    points: list[dict[str, Any]] = []
-    risks: list[float] = []
-    for frac in cov_list:
-        k = max(1, round(float(frac) * n))
-        sel = order[:k]
-        acc = float(np.mean(correct_i[sel]))
-        pq = float(np.mean(correct_q[sel]))
-        points.append(
-            {
-                "threshold": float(conf[sel[-1]]),
-                "coverage": k / n,
-                "accuracy": acc,
-                "precision_queue": pq,
-            }
-        )
-        risks.append(1.0 - acc)
-    aurc = float(np.mean(risks))
-    err_rate = 1.0 - float(np.mean(correct_i))
-    oracle = float(max(0.0, err_rate - (1.0 - err_rate) * 0.0))
-    return {
-        "points": points,
-        "aurc": aurc,
-        "e_aurc": max(0.0, aurc - oracle * 0.0),
-        "oracle_aurc": oracle,
-    }
+    """Delegate to exact discrete prefix AURC / oracle AURC / E-AURC over k=1..N."""
+    return discrete_prefix_risk_coverage(probs, correct_q, correct_i, max_display_points=10)
 
 
 def _evaluate_model_block(
@@ -221,19 +206,6 @@ def _evaluate_model_block(
     return block, cost, cost["per_request_primary"]
 
 
-def _paired_ci_diff(
-    a: np.ndarray, b: np.ndarray, *, n_resamples: int, seed: int
-) -> dict[str, float]:
-    """Paired bootstrap 95% CI for mean(b - a) = tuned_minus_baseline."""
-    diff = b - a
-    rng = np.random.default_rng(seed)
-    n = len(diff)
-    idx = rng.integers(0, n, size=(n_resamples, n))
-    means = np.mean(diff[idx], axis=1)
-    lo, hi = np.percentile(means, [2.5, 97.5])
-    return {"value": float(np.mean(diff)), "ci_low": float(lo), "ci_high": float(hi)}
-
-
 def _cost_mean_ci(vec: np.ndarray, *, n_resamples: int, seed: int) -> dict[str, float]:
     rng = np.random.default_rng(seed)
     n = len(vec)
@@ -241,12 +213,6 @@ def _cost_mean_ci(vec: np.ndarray, *, n_resamples: int, seed: int) -> dict[str, 
     means = np.mean(vec[idx], axis=1)
     lo, hi = np.percentile(means, [2.5, 97.5])
     return {"value": float(np.mean(vec)), "ci_low": float(lo), "ci_high": float(hi)}
-
-
-def _precision_at_cov(probs: np.ndarray, correct_q: np.ndarray, cov: float) -> float:
-    k = max(1, round(cov * len(correct_q)))
-    order = np.argsort(-np.max(probs, axis=1))[:k]
-    return float(np.mean(correct_q[order]))
 
 
 def build_eval_summary(
@@ -275,13 +241,19 @@ def build_eval_summary(
     runtime_baseline: str = "onnx_fp32",
     runtime_tuned: str = "onnx_fp32",
     n_resamples: int = 10000,
+    ids_tuned: Sequence[str] | None = None,
+    sealed_eval_receipt: Mapping[str, Any] | None = None,
+    expected_split_manifest_sha256: str | None = None,
+    expected_model_digests: Mapping[str, str] | None = None,
+    expected_policy_digests: Mapping[str, str] | None = None,
+    missed_oos_auto_route_counts: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Assemble and validate eval_summary.json (v1.1.0); never fabricates sealed-test counts."""
     if provenance not in ("measured", "projected", "illustrative"):
         raise ReportValidationError(f"Invalid provenance: {provenance!r}")
-    if provenance == "measured" and test_eval_count != 1:
+    if isinstance(test_eval_count, bool) or not isinstance(test_eval_count, int):
         raise ReportValidationError(
-            f"Measured final eval_summary requires test_eval_count==1, got {test_eval_count}."
+            f"test_eval_count must be an integer (bool rejected), got {test_eval_count!r}."
         )
     if provenance == "illustrative" and test_eval_count != 0:
         raise ReportValidationError(
@@ -300,13 +272,38 @@ def build_eval_summary(
     if missing_deps:
         raise ReportValidationError(f"Missing required eval_summary inputs: {missing_deps}")
 
-    y = np.asarray(labels, dtype=np.int64)
-    zb = np.asarray(logits_baseline, dtype=np.float64)
-    zt = np.asarray(logits_tuned, dtype=np.float64)
-    if len(ids) != len(y) or zb.shape != (len(y), EXPECTED_NUM_LABELS) or zt.shape != zb.shape:
-        raise ReportValidationError("Matched validation IDs, labels, and 77-wide logits required.")
-    if not (np.all(np.isfinite(zb)) and np.all(np.isfinite(zt))):
-        raise ReportValidationError("Non-finite logits in eval_summary inputs.")
+    try:
+        ids_clean, y, zb, zt = validate_paired_inputs(
+            ids=ids,
+            ids_tuned=ids_tuned,
+            labels=labels,
+            logits_baseline=logits_baseline,
+            logits_tuned=logits_tuned,
+            num_labels=EXPECTED_NUM_LABELS,
+        )
+    except ValueError as exc:
+        raise ReportValidationError(str(exc)) from exc
+
+    paired_ids_sha = sha256_json(ids_clean)
+    if provenance == "measured":
+        if test_eval_count != 1:
+            raise ReportValidationError(
+                f"Measured final eval_summary requires test_eval_count==1, got {test_eval_count}."
+            )
+        if split_meta.get("name") != "test":
+            raise ReportValidationError(
+                f"Measured headline eval_summary requires split name 'test', got {split_meta.get('name')!r}."
+            )
+        try:
+            validate_sealed_eval_receipt(
+                sealed_eval_receipt,
+                expected_split_manifest_sha256=expected_split_manifest_sha256,
+                expected_paired_ids_sha256=paired_ids_sha,
+                expected_model_digests=expected_model_digests,
+                expected_policy_digests=expected_policy_digests,
+            )
+        except ValueError as exc:
+            raise ReportValidationError(str(exc)) from exc
 
     b_blk, b_cost, b_vec = _evaluate_model_block(
         label="baseline",
@@ -329,25 +326,35 @@ def build_eval_summary(
 
     pb = softmax_fp64(zb, float(policy_baseline["calibration"]["temperature"]))
     pt = softmax_fp64(zt, float(policy_tuned["calibration"]["temperature"]))
-    cb = (np.argmax(pb, axis=1) == y).astype(np.float64)
-    ct = (np.argmax(pt, axis=1) == y).astype(np.float64)
-    cqb = (
-        queue_lookup["class_to_queue"][np.argmax(pb, axis=1)] == queue_lookup["class_to_queue"][y]
-    ).astype(np.float64)
-    cqt = (
-        queue_lookup["class_to_queue"][np.argmax(pt, axis=1)] == queue_lookup["class_to_queue"][y]
-    ).astype(np.float64)
     mc = exact_mcnemar_test(zb, zt, y)
 
-    def _cost_comp(c: Mapping[str, Any]) -> dict[str, Any]:
+    boot_deltas = compute_paired_bootstrap_deltas(
+        y=y,
+        probs_baseline=pb,
+        probs_tuned=pt,
+        cost_baseline=b_vec,
+        cost_tuned=t_vec,
+        class_to_queue=queue_lookup["class_to_queue"],
+        num_labels=EXPECTED_NUM_LABELS,
+        n_resamples=n_resamples,
+        seed=seed,
+    )
+
+    # Keep OOS missed-auto count explicit (0 only for pure ID split when not supplied for probe).
+    def _cost_comp(c: Mapping[str, Any], role: str) -> dict[str, Any]:
         counts = c["counts"]
         by_tier = {t: int(counts["wrong_auto_by_true_tier"][t]) for t in TIERS}
+        missed_oos = (
+            int(missed_oos_auto_route_counts[role])
+            if missed_oos_auto_route_counts and role in missed_oos_auto_route_counts
+            else 0
+        )
         return {
             "n": len(y),
             "auto_route_count": int(counts["n_auto"]),
             "wrong_auto_route_by_true_tier": by_tier,
             "wrong_auto_route_total": int(counts["wrong_auto_total"]),
-            "missed_oos_auto_route": 0,
+            "missed_oos_auto_route": missed_oos,
             "unnecessary_agent_assist": int(counts["n_assist"]),
             "unnecessary_human_escalate": int(counts["n_escalate"]),
         }
@@ -403,9 +410,6 @@ def build_eval_summary(
             }
         )
 
-    def _const_delta(val: float) -> dict[str, float]:
-        return {"value": val, "ci_low": val, "ci_high": val}
-
     doc: dict[str, Any] = {
         "schema_version": CONTRACT_VERSION,
         "contract_version": CONTRACT_VERSION,
@@ -414,7 +418,7 @@ def build_eval_summary(
         "split": {
             **dict(split_meta),
             "n": len(y),
-            "ids_sha256": sha256_json([str(x) for x in ids]),
+            "ids_sha256": paired_ids_sha,
         },
         "config_sha256": config_sha256,
         "seed": int(seed),
@@ -428,27 +432,9 @@ def build_eval_summary(
                 "n_resamples": n_resamples,
                 "seed": int(seed),
                 "ci_level": 0.95,
-                "method": "paired_percentile",
+                "method": "paired_percentile_shared_draws",
             },
-            "metrics": {
-                "accuracy_top1": _paired_ci_diff(cb, ct, n_resamples=n_resamples, seed=seed),
-                "macro_f1": _const_delta(
-                    t_blk["metrics"]["macro_f1"] - b_blk["metrics"]["macro_f1"]
-                ),
-                "ece15_calibrated": _const_delta(
-                    t_blk["metrics"]["ece15_calibrated"] - b_blk["metrics"]["ece15_calibrated"]
-                ),
-                "expected_cost": _paired_ci_diff(b_vec, t_vec, n_resamples=n_resamples, seed=seed),
-                "auto_route_precision_70": _const_delta(
-                    _precision_at_cov(pt, cqt, 0.7) - _precision_at_cov(pb, cqb, 0.7)
-                ),
-                "auto_route_precision_80": _const_delta(
-                    _precision_at_cov(pt, cqt, 0.8) - _precision_at_cov(pb, cqb, 0.8)
-                ),
-                "auto_route_precision_90": _const_delta(
-                    _precision_at_cov(pt, cqt, 0.9) - _precision_at_cov(pb, cqb, 0.9)
-                ),
-            },
+            "metrics": boot_deltas,
             "mcnemar": {
                 "statistic": None,
                 "p_value": mc["p_value_exact"],
@@ -461,9 +447,19 @@ def build_eval_summary(
         "cost": {
             "cost_tier_source": "true_queue",
             "cost_unit": "agent_touch",
-            "accounting": "primary_all_reviews_charged",
+            "accounting": "primary_all_reviews_charged_correct_only_separate",
+            "components_note": (
+                "Primary expected_cost charges all reviews (all_reviews_charged); "
+                f"correct-only counterfactual totals: baseline={b_cost['counterfactual_correct_only_cost_total']:.2f}, "
+                f"tuned={t_cost['counterfactual_correct_only_cost_total']:.2f}. "
+                "auto_route_precision_{70,80,90} deltas use confidence-ranked queue-precision proxy "
+                "(distinct from deployed 3-gate policy precision)."
+            ),
             "cost_matrix": dict(cm),
-            "cost_components": {"baseline": _cost_comp(b_cost), "tuned": _cost_comp(t_cost)},
+            "cost_components": {
+                "baseline": _cost_comp(b_cost, "baseline"),
+                "tuned": _cost_comp(t_cost, "tuned"),
+            },
             "expected_cost_per_message": {
                 "baseline": _cost_mean_ci(b_vec, n_resamples=n_resamples, seed=seed),
                 "tuned": _cost_mean_ci(t_vec, n_resamples=n_resamples, seed=seed),
