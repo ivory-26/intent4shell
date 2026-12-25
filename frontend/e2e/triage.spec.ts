@@ -95,7 +95,7 @@ async function mockTriageRoutes(page: import("@playwright/test").Page) {
 }
 
 test.describe("Triage Hero tab", () => {
-  test("desktop 1440x900: in-domain, OOD early-exit spur, and Compare Baseline diff with zero console errors", async ({
+  test("desktop 1440x900: in-domain, OOD early-exit spur, Compare Baseline diff, and Layer 2 audit with zero console errors", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -110,14 +110,17 @@ test.describe("Triage Hero tab", () => {
 
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Support Intent Triage" })).toBeVisible();
+    await expect(page.getByText("Live Pipeline Preview")).toBeVisible();
 
-    await page.getByRole("button", { name: /clear transfer delay/i }).click();
+    await page.getByRole("radio", { name: /clear transfer delay/i }).click();
+    await expect(page.getByText("Decision Signals")).toBeVisible();
+    await page.getByRole("button", { name: /inspect contract & trace/i }).click();
     await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
 
-    await page.getByRole("button", { name: /out of scope/i }).click();
+    await page.getByRole("radio", { name: /out of scope/i }).click();
     await expect(page.getByTestId("oos-early-exit-spur")).toBeVisible();
 
-    await page.getByRole("button", { name: /vanilla fine-tune/i }).click();
+    await page.getByRole("radio", { name: /vanilla fine-tune/i }).click();
     await expect(page.getByText("raw softmax (uncalibrated)")).toBeVisible();
     await expect(page.getByText("calibrated (T fit on OOF)")).toBeVisible();
 
@@ -140,7 +143,8 @@ test.describe("Triage Hero tab", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
 
     await expect(page.locator("h1")).toHaveCount(1);
-    await page.getByRole("button", { name: /clear transfer delay/i }).click();
+    await page.getByRole("radio", { name: /clear transfer delay/i }).click();
+    await page.getByRole("button", { name: /inspect contract & trace/i }).click();
     await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
 
     const overflow = await page.evaluate(
@@ -166,7 +170,8 @@ test.describe("Triage Hero tab", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
 
     await expect(page.locator("h1")).toHaveCount(1);
-    await page.getByRole("button", { name: /clear transfer delay/i }).click();
+    await page.getByRole("radio", { name: /clear transfer delay/i }).click();
+    await page.getByRole("button", { name: /inspect contract & trace/i }).click();
     await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
 
     const overflow = await page.evaluate(

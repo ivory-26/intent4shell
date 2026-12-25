@@ -54,7 +54,7 @@ test.describe("Landing & Overview page", () => {
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: /primary views/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveCount(0);
-    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toBeVisible();
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(2);
     await expect(page.getByText("Commit")).toBeVisible();
     await expect(page.getByText("Artifact")).toBeVisible();
 

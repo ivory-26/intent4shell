@@ -277,3 +277,5 @@ export interface ApiErrorBody {
 export interface ApiErrorEnvelope {
   error: ApiErrorBody;
 }
+
+export type { QueueMapData as QueueMap, QueueMapEntry } from "./policyMath";

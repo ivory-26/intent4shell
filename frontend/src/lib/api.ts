@@ -283,6 +283,12 @@ export async function getLabelMap(
   return fetchMockJson<LabelMapData>("label_map.json", options);
 }
 
+export async function getQueueMap(
+  options?: RequestOptions,
+): Promise<QueueMapData> {
+  return fetchMockJson<QueueMapData>("queue_map.json", options);
+}
+
 export async function routeBatch(
   body: BatchRouteRequest,
   options?: RequestOptions,

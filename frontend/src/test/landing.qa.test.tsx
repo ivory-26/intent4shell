@@ -177,7 +177,7 @@ describe("LandingView & Overview routing QA", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
-    expect(screen.getByText(/Demo only — do not paste real personal data/i)).toBeTruthy();
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
     expect(screen.getByText("Commit")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("API ok")).toBeTruthy());
 
