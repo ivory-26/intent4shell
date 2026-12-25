@@ -82,6 +82,8 @@ def validate_int8_policy_and_runtime(
         expected_split_manifest_sha256=split_sha,
         require_measured=require_full_evidence,
     )
+    if require_full_evidence and supervised_labels_by_id is None:
+        return None, None, False
     rt_ok = bool(
         validate_oof_fn(
             runtime_oof_provenance,
@@ -156,6 +158,7 @@ def stage_and_finalize(
     serving_fold: int | None,
     require_full_evidence: bool,
     supervised_labels_by_id: Mapping[str, int] | None = None,
+    verify_onnx_bytes: bool = False,
 ) -> dict[str, Any]:
     """Stage FP32 (and INT8 if present), verify bindings/signatures/OOF, and publish atomically."""
     if export_fn is None:
@@ -185,9 +188,28 @@ def stage_and_finalize(
 
         fp32_res = export_fn(verified["checkpoint_path"], fp32_path)
         if require_full_evidence:
-            fp32_graph_sha = validate_graph_signature(
-                fp32_res, graph_path=fp32_path, field="FP32 export"
-            )
+            if verify_onnx_bytes:
+                if __package__ in (None, ""):
+                    from export_graph_check import StagedGraphError, verify_callback_or_staged_graph
+                else:
+                    from .export_graph_check import (
+                        StagedGraphError,
+                        verify_callback_or_staged_graph,
+                    )
+                try:
+                    fp32_graph_sha = verify_callback_or_staged_graph(
+                        fp32_res,
+                        graph_path=fp32_path,
+                        field="FP32 export",
+                        verify_onnx_bytes=True,
+                        require_backbone_quantized=False,
+                    )
+                except StagedGraphError as exc:
+                    raise error_cls(str(exc)) from exc
+            else:
+                fp32_graph_sha = validate_graph_signature(
+                    fp32_res, graph_path=fp32_path, field="FP32 export"
+                )
             validate_policy_runtime_record(
                 policy_fp32_runtime_record,
                 policy_path=policy_fp32_path,
@@ -217,9 +239,31 @@ def stage_and_finalize(
                     and int8_res.get("head_check", {}).get("passed") is True
                 )
                 if require_full_evidence and raw_ok:
-                    int8_graph_sha = validate_graph_signature(
-                        int8_res, graph_path=int8_path, field="INT8 quantization"
-                    )
+                    if verify_onnx_bytes:
+                        if __package__ in (None, ""):
+                            from export_graph_check import (
+                                StagedGraphError,
+                                verify_callback_or_staged_graph,
+                            )
+                        else:
+                            from .export_graph_check import (
+                                StagedGraphError,
+                                verify_callback_or_staged_graph,
+                            )
+                        try:
+                            int8_graph_sha = verify_callback_or_staged_graph(
+                                int8_res,
+                                graph_path=int8_path,
+                                field="INT8 quantization",
+                                verify_onnx_bytes=True,
+                                require_backbone_quantized=True,
+                            )
+                        except StagedGraphError as exc:
+                            raise error_cls(str(exc)) from exc
+                    else:
+                        int8_graph_sha = validate_graph_signature(
+                            int8_res, graph_path=int8_path, field="INT8 quantization"
+                        )
                     int8_head_ok = True
                 else:
                     int8_head_ok = raw_ok
