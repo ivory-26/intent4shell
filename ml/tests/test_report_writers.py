@@ -113,7 +113,7 @@ def test_validation_logits_roundtrip_gzip_and_negatives(tmp_path: Path) -> None:
         if v in ("Refund_not_showing_up", "reverted_card_payment?")
     ]
     assert len(quirky) == 2
-    y = np.array(quirky + [0, 1], dtype=np.int64)
+    y = np.array([*quirky, 0, 1], dtype=np.int64)
     ids = [f"invented:val:{i}" for i in range(4)]
     zb = np.zeros((4, 77), dtype=np.float64)
     zt = np.zeros((4, 77), dtype=np.float64)
@@ -200,29 +200,85 @@ def test_eval_summary_deltas_cost_and_test_eval_count_guards() -> None:
             "thresholds": pol_t["tier_thresholds"],
             "energy_threshold": -2.5,
             "energy_threshold_quantile": 0.95,
-            "cross_queue": {"enabled": True, "max_margin": 0.1, "escalate_if_either_queue_high_risk": True},
+            "cross_queue": {
+                "enabled": True,
+                "max_margin": 0.1,
+                "escalate_if_either_queue_high_risk": True,
+            },
             "nested_cv_stability": {
                 "n_folds": 5,
                 "seed": 42,
-                "threshold_intervals": [{"tier": "HIGH", "field": "auto_min_p1", "ci_low": 0.4, "ci_high": 0.4}],
+                "threshold_intervals": [
+                    {"tier": "HIGH", "field": "auto_min_p1", "ci_low": 0.4, "ci_high": 0.4}
+                ],
             },
             "bayes_diagnostic": {"agreement_rate": 1.0, "n_compared": 10, "note": "synthetic"},
         }
         for k in ("baseline", "tuned")
     }
     oos_b = {
-        "probe": {"n": 0, "split": {"probe_calib": 0, "probe_eval": 0}, "sources": ["synth"], "synthetic": True},
-        "detector_bakeoff": [{"signal": "energy", "auroc": 0.5, "fpr_at_95_tpr": 0.5, "tpr_at_1_fpr": 0.0, "recall_at_operating_threshold": 0.0, "id_flag_rate": 0.05}],
-        "threshold_sweep": [{"quantile": 0.95, "threshold": -2.5, "id_flag_rate": 0.05, "oos_recall": 0.0, "selected": True}],
+        "probe": {
+            "n": 0,
+            "split": {"probe_calib": 0, "probe_eval": 0},
+            "sources": ["synth"],
+            "synthetic": True,
+        },
+        "detector_bakeoff": [
+            {
+                "signal": "energy",
+                "auroc": 0.5,
+                "fpr_at_95_tpr": 0.5,
+                "tpr_at_1_fpr": 0.0,
+                "recall_at_operating_threshold": 0.0,
+                "id_flag_rate": 0.05,
+            }
+        ],
+        "threshold_sweep": [
+            {
+                "quantile": 0.95,
+                "threshold": -2.5,
+                "id_flag_rate": 0.05,
+                "oos_recall": 0.0,
+                "selected": True,
+            }
+        ],
     }
-    roles = {r: {"role": r, "allowed_uses": [], "forbidden_uses": []} for r in ("val", "train_fit", "test")}
+    roles = {
+        r: {"role": r, "allowed_uses": [], "forbidden_uses": []}
+        for r in ("val", "train_fit", "test")
+    }
     kw = dict(
-        logits_baseline=zb, logits_tuned=zt, labels=y, ids=ids, id2label=id2label, queue_lookup=ql,
-        policy_baseline=pol_b, policy_tuned=pol_t, policy_report_block=pblk, oos_block=oos_b,
-        slices=[{"name": "all", "n": 10, "accuracy_top1": 1.0, "macro_f1": 1.0, "notes": "synth", "synthetic": True}],
-        pre_registered_targets=[{"target": "t", "criterion": "c", "status": "pending", "value": None, "evidence": "s"}],
-        split_roles=roles, split_meta={"name": "val"}, generated_at="2026-12-25T00:00:00Z",
-        git_sha="0" * 40, config_sha256="d" * 64, seed=42, schema_path=schema_p, n_resamples=200,
+        logits_baseline=zb,
+        logits_tuned=zt,
+        labels=y,
+        ids=ids,
+        id2label=id2label,
+        queue_lookup=ql,
+        policy_baseline=pol_b,
+        policy_tuned=pol_t,
+        policy_report_block=pblk,
+        oos_block=oos_b,
+        slices=[
+            {
+                "name": "all",
+                "n": 10,
+                "accuracy_top1": 1.0,
+                "macro_f1": 1.0,
+                "notes": "synth",
+                "synthetic": True,
+            }
+        ],
+        pre_registered_targets=[
+            {"target": "t", "criterion": "c", "status": "pending", "value": None, "evidence": "s"}
+        ],
+        split_roles=roles,
+        split_meta={"name": "val"},
+        generated_at="2026-12-25T00:00:00Z",
+        git_sha="0" * 40,
+        config_sha256="d" * 64,
+        seed=42,
+        schema_path=schema_p,
+        n_resamples=200,
     )
     doc = res_mod.build_eval_summary(**kw, provenance="illustrative", test_eval_count=0)
     assert doc["deltas"]["comparison"] == "tuned_minus_baseline"
@@ -235,5 +291,6 @@ def test_eval_summary_deltas_cost_and_test_eval_count_guards() -> None:
     with pytest.raises(ra.ReportValidationError, match="test_eval_count==1"):
         res_mod.build_eval_summary(**kw, provenance="measured", test_eval_count=0)
     with pytest.raises(ra.ReportValidationError, match="Missing required"):
-        res_mod.build_eval_summary(**{**kw, "oos_block": {}}, provenance="illustrative", test_eval_count=0)
-
+        res_mod.build_eval_summary(
+            **{**kw, "oos_block": {}}, provenance="illustrative", test_eval_count=0
+        )

@@ -105,9 +105,9 @@ def _cmd_illustrative_e2e(args: argparse.Namespace) -> int:
             "Refusing to write illustrative fixtures under a canonical artifacts/ directory."
         )
     if __package__ in (None, ""):
-        from report_eval_summary import run_illustrative_e2e_bundle
+        from illustrative_e2e import run_illustrative_e2e_bundle
     else:
-        from .report_eval_summary import run_illustrative_e2e_bundle
+        from .illustrative_e2e import run_illustrative_e2e_bundle
 
     summary = run_illustrative_e2e_bundle(out_dir=out_dir, contract_root=Path(args.contracts))
     print(json.dumps(summary, indent=2))
@@ -157,4 +157,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -14,13 +14,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml.src import bundle_manifest as bm  # noqa: E402
-from ml.src import report_eval_summary as res_mod  # noqa: E402
+from ml.src import illustrative_e2e as ie2e  # noqa: E402
 from ml.src import sealed_test_guard as stg  # noqa: E402
 
 
 def test_illustrative_e2e_bundle_and_root_manifest_negatives(tmp_path: Path) -> None:
     out = tmp_path / "bundle"
-    summary = res_mod.run_illustrative_e2e_bundle(out_dir=out, contract_root=ROOT / "contracts")
+    summary = ie2e.run_illustrative_e2e_bundle(out_dir=out, contract_root=ROOT / "contracts")
     assert summary["provenance"] == "illustrative" and summary["test_eval_count"] == 0
     mp = out / "MANIFEST.sha256"
     ver = bm.verify_root_artifact_manifest(mp, out, expected_models=("baseline", "tuned"))
@@ -161,7 +161,9 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
             expected_freeze_sha256=freeze,
             reader_fn=_boom,
         )
-    assert json.loads(state_crash.read_text(encoding="utf-8"))["status"] == "failed_uncertain_partial"
+    assert (
+        json.loads(state_crash.read_text(encoding="utf-8"))["status"] == "failed_uncertain_partial"
+    )
     with pytest.raises(stg.SealedTestGuardError, match="already exists"):
         stg.execute_single_sealed_test_pass(
             state_path=state_crash,
@@ -170,4 +172,3 @@ def test_sealed_test_guard_single_pass_concurrency_crash_and_regen(tmp_path: Pat
             reader_fn=_reader,
         )
     assert calls["n"] == 1
-

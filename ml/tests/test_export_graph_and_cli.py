@@ -19,7 +19,8 @@ from ml.src import export_staging as est  # noqa: E402
 from ml.src.contracts_io import load_json, sha256_file  # noqa: E402
 
 HAS_ONNX_STACK = all(
-    importlib.util.find_spec(p) is not None for p in ("torch", "transformers", "onnx", "onnxruntime")
+    importlib.util.find_spec(p) is not None
+    for p in ("torch", "transformers", "onnx", "onnxruntime")
 )
 
 
@@ -143,4 +144,3 @@ def test_real_tiny_cpu_onnx_adapter_and_graph_verifier_smoke(tmp_path: Path) -> 
     onnx.save(model, str(ext_p))
     with pytest.raises(egc.StagedGraphError, match="external data"):
         egc.verify_staged_onnx_file(ext_p)
-
