@@ -15,11 +15,21 @@ import numpy as np
 from sklearn.metrics import roc_auc_score, roc_curve
 
 if __package__ in (None, ""):
+    from contracts_io import sha256_json
     from eval_metrics import compute_energy_scores, softmax_fp64
 else:
+    from .contracts_io import sha256_json
     from .eval_metrics import compute_energy_scores, softmax_fp64
 
 ALLOWED_BAKEOFF_SPLITS = frozenset({"probe_calib", "probe_eval", "val_synthetic_fixture"})
+FORBIDDEN_THRESHOLD_FIT_SPLITS = frozenset({"probe_eval", "test"})
+REQUIRED_DETECTORS = (
+    "energy_raw_t1",
+    "neg_max_logit",
+    "neg_msp",
+    "entropy_norm",
+    "neg_margin",
+)
 DETECTOR_TO_SCHEMA_SIGNAL = {
     "energy_raw_t1": "energy",
     "neg_max_logit": "max_logit",
@@ -27,6 +37,16 @@ DETECTOR_TO_SCHEMA_SIGNAL = {
     "entropy_norm": "entropy",
     "neg_margin": "margin",
 }
+
+
+def _require_hex64(value: Any, *, name: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(ch not in "0123456789abcdef" for ch in value)
+    ):
+        raise ValueError(f"{name} must be a 64-char lowercase hex SHA-256.")
+    return value
 
 
 def _require_finite_float(value: Any, *, name: str) -> float:
@@ -190,9 +210,10 @@ def run_oos_bakeoff(
         )
     if not isinstance(allow_heldout_eval, bool):
         raise ValueError("allow_heldout_eval must be a bool.")
-    if evaluation_split_name == "probe_eval" and not allow_heldout_eval:
+    if evaluation_split_name == "probe_eval":
         raise PermissionError(
-            "Refusing to score reserved probe_eval without explicit allow_heldout_eval=True."
+            "Refusing to score reserved probe_eval via run_oos_bakeoff; "
+            "use run_authorized_probe_eval_bakeoff with a verified post-freeze authorization context."
         )
     z_id = np.asarray(id_logits, dtype=np.float64)
     z_oos = np.asarray(oos_logits, dtype=np.float64)
@@ -234,6 +255,129 @@ def run_oos_bakeoff(
         "orientation": "higher_is_oos",
         "synthetic_directional_only": True,
         "mahalanobis_run": False,
+        "detectors": results,
+    }
+
+
+def _validate_probe_eval_authorization(
+    authorization: Mapping[str, Any] | None,
+    *,
+    expected_freeze_sha256: str,
+    expected_split_manifest_sha256: str,
+    expected_oos_probe_csv_sha256: str,
+    expected_policy_sha256: str,
+) -> dict[str, str]:
+    if not isinstance(authorization, Mapping):
+        raise PermissionError("Denied: missing post-freeze OOS evaluation authorization context.")
+    if authorization.get("status") != "authorized":
+        raise PermissionError(
+            f"Denied: authorization status must be 'authorized', got {authorization.get('status')!r}."
+        )
+    if authorization.get("purpose") != "post_freeze_oos_probe_eval":
+        raise PermissionError("Denied: authorization purpose must be 'post_freeze_oos_probe_eval'.")
+    captain = str(authorization.get("release_captain") or "").strip()
+    if not captain:
+        raise PermissionError("Denied: authorization missing release_captain.")
+    bindings = {
+        "freeze_sha256": _require_hex64(expected_freeze_sha256, name="expected_freeze_sha256"),
+        "split_manifest_sha256": _require_hex64(
+            expected_split_manifest_sha256, name="expected_split_manifest_sha256"
+        ),
+        "oos_probe_csv_sha256": _require_hex64(
+            expected_oos_probe_csv_sha256, name="expected_oos_probe_csv_sha256"
+        ),
+        "policy_sha256": _require_hex64(expected_policy_sha256, name="expected_policy_sha256"),
+    }
+    for field, exp_val in bindings.items():
+        got_val = authorization.get(field)
+        if got_val != exp_val:
+            raise PermissionError(f"Denied: authorization {field} mismatch.")
+    return {"release_captain": captain, **bindings}
+
+
+def run_authorized_probe_eval_bakeoff(
+    *,
+    id_logits: np.ndarray,
+    oos_logits: np.ndarray,
+    id_row_ids: Sequence[str],
+    oos_row_ids: Sequence[str],
+    expected_id_ids_sha256: str,
+    expected_oos_ids_sha256: str,
+    id_label_order: Sequence[str],
+    oos_label_order: Sequence[str],
+    expected_label_order: Sequence[str],
+    operating_thresholds: Mapping[str, float],
+    threshold_fit_split: str,
+    temperature: float,
+    authorization: Mapping[str, Any] | None,
+    expected_freeze_sha256: str,
+    expected_split_manifest_sha256: str,
+    expected_oos_probe_csv_sha256: str,
+    expected_policy_sha256: str,
+) -> dict[str, Any]:
+    """Fail-closed entry point for real post-freeze probe_eval OOS bake-off scoring."""
+    auth_meta = _validate_probe_eval_authorization(
+        authorization,
+        expected_freeze_sha256=expected_freeze_sha256,
+        expected_split_manifest_sha256=expected_split_manifest_sha256,
+        expected_oos_probe_csv_sha256=expected_oos_probe_csv_sha256,
+        expected_policy_sha256=expected_policy_sha256,
+    )
+    fit_split = str(threshold_fit_split or "").strip()
+    if not fit_split or fit_split in FORBIDDEN_THRESHOLD_FIT_SPLITS:
+        raise ValueError(
+            f"Invalid threshold_fit_split {threshold_fit_split!r}; "
+            "thresholds must never be fitted on probe_eval or test."
+        )
+    exp_labels = list(expected_label_order)
+    if len(exp_labels) != 77:
+        raise ValueError(
+            f"expected_label_order must have exactly 77 labels, got {len(exp_labels)}."
+        )
+    z_id = np.asarray(id_logits, dtype=np.float64)
+    z_oos = np.asarray(oos_logits, dtype=np.float64)
+    if z_id.ndim != 2 or z_oos.ndim != 2:
+        raise ValueError("id_logits and oos_logits must be 2D arrays [N, 77].")
+    if z_id.shape[1] != 77 or z_oos.shape[1] != 77:
+        raise ValueError(f"Expected 77-class logits, got ID={z_id.shape[1]}, OOS={z_oos.shape[1]}.")
+    _validate_label_order(id_label_order, oos_label_order, num_classes=77)
+    if list(id_label_order) != exp_labels:
+        raise ValueError("Label order does not match canonical expected_label_order.")
+
+    clean_id = _validate_row_ids(id_row_ids, expected_len=z_id.shape[0], group_name="id_row_ids")
+    clean_oos = _validate_row_ids(
+        oos_row_ids, expected_len=z_oos.shape[0], group_name="oos_row_ids"
+    )
+    if set(clean_id).intersection(clean_oos):
+        raise ValueError("ID/OOS row overlap detected.")
+    exp_id_sha = _require_hex64(expected_id_ids_sha256, name="expected_id_ids_sha256")
+    exp_oos_sha = _require_hex64(expected_oos_ids_sha256, name="expected_oos_ids_sha256")
+    if sha256_json(clean_id) != exp_id_sha:
+        raise ValueError("id_row_ids canonical SHA-256 mismatch.")
+    if sha256_json(clean_oos) != exp_oos_sha:
+        raise ValueError("oos_row_ids canonical SHA-256 mismatch.")
+
+    id_sig = compute_oos_signal_scores(z_id, temperature=temperature)
+    oos_sig = compute_oos_signal_scores(z_oos, temperature=temperature)
+    results: dict[str, Any] = {}
+    for name in REQUIRED_DETECTORS:
+        if name not in operating_thresholds:
+            raise ValueError(f"Missing pre-fitted operating threshold for detector {name!r}.")
+        thr_val = _require_finite_float(
+            operating_thresholds[name], name=f"operating_thresholds[{name!r}]"
+        )
+        results[name] = evaluate_detector(id_sig[name], oos_sig[name], operating_threshold=thr_val)
+    return {
+        "split": "probe_eval",
+        "threshold_fit_split": fit_split,
+        "temperature_for_prob_signals": float(temperature),
+        "energy_temperature": 1.0,
+        "orientation": "higher_is_oos",
+        "synthetic_directional_only": False,
+        "mahalanobis_run": False,
+        "authorization": auth_meta,
+        "id_ids_sha256": exp_id_sha,
+        "oos_ids_sha256": exp_oos_sha,
         "detectors": results,
     }
 

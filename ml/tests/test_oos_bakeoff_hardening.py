@@ -15,10 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from ml.src.contracts_io import sha256_json  # noqa: E402
 from ml.src.oos_bakeoff import (  # noqa: E402
     build_eval_summary_oos_block,
     compute_oos_signal_scores,
     evaluate_detector,
+    run_authorized_probe_eval_bakeoff,
     run_oos_bakeoff,
 )
 
@@ -228,4 +230,81 @@ def test_schema_valid_oos_block_adapter_and_quantile_guard() -> None:
             threshold_sweep=[],
             operating_threshold=-2.0,
             operating_quantile=1.0,
+        )
+
+
+def test_authorized_probe_eval_gate_blocks_bypass_and_validates_bindings() -> None:
+    rng = np.random.default_rng(13)
+    z_id = rng.normal(0.0, 1.0, size=(6, 77))
+    z_id[:, 0] += 4.0
+    z_oos = rng.normal(0.0, 0.4, size=(4, 77))
+    id_ids = [f"banking77:train:{i:05d}" for i in range(6)]
+    oos_ids = [f"oos:probe_eval:{i:03d}" for i in range(4)]
+    labels77 = [f"intent_{i:02d}" for i in range(77)]
+    freeze = "a" * 64
+    split_sha = "b" * 64
+    probe_sha = "c" * 64
+    pol_sha = "d" * 64
+    auth = {
+        "status": "authorized",
+        "purpose": "post_freeze_oos_probe_eval",
+        "release_captain": "test-captain",
+        "freeze_sha256": freeze,
+        "split_manifest_sha256": split_sha,
+        "oos_probe_csv_sha256": probe_sha,
+        "policy_sha256": pol_sha,
+    }
+    kwargs = {
+        "id_logits": z_id,
+        "oos_logits": z_oos,
+        "id_row_ids": id_ids,
+        "oos_row_ids": oos_ids,
+        "expected_id_ids_sha256": sha256_json(id_ids),
+        "expected_oos_ids_sha256": sha256_json(oos_ids),
+        "id_label_order": labels77,
+        "oos_label_order": labels77,
+        "expected_label_order": labels77,
+        "operating_thresholds": _dummy_thresholds(),
+        "threshold_fit_split": "train_fit",
+        "temperature": 0.4,
+        "authorization": auth,
+        "expected_freeze_sha256": freeze,
+        "expected_split_manifest_sha256": split_sha,
+        "expected_oos_probe_csv_sha256": probe_sha,
+        "expected_policy_sha256": pol_sha,
+    }
+
+    # Bare boolean allow_heldout_eval=True is no longer sufficient on run_oos_bakeoff.
+    with pytest.raises(PermissionError, match="run_authorized_probe_eval_bakeoff"):
+        run_oos_bakeoff(
+            id_logits=z_id,
+            oos_logits=z_oos,
+            operating_thresholds=_dummy_thresholds(),
+            evaluation_split_name="probe_eval",
+            allow_heldout_eval=True,
+        )
+
+    # Positive synthetic control passes with full authorization and hash bindings.
+    res = run_authorized_probe_eval_bakeoff(**kwargs)
+    assert res["split"] == "probe_eval"
+    assert res["threshold_fit_split"] == "train_fit"
+    assert res["energy_temperature"] == 1.0
+    assert res["mahalanobis_run"] is False
+
+    # Negative controls: missing auth, mismatched freeze, probe_eval threshold fit, wrong ID hash, wrong label order.
+    with pytest.raises(PermissionError, match="missing"):
+        run_authorized_probe_eval_bakeoff(**{**kwargs, "authorization": None})
+    with pytest.raises(PermissionError, match="freeze_sha256 mismatch"):
+        run_authorized_probe_eval_bakeoff(
+            **{**kwargs, "authorization": {**auth, "freeze_sha256": "1" * 64}}
+        )
+    with pytest.raises(ValueError, match="threshold_fit_split"):
+        run_authorized_probe_eval_bakeoff(**{**kwargs, "threshold_fit_split": "probe_eval"})
+    with pytest.raises(ValueError, match="oos_row_ids canonical SHA-256"):
+        run_authorized_probe_eval_bakeoff(**{**kwargs, "expected_oos_ids_sha256": "2" * 64})
+    with pytest.raises(ValueError, match="canonical expected_label_order"):
+        bad_labels = list(labels77)
+        bad_labels[0], bad_labels[1] = bad_labels[1], bad_labels[0]
+        run_authorized_probe_eval_bakeoff(
+            **{**kwargs, "id_label_order": bad_labels, "oos_label_order": bad_labels}
         )
