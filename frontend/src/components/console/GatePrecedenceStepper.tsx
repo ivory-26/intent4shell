@@ -142,15 +142,15 @@ function buildNodes(
         : "ESCALATE"
       : "PASS";
   const g2AssistFloor = policy?.tier_thresholds[riskTier]?.assist_min_p1;
-  const g2HighRisk =
-    riskTier === "HIGH" ||
-    response.reason_codes.some((c) => c.includes("HIGH_RISK"));
+  const g2LowP1 =
+    (g2AssistFloor != null && signals.p1 < g2AssistFloor) ||
+    response.reason_codes.some((c) => c.includes("LOW_P1") || c.includes("BELOW"));
   const g2Detail = g1Blocked
     ? "Skipped after Gate 1 OOD early exit."
     : g2Conflict
       ? action === "AGENT_ASSIST"
         ? `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}); no High-risk queue and confidence >= ${g2AssistFloor != null ? `${(g2AssistFloor * 100).toFixed(0)}%` : "assist floor"}, so routed to Agent Assist.`
-        : `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}). ${g2HighRisk ? "Escalated because a candidate queue is High-risk." : `Escalated because confidence (${(signals.p1 * 100).toFixed(1)}%) is below the assist floor${g2AssistFloor != null ? ` (${(g2AssistFloor * 100).toFixed(0)}%)` : ""}.`}`
+        : `Top candidates span ${primaryQueue} and ${altQueue} (margin ${signals.margin.toFixed(2)}). ${g2LowP1 ? `Escalated because confidence (${(signals.p1 * 100).toFixed(1)}%) is below the assist floor${g2AssistFloor != null ? ` (${(g2AssistFloor * 100).toFixed(0)}%)` : ""}.` : "Escalated because a candidate queue is High-risk."}`
       : `No cross-queue conflict detected (${primaryQueue}).`;
   const g3Badge =
     g1Blocked || g2Conflict

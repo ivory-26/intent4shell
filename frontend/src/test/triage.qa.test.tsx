@@ -220,7 +220,7 @@ describe("TriageWorkspace QA", () => {
     );
     expect(document.querySelectorAll("h1").length).toBe(1);
     expect(screen.getByText("Live Pipeline Preview")).toBeTruthy();
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
   });
 
   it("renders Layer 1 humanized verdict and reveals raw contract fields inside Layer 2 collapsible", async () => {
