@@ -22,7 +22,8 @@ else:
     from .eval_metrics import compute_energy_scores, softmax_fp64
 
 ALLOWED_BAKEOFF_SPLITS = frozenset({"probe_calib", "probe_eval", "val_synthetic_fixture"})
-FORBIDDEN_THRESHOLD_FIT_SPLITS = frozenset({"probe_eval", "test"})
+# Per docs/EVALUATION.md and ADR-0003, operating energy threshold must derive from train_fit OOF only.
+ALLOWED_THRESHOLD_FIT_SPLITS = frozenset({"train_fit", "oof"})
 REQUIRED_DETECTORS = (
     "energy_raw_t1",
     "neg_max_logit",
@@ -192,7 +193,7 @@ def run_oos_bakeoff(
     operating_thresholds: Mapping[str, float],
     temperature: float = 1.0,
     evaluation_split_name: str,
-    allow_heldout_eval: bool = False,
+    allow_heldout_eval: bool = False,  # Deprecated and ignored; probe_eval always requires run_authorized_probe_eval_bakeoff.
     id_row_ids: Sequence[str] | None = None,
     oos_row_ids: Sequence[str] | None = None,
     expected_num_classes: int | None = None,
@@ -323,11 +324,14 @@ def run_authorized_probe_eval_bakeoff(
         expected_oos_probe_csv_sha256=expected_oos_probe_csv_sha256,
         expected_policy_sha256=expected_policy_sha256,
     )
-    fit_split = str(threshold_fit_split or "").strip()
-    if not fit_split or fit_split in FORBIDDEN_THRESHOLD_FIT_SPLITS:
+    fit_split = (
+        str(threshold_fit_split or "").strip() if isinstance(threshold_fit_split, str) else ""
+    )
+    if fit_split not in ALLOWED_THRESHOLD_FIT_SPLITS:
         raise ValueError(
             f"Invalid threshold_fit_split {threshold_fit_split!r}; "
-            "thresholds must never be fitted on probe_eval or test."
+            f"expected one of {sorted(ALLOWED_THRESHOLD_FIT_SPLITS)} "
+            "(val, test, probe_eval, probe_calib, event_day_input, and unknown values are forbidden)."
         )
     exp_labels = list(expected_label_order)
     if len(exp_labels) != 77:

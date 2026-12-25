@@ -20,7 +20,7 @@ from ml.src.oos_bakeoff import (  # noqa: E402
     evaluate_detector,
     run_oos_bakeoff,
 )
-from ml.src.oos_probe import split_oos_probe  # noqa: E402
+from ml.src.oos_probe import load_oos_probe, split_oos_probe  # noqa: E402
 
 
 def test_oos_bakeoff_perfect_reversed_tied_empty_and_guard() -> None:
@@ -133,19 +133,23 @@ def test_messages_stress_csv_and_frozen_oos_probe_provenance() -> None:
     assert len(rows) == 300
     assert len({r["id"] for r in rows}) == 300
     assert len({" ".join(r["text"].lower().split()) for r in rows}) == 300
+    forbidden_namespaces = ("banking77:train:", "banking77:test:")
     for r in rows:
+        assert not r["id"].startswith(forbidden_namespaces), f"Stress ID collides: {r['id']}"
         assert r["source"] in {"synthetic_draft_base", "synthetic_draft_variant"}
         if r["label"] != "":
             assert r["label"] in valid_labels
 
-    # Verify frozen Issue #3 oos_probe.csv provenance hash & 110/110 disjointness (NO text printed, NO scoring!)
+    # Verify frozen Issue #3 oos_probe.csv via load_oos_probe, hash, namespaces & 110/110 split (NO text printed, NO scoring!)
     probe_path = ROOT / "ml/probes/oos_probe.csv"
     assert (
         sha256_file(probe_path)
         == "24405fccd01b6b977f658c56d6d7576f2f156076689240d01d003753867ea7b1"
     )
-    with probe_path.open("r", encoding="utf-8", newline="") as fh:
-        p_rows = list(csv.DictReader(fh))
+    p_rows = load_oos_probe(probe_path)
+    assert len(p_rows) == 220
+    for r in p_rows:
+        assert not r["id"].startswith(forbidden_namespaces), f"Probe ID collides: {r['id']}"
     calib, eval_part, meta = split_oos_probe(p_rows)
     assert len(calib) == 110 and len(eval_part) == 110
     assert (

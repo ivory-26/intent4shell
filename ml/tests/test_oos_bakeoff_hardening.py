@@ -300,6 +300,9 @@ def test_authorized_probe_eval_gate_blocks_bypass_and_validates_bindings() -> No
         )
     with pytest.raises(ValueError, match="threshold_fit_split"):
         run_authorized_probe_eval_bakeoff(**{**kwargs, "threshold_fit_split": "probe_eval"})
+    for bad_fit_split in ("val", "test", "probe_calib", "event_day_input", "unknown", ""):
+        with pytest.raises(ValueError, match="threshold_fit_split"):
+            run_authorized_probe_eval_bakeoff(**{**kwargs, "threshold_fit_split": bad_fit_split})
     with pytest.raises(ValueError, match="oos_row_ids canonical SHA-256"):
         run_authorized_probe_eval_bakeoff(**{**kwargs, "expected_oos_ids_sha256": "2" * 64})
     with pytest.raises(ValueError, match="canonical expected_label_order"):
