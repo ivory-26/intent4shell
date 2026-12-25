@@ -119,10 +119,35 @@ describe("humanize helpers", () => {
     const conflict = {
       ...BASE_ROUTE,
       action: "HUMAN_ESCALATE" as const,
+      risk_tier: "HIGH" as const,
       signals: { ...BASE_ROUTE.signals, margin: 0.04, cross_queue_conflict: true },
+      reason_codes: ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK" as const],
     };
     expect(synthesizeRationale(conflict, POLICY, QUEUE_MAP)).toContain(
       "Transfers & Delays and Fraud & Card Security",
+    );
+    expect(synthesizeRationale(conflict, POLICY, QUEUE_MAP)).toContain("High-risk");
+
+    const conflictAssist = {
+      ...BASE_ROUTE,
+      action: "AGENT_ASSIST" as const,
+      risk_tier: "MEDIUM" as const,
+      signals: { ...BASE_ROUTE.signals, p1: 0.52, margin: 0.04, cross_queue_conflict: true },
+      reason_codes: ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT" as const],
+    };
+    expect(synthesizeRationale(conflictAssist, POLICY, QUEUE_MAP)).toContain(
+      "goes to agent assist",
+    );
+
+    const conflictLowP1 = {
+      ...BASE_ROUTE,
+      action: "HUMAN_ESCALATE" as const,
+      risk_tier: "MEDIUM" as const,
+      signals: { ...BASE_ROUTE.signals, p1: 0.30, margin: 0.04, cross_queue_conflict: true },
+      reason_codes: ["HUMAN_ESCALATE_P1_BELOW_ASSIST_FLOOR" as const],
+    };
+    expect(synthesizeRationale(conflictLowP1, POLICY, QUEUE_MAP)).toContain(
+      "below the 45% assist floor",
     );
     const assist = {
       ...BASE_ROUTE,

@@ -52,7 +52,8 @@ describe("App shell", () => {
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
     expect(screen.getByText("Commit")).toBeTruthy();
     expect(screen.getByText("Artifact")).toBeTruthy();
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i).length).toBeGreaterThanOrEqual(1);
+    // Expect exact count: 1 directly below Triage input + 1 in console footer
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
     });
@@ -152,7 +153,8 @@ describe("App shell", () => {
     });
     expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
     expect(screen.getByText("Commit")).toBeTruthy();
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i).length).toBeGreaterThanOrEqual(1);
+    // Expect exact count: 1 directly below Triage input + 1 in console footer
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
   });
 
   it("shows degraded badge when healthz reports degraded", async () => {

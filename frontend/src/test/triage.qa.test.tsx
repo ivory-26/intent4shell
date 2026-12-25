@@ -427,4 +427,84 @@ describe("TriageWorkspace QA", () => {
     expect(firstSignal?.aborted).toBe(true);
     expect(screen.queryByTestId("oos-early-exit-spur")).toBeNull();
   });
+
+  it("renders AGENT_ASSIST cross-queue conflict accurately and supports radiogroup arrow keys", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    const conflictAssist: RouteResponse = {
+      ...CONFLICT_RESPONSE,
+      risk_tier: "MEDIUM",
+      action: "AGENT_ASSIST",
+      review_recommendation: "AGENT_ASSIST",
+      queue: { id: "transfers_delays", name: "Transfers & Delays" },
+      signals: {
+        ...CONFLICT_RESPONSE.signals,
+        p1: 0.52,
+        p2: 0.44,
+        margin: 0.08,
+        cross_queue_conflict: true,
+      },
+      reason_codes: ["AGENT_ASSIST_CROSS_QUEUE_CONFLICT"],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
+      if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
+      if (url.includes("/v1/route")) return jsonResponse(conflictAssist);
+      return jsonResponse({});
+    });
+
+    renderWorkspace();
+    const firstPreset = screen.getByRole("radio", { name: /clear transfer delay/i });
+    fireEvent.keyDown(firstPreset, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(screen.getAllByText("ASSIST · CONFLICT").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("Cross-queue conflict -> Agent Assist")).toBeTruthy();
+      expect(screen.getByText("Conflict <= 0.10")).toBeTruthy();
+      expect(screen.getByText("review_recommendation: AGENT_ASSIST")).toBeTruthy();
+      expect(screen.getByText("needs_review: yes")).toBeTruthy();
+    });
+  });
+
+  it("routes preset and compare requests cleanly in mock mode using synced contracts", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
+    const mockQueueMap: QueueMap = {
+      queues: QUEUE_MAP.queues,
+      intent_to_queue: {
+        transfer_not_received_by_recipient: "transfers_delays",
+        pending_transfer: "transfers_delays",
+        transfer_timing: "transfers_delays",
+        card_payment_not_recognised: "fraud_card_security",
+        compromised_card: "fraud_card_security",
+        transaction_charged_twice: "fees_fx",
+        cash_withdrawal_not_recognised: "fraud_card_security",
+        card_swallowed: "atm_cash",
+        card_not_working: "atm_cash",
+        declined_card_payment: "card_payments",
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("routing_policy.json")) return jsonResponse(POLICY_FIXTURE.policy);
+      if (url.includes("queue_map.json")) return jsonResponse(mockQueueMap);
+      if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
+      if (url.includes("route_response.sample.json")) return jsonResponse(AUTO_ROUTE_RESPONSE);
+      if (url.includes("compare_response.sample.json")) return jsonResponse(COMPARE_RESPONSE);
+      return jsonResponse({});
+    });
+
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    await waitFor(() =>
+      expect(screen.getByText("review_recommendation: AUTO_ROUTE")).toBeTruthy(),
+    );
+
+    const tunedRadio = screen.getByRole("radio", { name: /tuned \(calibrated/i });
+    fireEvent.keyDown(tunedRadio, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("radio", { name: /high-risk, unsure/i }));
+    await waitFor(() => {
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
+      expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
+    });
+  });
 });
