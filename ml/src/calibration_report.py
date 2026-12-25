@@ -212,12 +212,16 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
             if isinstance(sens, Mapping):
                 r0_x5 = sens.get("baseline", {}).get("wrong_auto_x5", {}).get("mean_cost_primary")
                 r3_x5 = sens.get("tuned", {}).get("wrong_auto_x5", {}).get("mean_cost_primary")
-                if r0_x5 is not None and r3_x5 is not None and float(r0_x5) < float(r3_x5):
+                if r0_x5 is not None and r3_x5 is not None and float(r0_x5) != float(r3_x5):
+                    lower_lbl = "R0" if float(r0_x5) < float(r3_x5) else "R3"
+                    higher_lbl = "R3" if lower_lbl == "R0" else "R0"
+                    lo_v = min(float(r0_x5), float(r3_x5))
+                    hi_v = max(float(r0_x5), float(r3_x5))
                     lines.append(
-                        f"- Cost sensitivity reversal: at `wrong_auto_x5`, R0 (`{_fmt(r0_x5)}`) "
-                        f"outperforms R3 (`{_fmt(r3_x5)}`) because R3 emits more true-HIGH wrong "
-                        f"auto-routes (`{int(tuned['wrong_auto_true_high'])}` vs "
-                        f"`{int(base['wrong_auto_true_high'])}`)."
+                        f"- Cost sensitivity at `wrong_auto_x5`: {lower_lbl} (`{_fmt(lo_v)}`) has "
+                        f"lower mean primary cost than {higher_lbl} (`{_fmt(hi_v)}`); "
+                        f"true-HIGH wrong auto-routes are R0=`{int(base['wrong_auto_true_high'])}` "
+                        f"and R3=`{int(tuned['wrong_auto_true_high'])}`."
                     )
 
         cp = ext.get("checkpoint_provenance")
@@ -244,69 +248,125 @@ def render_calibration_markdown(bundle: Mapping[str, Any]) -> str:
                 "| Model | Agreement vs Bayes | Bayes AUTO / ASSIST / ESC | Operational AUTO / ASSIST / ESC |",
                 "|---|---:|---|---|",
             ]
+            bayes_esc_total = 0
             for label, key in (("Baseline (R0)", "baseline"), ("Tuned (R3)", "tuned")):
                 b = bd[key]
                 bc = b["bayes_action_counts"]
                 oc = b["operational_action_counts"]
+                bayes_esc_total += int(bc["HUMAN_ESCALATE"])
                 lines.append(
                     f"| {label} | {_fmt(b['agreement_rate'])} ({int(b['agreement_count'])}/{int(b['n_compared'])}) | "
                     f"`{int(bc['AUTO_ROUTE'])}` / `{int(bc['AGENT_ASSIST'])}` / `{int(bc['HUMAN_ESCALATE'])}` | "
                     f"`{int(oc['AUTO_ROUTE'])}` / `{int(oc['AGENT_ASSIST'])}` / `{int(oc['HUMAN_ESCALATE'])}` |"
                 )
-            lines += [
-                "",
-                "- With default zero-cost optional cells, Bayes never selects `HUMAN_ESCALATE`; "
-                "escalations in the operating 3-gate policy come from explicit safety gates.",
-            ]
+            esc_note = (
+                "With the recorded Bayes action counts, Bayes selects `0` `HUMAN_ESCALATE` actions; "
+                "escalations in the operating 3-gate policy come from explicit safety gates."
+                if bayes_esc_total == 0
+                else f"Bayes selects `{bayes_esc_total}` total `HUMAN_ESCALATE` actions across the reported models."
+            )
+            lines += ["", f"- {esc_note}"]
 
         hr = ext.get("high_risk_policy_cv_diagnostic")
         if isinstance(hr, Mapping):
+            target = float(hr.get("target_precision", 0.99))
+            target_pct = f"{target * 100:.0f}%"
+            op_prec = float(hr["op_precision"])
+            op_status = (
+                f"**meets or exceeds the {target_pct} target**"
+                if op_prec >= target
+                else f"**below the {target_pct} target**"
+            )
+            op_note = (
+                "(operating policy unchanged)."
+                if op_prec >= target
+                else "(target not waived; operating policy unchanged)."
+            )
+            diag_lb = float(hr["diag_wilson_lower"])
+            diag_lb_status = (
+                f"**meets or exceeds {target_pct}**"
+                if diag_lb >= target
+                else f"**remains below {target_pct}**"
+            )
             lines += [
                 "",
                 "## HIGH-Risk Target Status & Corrected Nested Policy-CV Diagnostic",
                 "",
                 f"- **Frozen operating policy (`R3`):** predicted-HIGH auto precision is "
-                f"`{int(hr['op_correct'])}/{int(hr['op_auto'])}` (**{_fmt(hr['op_precision'] * 100, 2)}%**) "
-                f"at {_fmt(hr['op_coverage'] * 100, 2)}% pred-HIGH coverage — **below the 99% target** "
-                "(target not waived; operating policy unchanged).",
+                f"`{int(hr['op_correct'])}/{int(hr['op_auto'])}` (**{_fmt(op_prec * 100, 2)}%**) "
+                f"at {_fmt(hr['op_coverage'] * 100, 2)}% pred-HIGH coverage — {op_status} {op_note}",
                 f"- **Diagnostic only (corrected nested 5x4 policy-CV, `R3` FP32 `wilson_lb_99`):** "
                 f"`{int(hr['diag_correct'])}/{int(hr['diag_auto'])}` "
                 f"(**{_fmt(hr['diag_precision'] * 100, 2)}%** observed precision, "
                 f"{_fmt(hr['diag_pred_high_coverage'] * 100, 2)}% pred-HIGH coverage, "
-                f"Wilson 95% LB `{_fmt(hr['diag_wilson_lower'])}` — **remains below 99%**; "
+                f"Wilson 95% LB `{_fmt(diag_lb)}` — {diag_lb_status}; "
                 f"mean cost `{_fmt(hr['diag_mean_cost'])}`). "
                 "Historical Phase 6C leakage-affected diagnostics are excluded; "
                 "alternative thresholds were **not** adopted.",
             ]
 
+    n_ins = int(audit["n_inspected"])
+    n_sus_aud = int(audit["n_suspected"])
+    n_dw = int(audit["n_downweighted"])
+    aud_status = str(audit["status"])
+    if aud_status == "audited_no_downweighting" and n_dw != 0:
+        raise ValueError("audited_no_downweighting cannot record n_downweighted > 0.")
+    if aud_status == "downweighted" and n_dw <= 0:
+        raise ValueError("downweighted status requires n_downweighted > 0.")
+
     lines += [
         "",
         "## NL-DW Human Audit (`noisy_train_audit.json`)",
         "",
-        f"- Status: `{audit['status']}`",
-        f"- Inspected / suspected / downweighted: "
-        f"`{int(audit['n_inspected'])}` / `{int(audit['n_suspected'])}` / `{int(audit['n_downweighted'])}`",
+        f"- Status: `{aud_status}`",
+        f"- Inspected / suspected / downweighted: `{n_ins}` / `{n_sus_aud}` / `{n_dw}`",
         f"- Audit report SHA-256: `{audit['report_sha256']}`",
     ]
     if isinstance(ext, Mapping) and isinstance(ext.get("nl_dw_provenance"), Mapping):
         npv = ext["nl_dw_provenance"]
-        n_ins = int(audit["n_inspected"])
+        n_kh = int(npv["keep_hard"])
+        n_amb = int(npv["ambiguous"])
         n_sus = int(npv["suspect_mislabel"])
+        if n_kh + n_amb + n_sus != n_ins:
+            raise ValueError(
+                f"NL-DW decision counts ({n_kh}+{n_amb}+{n_sus}) do not reconcile with n_inspected ({n_ins})."
+            )
+        if n_sus != n_sus_aud:
+            raise ValueError(
+                f"NL-DW suspect_mislabel ({n_sus}) does not reconcile with n_suspected ({n_sus_aud})."
+            )
         pct_rev = (100.0 * n_sus / n_ins) if n_ins > 0 else 0.0
         pct_fit = 100.0 * n_sus / 9003.0
+        n_pairs = int(npv["distinct_pairs"])
+        cluster_note = (
+            "no repeated pair cluster"
+            if n_pairs == n_sus
+            else "repeated true-to-predicted pairs present"
+        )
+        if aud_status == "downweighted":
+            tx_line = (
+                f"- Treatment experiment: `downweighted` (`n_downweighted={n_dw}`; "
+                "see linked audit report for measured treatment/control deltas)."
+            )
+        elif aud_status == "audited_no_downweighting":
+            tx_line = (
+                "- Treatment experiment: `not_run` (no weights applied; "
+                "no treatment benefit or degradation claimed)."
+            )
+        else:
+            tx_line = f"- Treatment experiment: `{aud_status}` (`n_downweighted={n_dw}`)."
         lines += [
-            f"- Aggregate decisions: `KEEP_HARD={int(npv['keep_hard'])}`, "
-            f"`AMBIGUOUS={int(npv['ambiguous'])}`, "
+            f"- Aggregate decisions: `KEEP_HARD={n_kh}`, `AMBIGUOUS={n_amb}`, "
             f"`SUSPECT_MISLABEL={n_sus}` "
             f"(targeted top-1% audit: `{n_sus}/{n_ins}` = `{pct_rev:.2f}%` reviewed; "
             f"`{n_sus}/9003` = `{pct_fit:.2f}%` of `train_fit`; "
             "not a dataset-wide error rate and not confirmed errors).",
             f"- Suspect profile: `{int(npv['distinct_true_intents'])}` distinct true intents, "
-            f"`{int(npv['distinct_pairs'])}` unique true-to-predicted pairs (no repeated pair cluster), "
+            f"`{n_pairs}` unique true-to-predicted pairs ({cluster_note}), "
             f"risk tiers `HIGH={int(npv['high'])}`, `MEDIUM={int(npv['medium'])}`, `LOW={int(npv['low'])}`.",
             f"- Decision rationale: {npv['rationale']}",
             f"- Provenance: {npv['provenance_note']}",
-            "- Treatment experiment: `not_run` (no weights applied; no treatment benefit or degradation claimed).",
+            tx_line,
             "- Privacy note: `noisy_train_audit.json` remains local/gitignored and is not published as a Release asset without separate privacy review.",
         ]
 

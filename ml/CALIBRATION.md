@@ -66,10 +66,10 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 | `0.97` | -4.1318 | 0.0301 | -4.0194 | 0.0301 |
 | `0.99` | -4.0954 | 0.0101 | -3.9336 | 0.0101 |
 
-- Greedy soup member trace: R0 len=`0`, R3 len=`0` (greedy_trace arrays are empty in saved soup selection JSONs; member attempts were not logged during the Kaggle run.)
+- Greedy soup member trace: R0 len=`0`, R3 len=`0` (The precomputed selection summaries contain empty greedy_trace arrays. Both original Kaggle soup_trace.json files preserve all five member-selection steps (R0 retained [0]; R3 retained [1, 0]).)
 
 - Wrong-queue auto-routes (`train_fit` OOF, `n=9003`): R0=`285` (true-HIGH=`37`), R3=`264` (true-HIGH=`62`).
-- Cost sensitivity reversal: at `wrong_auto_x5`, R0 (`0.6918`) outperforms R3 (`0.7320`) because R3 emits more true-HIGH wrong auto-routes (`62` vs `37`).
+- Cost sensitivity at `wrong_auto_x5`: R0 (`0.6918`) has lower mean primary cost than R3 (`0.7320`); true-HIGH wrong auto-routes are R0=`37` and R3=`62`.
 
 ## Selected Checkpoint Provenance (Best-Single, D4/D20)
 
@@ -84,7 +84,7 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 | Baseline (R0) | 0.7372 (6637/9003) | `6860` / `2143` / `0` | `5928` / `2513` / `562` |
 | Tuned (R3) | 0.8022 (7222/9003) | `7446` / `1557` / `0` | `7500` / `986` / `517` |
 
-- With default zero-cost optional cells, Bayes never selects `HUMAN_ESCALATE`; escalations in the operating 3-gate policy come from explicit safety gates.
+- With the recorded Bayes action counts, Bayes selects `0` `HUMAN_ESCALATE` actions; escalations in the operating 3-gate policy come from explicit safety gates.
 
 ## HIGH-Risk Target Status & Corrected Nested Policy-CV Diagnostic
 
@@ -109,7 +109,7 @@ Aggregate metrics and SHA-256 digests only (no raw text, row IDs, or logits).
 - R3 operating policy predicted-HIGH precision (`96.89%`) remains below the `99%` target; no waiver has been granted.
 - Official BANKING77 `test` split (3,080 rows) and `probe_eval` remain sealed (`test_eval_count = 0`).
 - No downweighting treatment experiment was run; no treatment benefit or degradation is claimed.
-- Precomputed soup selection JSONs record empty `greedy_trace: []` arrays; greedy member attempts are preserved separately in Kaggle run logs.
+- The precomputed selection summaries contain empty `greedy_trace: []` arrays; both original Kaggle `soup_trace.json` files preserve all five member-selection steps (R0 retained `[0]`; R3 retained `[1, 0]`).
 
 ## Artifact Digests
 
