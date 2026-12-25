@@ -20,9 +20,19 @@ from pathlib import Path
 from typing import Any, Protocol
 
 if __package__ in (None, ""):
-    from contracts_io import atomic_write_json, load_json, sha256_file
+    from contracts_io import atomic_write_json, load_json, sha256_file, sha256_json
+    from eval_bootstrap import compute_canonical_array_sha256, validate_paired_inputs
 else:
-    from .contracts_io import atomic_write_json, load_json, sha256_file
+    from .contracts_io import atomic_write_json, load_json, sha256_file, sha256_json
+    from .eval_bootstrap import compute_canonical_array_sha256, validate_paired_inputs
+
+ARRAY_PAYLOAD_KEYS = ("ids", "labels", "logits_baseline", "logits_tuned")
+ARRAY_DIGEST_KEYS = (
+    "paired_ids_sha256",
+    "labels_sha256",
+    "logits_baseline_sha256",
+    "logits_tuned_sha256",
+)
 
 REQUIRED_RESULT_KEYS = (
     "split",
@@ -101,6 +111,41 @@ def _validate_authorization(
     }
 
 
+def _compute_and_bind_array_digests(
+    payload: dict[str, Any], *, require_arrays: bool
+) -> dict[str, str]:
+    """Validate persisted arrays and compute canonical digests (never trust caller hashes alone)."""
+    has_any = any(k in payload for k in ARRAY_PAYLOAD_KEYS)
+    if not require_arrays and not has_any:
+        return {}
+    missing = [k for k in ARRAY_PAYLOAD_KEYS if k not in payload]
+    if missing:
+        raise SealedTestGuardError(f"Sealed-test results missing required array keys: {missing}.")
+    try:
+        ids_clean, y, zb, zt = validate_paired_inputs(
+            ids=payload["ids"],
+            labels=payload["labels"],
+            logits_baseline=payload["logits_baseline"],
+            logits_tuned=payload["logits_tuned"],
+        )
+    except ValueError as exc:
+        raise SealedTestGuardError(f"Malformed sealed-test result arrays: {exc}") from exc
+
+    computed = {
+        "paired_ids_sha256": sha256_json(ids_clean),
+        "labels_sha256": compute_canonical_array_sha256(y),
+        "logits_baseline_sha256": compute_canonical_array_sha256(zb),
+        "logits_tuned_sha256": compute_canonical_array_sha256(zt),
+    }
+    for key, exp_digest in computed.items():
+        if key in payload and payload[key] != exp_digest:
+            raise SealedTestGuardError(
+                f"Sealed-test results {key} disagrees with actual array content."
+            )
+    payload.update(computed)
+    return computed
+
+
 def _verify_result_payload(
     payload: Any,
     *,
@@ -108,11 +153,12 @@ def _verify_result_payload(
     expected_split_sha256: str,
     expected_model_digests: Mapping[str, str],
     expected_policy_digests: Mapping[str, str],
-) -> dict[str, Any]:
+    require_arrays: bool = True,
+) -> tuple[dict[str, Any], dict[str, str]]:
     if not isinstance(payload, Mapping):
         raise SealedTestGuardError("Sealed-test results must be a JSON object.")
     for key in REQUIRED_RESULT_KEYS:
-        if key not in payload:
+        if key not in payload and not (key == "paired_ids_sha256" and "ids" in payload):
             raise SealedTestGuardError(f"Sealed-test results missing required key: {key!r}.")
     if payload.get("split") != "test":
         raise SealedTestGuardError(
@@ -122,14 +168,17 @@ def _verify_result_payload(
         raise SealedTestGuardError("Sealed-test results freeze_sha256 mismatch.")
     if payload.get("split_manifest_sha256") != expected_split_sha256:
         raise SealedTestGuardError("Sealed-test results split_manifest_sha256 mismatch.")
-    _require_hex64(payload.get("paired_ids_sha256"), "results.paired_ids_sha256")
     if set((payload.get("models") or {}).keys()) != {"baseline", "tuned"}:
         raise SealedTestGuardError("Sealed-test results must cover exact baseline and tuned roles.")
     if dict(payload.get("model_digests") or {}) != dict(expected_model_digests):
         raise SealedTestGuardError("Sealed-test results model_digests mismatch.")
     if dict(payload.get("policy_digests") or {}) != dict(expected_policy_digests):
         raise SealedTestGuardError("Sealed-test results policy_digests mismatch.")
-    return dict(payload)
+    out = dict(payload)
+    array_digests = _compute_and_bind_array_digests(out, require_arrays=require_arrays)
+    if not array_digests:
+        _require_hex64(out.get("paired_ids_sha256"), "results.paired_ids_sha256")
+    return out, array_digests
 
 
 def execute_single_sealed_test_pass(
@@ -200,13 +249,15 @@ def execute_single_sealed_test_pass(
         os.fsync(fh.fileno())
 
     try:
+        require_arrays = reservation_backend is not None
         results = reader_fn()
-        verified_payload = _verify_result_payload(
+        verified_payload, pre_digests = _verify_result_payload(
             results,
             expected_freeze_sha256=meta["freeze_sha256"],
             expected_split_sha256=meta["split_manifest_sha256"],
             expected_model_digests=meta["model_digests"],
             expected_policy_digests=meta["policy_digests"],
+            require_arrays=require_arrays,
         )
         if results_path.exists() or results_path.is_symlink():
             raise SealedTestGuardError(
@@ -214,22 +265,28 @@ def execute_single_sealed_test_pass(
             )
         # Durable write BEFORE marking completed!
         atomic_write_json(results_path, verified_payload)
-        # Reopen and re-verify persisted bytes & schema before committing completion receipt.
+        # Reopen and re-verify persisted bytes, arrays, and digests before committing receipt.
         reopened = load_json(results_path)
-        _verify_result_payload(
+        reopened_verified, post_digests = _verify_result_payload(
             reopened,
             expected_freeze_sha256=meta["freeze_sha256"],
             expected_split_sha256=meta["split_manifest_sha256"],
             expected_model_digests=meta["model_digests"],
             expected_policy_digests=meta["policy_digests"],
+            require_arrays=require_arrays,
         )
+        if pre_digests != post_digests:
+            raise SealedTestGuardError(
+                "Reopened persisted array digests differ from pre-write digests."
+            )
         results_sha = sha256_file(results_path)
         receipt = {
             **reserved_doc,
             "status": "completed",
             "results_saved": True,
             "results_sha256": results_sha,
-            "paired_ids_sha256": verified_payload["paired_ids_sha256"],
+            "paired_ids_sha256": reopened_verified["paired_ids_sha256"],
+            **post_digests,
         }
         if reservation_backend is not None:
             reservation_backend.mark_completed(expected_freeze_sha256, receipt)
@@ -238,7 +295,7 @@ def execute_single_sealed_test_pass(
             "status": "completed",
             "test_eval_count": 1,
             "receipt": receipt,
-            "results": reopened,
+            "results": reopened_verified,
         }
     except Exception as exc:
         if reservation_backend is not None:
@@ -285,11 +342,16 @@ def regenerate_from_saved_results(
             f"Saved results SHA-256 mismatch: actual={actual_sha}, receipt={exp_sha}."
         )
     saved = load_json(saved_results_path)
-    _verify_result_payload(
+    has_receipt_array_digests = any(k in state for k in ARRAY_DIGEST_KEYS[1:])
+    saved_verified, computed_digests = _verify_result_payload(
         saved,
         expected_freeze_sha256=expected_freeze_sha256,
         expected_split_sha256=str(state.get("split_manifest_sha256") or ""),
         expected_model_digests=state.get("model_digests") or {},
         expected_policy_digests=state.get("policy_digests") or {},
+        require_arrays=has_receipt_array_digests,
     )
-    return build_report_fn(saved)
+    for key in ARRAY_DIGEST_KEYS:
+        if key in computed_digests and state.get(key) != computed_digests[key]:
+            raise SealedTestGuardError(f"Saved results {key} does not match receipt.")
+    return build_report_fn(saved_verified)
