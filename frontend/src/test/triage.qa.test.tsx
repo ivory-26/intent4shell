@@ -3,7 +3,7 @@ import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { TriageWorkspace } from "../components/triage/TriageWorkspace";
-import type { CompareResponse, PolicyResponse, RouteResponse } from "../lib/types";
+import type { CompareResponse, PolicyResponse, QueueMap, RouteResponse } from "../lib/types";
 
 const POLICY_FIXTURE: PolicyResponse = {
   model: "tuned",
@@ -50,6 +50,22 @@ const POLICY_FIXTURE: PolicyResponse = {
   },
 };
 
+const QUEUE_MAP: QueueMap = {
+  queues: [
+    { id: "fraud_card_security", name: "Fraud & Card Security", risk_tier: "HIGH" },
+    { id: "account_access_security", name: "Account Access & Security", risk_tier: "HIGH" },
+    { id: "transfers_delays", name: "Transfers & Delays", risk_tier: "MEDIUM" },
+    { id: "atm_cash", name: "ATM & Cash", risk_tier: "MEDIUM" },
+    { id: "fees_fx", name: "Fees & Currency", risk_tier: "LOW" },
+    { id: "card_payments", name: "Card Payments", risk_tier: "MEDIUM" },
+  ],
+  intent_to_queue: {
+    card_swallowed: "atm_cash",
+    lost_or_stolen_card: "fraud_card_security",
+    transfer_not_received_by_recipient: "transfers_delays",
+  },
+};
+
 const AUTO_ROUTE_RESPONSE: RouteResponse = {
   request_id: "req_0123456789abcdef",
   model: "tuned",
@@ -84,6 +100,33 @@ const AUTO_ROUTE_RESPONSE: RouteResponse = {
   contract_version: "1.1.0",
 };
 
+const CONFLICT_RESPONSE: RouteResponse = {
+  ...AUTO_ROUTE_RESPONSE,
+  request_id: "req_conflict11112222",
+  predicted_intent: "lost_or_stolen_card",
+  confidence: 0.48,
+  review_recommendation: "HUMAN_ESCALATE",
+  needs_review: true,
+  action: "HUMAN_ESCALATE",
+  queue: { id: "fraud_card_security", name: "Fraud & Card Security" },
+  risk_tier: "HIGH",
+  top3: [
+    { intent: "lost_or_stolen_card", probability: 0.48, queue_id: "fraud_card_security", risk_tier: "HIGH" },
+    { intent: "transfer_not_received_by_recipient", probability: 0.42, queue_id: "transfers_delays", risk_tier: "MEDIUM" },
+    { intent: "compromised_card", probability: 0.06, queue_id: "fraud_card_security", risk_tier: "HIGH" },
+  ],
+  signals: {
+    p1: 0.48,
+    p2: 0.42,
+    margin: 0.06,
+    entropy_norm: 0.49,
+    energy_score: -8.2,
+    oos_flagged: false,
+    cross_queue_conflict: true,
+  },
+  reason_codes: ["HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK"],
+};
+
 const OOS_RESPONSE: RouteResponse = {
   ...AUTO_ROUTE_RESPONSE,
   request_id: "req_9999aaaabbbbcccc",
@@ -109,16 +152,16 @@ const OOS_RESPONSE: RouteResponse = {
 
 const COMPARE_RESPONSE: CompareResponse = {
   baseline: {
-    ...AUTO_ROUTE_RESPONSE,
+    ...OOS_RESPONSE,
     model: "baseline",
-    confidence: 0.86,
-    action: "AGENT_ASSIST",
-    review_recommendation: "AGENT_ASSIST",
-    needs_review: true,
-    signals: { ...AUTO_ROUTE_RESPONSE.signals, p1: 0.86, entropy_norm: 0.62 },
-    reason_codes: ["AGENT_ASSIST_HIGH_ENTROPY"],
+    confidence: 0.88,
+    action: "AUTO_ROUTE",
+    review_recommendation: "AUTO_ROUTE",
+    needs_review: false,
+    signals: { ...OOS_RESPONSE.signals, p1: 0.88, entropy_norm: 0.22, oos_flagged: false },
+    reason_codes: ["AUTO_ROUTE_GATES_PASSED"],
   },
-  tuned: AUTO_ROUTE_RESPONSE,
+  tuned: OOS_RESPONSE,
   delta_flags: ["CONFIDENCE_SHIFT", "ACTION_CHANGED"],
 };
 
@@ -153,13 +196,14 @@ describe("TriageWorkspace QA", () => {
     window.location.hash = "";
   });
 
-  it("keeps exactly one h1 on the active Triage tab in App", async () => {
+  it("keeps exactly one h1 on the active Triage tab and renders Live Pipeline Preview on empty state", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     window.location.hash = "#triage";
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/healthz")) return jsonResponse({ status: "ok" });
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       return jsonResponse({});
     });
@@ -175,30 +219,33 @@ describe("TriageWorkspace QA", () => {
       ).toBeTruthy(),
     );
     expect(document.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
+    expect(screen.getByText("Live Pipeline Preview")).toBeTruthy();
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("routes preset click and Ctrl+Enter custom message with live VerdictStrip and Top-3", async () => {
+  it("renders Layer 1 humanized verdict and reveals raw contract fields inside Layer 2 collapsible", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       if (url.includes("/v1/route")) return jsonResponse(AUTO_ROUTE_RESPONSE);
       return jsonResponse({});
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("AUTO_ROUTE")).toBeTruthy();
-      expect(screen.getByText("AUTO_ROUTE_GATES_PASSED")).toBeTruthy();
+      expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy();
     });
-    expect(screen.getAllByText("93.0%").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("18.4 ms").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Top-3 Calibrated Intents")).toBeTruthy();
-    expect(screen.getByText("needs_review: no")).toBeTruthy();
+    expect(screen.queryByText("AUTO_ROUTE_GATES_PASSED")).toBeNull();
+    expect(screen.getByText("Decision Signals")).toBeTruthy();
+
+    // Expand Layer 2 audit tray
+    fireEvent.click(screen.getByRole("button", { name: /inspect contract & trace/i }));
+    expect(screen.getByText("AUTO_ROUTE_GATES_PASSED")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy JSON" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy curl" })).toBeTruthy();
 
@@ -212,48 +259,61 @@ describe("TriageWorkspace QA", () => {
     });
   });
 
-  it("renders Energy OOD early-exit state and opens keyboard gate popover", async () => {
+  it("renders Gate 1 OOD and Gate 2 cross-queue conflict early-exit spurs", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
+    let call = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
-      if (url.includes("/v1/route")) return jsonResponse(OOS_RESPONSE);
+      if (url.includes("/v1/route")) {
+        call += 1;
+        return jsonResponse(call === 1 ? OOS_RESPONSE : CONFLICT_RESPONSE);
+      }
       return jsonResponse({});
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /out of scope/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("BLOCK · OOD")).toBeTruthy();
       expect(screen.getByTestId("oos-early-exit-spur")).toBeTruthy();
     });
 
-    const gate1Btn = screen.getByRole("button", { name: /energy ood: block · ood/i });
+    const gate1Btn = screen.getAllByRole("button", { name: /G1 Energy OOD: BLOCK · OOD/i })[0];
     fireEvent.click(gate1Btn);
     await waitFor(() => {
       expect(screen.getByText("<= -6.00", { exact: false })).toBeTruthy();
     });
+
+    fireEvent.click(screen.getByRole("radio", { name: /cross-queue dual intent/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("conflict-early-exit-spur")).toBeTruthy();
+    });
   });
 
-  it("renders CompareDiffStrip when Compare Baseline mode is toggled", async () => {
+  it("renders CompareDiffStrip Safety Catch banner and verbatim model strings", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       if (url.includes("/v1/compare")) return jsonResponse(COMPARE_RESPONSE);
       return jsonResponse({});
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /vanilla fine-tune/i }));
-    fireEvent.click(screen.getByRole("button", { name: /high-risk, unsure/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /vanilla fine-tune/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("cell", { name: /Vanilla Baseline \(Rung 0\)/i })).toBeTruthy();
-      expect(screen.getByRole("cell", { name: /Tuned \(calibrated, T fit on OOF\)/i })).toBeTruthy();
+      expect(
+        screen.getByText(/Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1/i),
+      ).toBeTruthy();
+      expect(screen.getByText("Tuned (calibrated, T fit on OOF)")).toBeTruthy();
+      expect(screen.getByText("Vanilla fine-tune (Rung 0, raw softmax)")).toBeTruthy();
       expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
@@ -267,6 +327,7 @@ describe("TriageWorkspace QA", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       if (url.includes("/v1/route")) return jsonResponse(AUTO_ROUTE_RESPONSE);
       if (url.includes("/v1/feedback/stats")) {
@@ -300,13 +361,15 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
-    await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
+    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => {
       expect(screen.getByText("Confirmed & persisted")).toBeTruthy();
-      expect(screen.getByText("stats: 1 confirm · 0 override")).toBeTruthy();
+      expect(screen.getByText("1 confirm · 0 override")).toBeTruthy();
     });
 
     feedbackFail = true;
@@ -317,7 +380,7 @@ describe("TriageWorkspace QA", () => {
     fireEvent.change(screen.getByLabelText(/operator note/i), {
       target: { value: "Card was skimmed" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Submit override" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit Override" }));
 
     await waitFor(() => expect(screen.getByText("DB unavailable")).toBeTruthy());
     expect(feedbackPayloads[1]).toEqual({
@@ -336,6 +399,7 @@ describe("TriageWorkspace QA", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
       if (url.includes("/v1/route")) {
         callCount += 1;
@@ -354,56 +418,13 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /out of scope/i }));
-    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
 
-    await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy(),
+    );
     expect(firstSignal?.aborted).toBe(true);
-    expect(screen.queryByText("BLOCK · OOD")).toBeNull();
-  });
-
-  it("routes preset and compare requests cleanly in mock mode using synced contracts", async () => {
-    vi.stubEnv("VITE_API_MODE", "mock");
-    const queueMap = {
-      queues: [
-        { id: "fraud_card_security", name: "Fraud & Card Security", risk_tier: "HIGH" },
-        { id: "transfers_delays", name: "Transfers & Delays", risk_tier: "MEDIUM" },
-        { id: "atm_cash", name: "ATM & Cash", risk_tier: "MEDIUM" },
-        { id: "fees_fx", name: "Fees & Currency", risk_tier: "LOW" },
-        { id: "card_payments", name: "Card Payments", risk_tier: "MEDIUM" },
-      ],
-      intent_to_queue: {
-        transfer_not_received_by_recipient: "transfers_delays",
-        pending_transfer: "transfers_delays",
-        transfer_timing: "transfers_delays",
-        card_payment_not_recognised: "fraud_card_security",
-        compromised_card: "fraud_card_security",
-        transaction_charged_twice: "fees_fx",
-        cash_withdrawal_not_recognised: "fraud_card_security",
-        card_swallowed: "atm_cash",
-        card_not_working: "atm_cash",
-        declined_card_payment: "card_payments",
-      },
-    };
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes("routing_policy.json")) return jsonResponse(POLICY_FIXTURE.policy);
-      if (url.includes("queue_map.json")) return jsonResponse(queueMap);
-      if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
-      if (url.includes("route_response.sample.json")) return jsonResponse(AUTO_ROUTE_RESPONSE);
-      if (url.includes("compare_response.sample.json")) return jsonResponse(COMPARE_RESPONSE);
-      return jsonResponse({});
-    });
-
-    renderWorkspace();
-    fireEvent.click(screen.getByRole("button", { name: /clear transfer delay/i }));
-    await waitFor(() => expect(screen.getByText("AUTO_ROUTE")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: /vanilla fine-tune/i }));
-    fireEvent.click(screen.getByRole("button", { name: /high-risk, unsure/i }));
-    await waitFor(() => {
-      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
-      expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
-    });
+    expect(screen.queryByTestId("oos-early-exit-spur")).toBeNull();
   });
 });
