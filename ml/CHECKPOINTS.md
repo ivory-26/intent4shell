@@ -53,7 +53,7 @@ Checkpoint digests come from the Kaggle session summaries and agree with the sou
 <details>
 <summary>All ten contributing runs and their holdout archive digests</summary>
 
-Each row links the run to its recorded checkpoint and the epoch 3 predictions for its held-out rows. The local verification report recorded a maximum absolute logit difference of zero on reload for every fold.
+Each row links the run to its recorded checkpoint and the epoch 3 predictions for its held-out rows. All ten folds recorded `reload_holdout_max_abs_diff = 0.0` against their saved epoch 3 holdout logits (and `0.0` max absolute difference against their slice in the pooled OOF archive). These figures come from **local, uncommitted verification artifacts** (not committed in git): the Kaggle session summaries for R0 (`SHA-256: 58505b6f913c5830fcc9cc9791011f4b39de53aab185c6124f73c171837097a6`) and R3 (`SHA-256: 11d4e11616f0e6a7951d7f2c746f55d60fdd4ec01f1767e23354961b0feffb39`), plus the consolidated local check report `verification_results.json` (`SHA-256: 3a09cb329f701e70b625539c7db36ceb254f9f7cf2decd095d06f026cd40c92f`). To reproduce the reload check when a fold's `checkpoint_best.pt` and `epoch_3_val_logits.npz` are available locally, load the hash-verified checkpoint (`load_verified_checkpoint`, `strict=True`), run `ml.src.train_engine.evaluate_model` in `eval()` / `torch.inference_mode()` on that fold's `oof_calibration` holdout split, and compute `np.max(np.abs(reloaded_logits - saved_fp32_logits))`.
 
 | Run key | Held out | Checkpoint SHA-256 | Holdout archive SHA-256 |
 |---|---:|---|---|
