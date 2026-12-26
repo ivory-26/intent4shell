@@ -489,7 +489,7 @@ import scan, manifest check and the HTTP checks (healthz/readyz, route, compare,
 labeled/unlabeled, feedback roundtrip, policy, reports, metrics, docs, CORS, security headers,
 error envelope) and prints one `PASS`/`FAIL`/`SKIP` line each plus a `PREFLIGHT:` verdict. Use
 `--target modal --base-url <modal-url> --origin <vercel-origin>` for the cloud stage and
-`--out preflight_sat.txt` to save the report. A stub backend fails unless `--allow-stub`
+`--out preflight_sat.txt` to save the report (`--target modal` requires `--origin` or `VERCEL_ORIGIN`; a missing `k6_summary` fails on Modal unless `--allow-missing-k6`). A stub backend fails unless `--allow-stub`
 (dev only). Integration smoke tests: `python -m pytest infra-eval/tests -q` (starts a local stub
 backend unless `SMOKE_BASE_URL` is set).
 
