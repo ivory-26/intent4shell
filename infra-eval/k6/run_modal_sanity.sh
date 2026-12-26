@@ -34,7 +34,7 @@
 # Outputs (OUT_DIR; default under artifacts/reports/, gitignored, never commit):
 #   healthz.json, cold.json (only when --cold-idle-s > 0), k6_raw_summary.json
 #   ("intent4shell-modal-sanity-raw/1"), meta.json ("intent4shell-modal-sanity-run/1"),
-#   modal_sanity_summary.json ("intent4shell-modal-sanity/1", provenance measured,
+#   modal_sanity_summary.json ("intent4shell-modal-sanity/1", provenance measured only for an https target with a usable warm phase, else illustrative,
 #   not a contract report). The first cold sample is labelled a "cold candidate":
 #   a true cold start requires the app to have scaled to zero (min_containers=0
 #   and an idle period longer than Modal's scale-down window).
@@ -321,13 +321,13 @@ echo "k6: exit=$K6_EXIT status=$K6_STATUS"
 GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 if ! "$PY" - "$(to_native_path "$RUN_DIR")" "$STARTED_AT" "$GENERATED_AT" "$GIT_SHA" \
     "$K6_VERSION" "$RATE" "$DURATION_S" "$COLD_IDLE_S" "$COLD_SAMPLES" "$COLD_RAN" \
-    "$K6_EXIT" "$HEALTHZ_CODE" <<'PY'
+    "$K6_EXIT" "$HEALTHZ_CODE" "$ALLOW_HTTP" <<'PY'
 import json
 import os
 import sys
 
 (run_dir, started_at, generated_at, git_sha, k6_version, rate_raw, duration_raw,
- cold_idle_raw, cold_samples_raw, cold_ran_raw, k6_exit_raw, healthz_code_raw) = sys.argv[1:13]
+ cold_idle_raw, cold_samples_raw, cold_ran_raw, k6_exit_raw, healthz_code_raw, allow_http_raw) = sys.argv[1:14]
 run_dir = os.path.abspath(run_dir)
 rate, duration_s = int(rate_raw), int(duration_raw)
 cold_idle_s, cold_samples = int(cold_idle_raw), int(cold_samples_raw)
@@ -439,12 +439,16 @@ warm = {
     "test_run_duration_ms": raw.get("test_run_duration_ms"),
 }
 
+# A local mock (--allow-http) or a failed warm phase is never a Modal measurement.
+target = "local_mock" if allow_http_raw == "1" else "modal"
+provenance = "measured" if target == "modal" and k6_status != "failed" else "illustrative"
+
 summary = {
     "format": "intent4shell-modal-sanity/1",
-    "provenance": "measured",
+    "provenance": provenance,
     "generated_at": generated_at,
     "git_sha": git_sha,
-    "target": "modal",
+    "target": target,
     "healthz": healthz_block,
     "cold": cold_block,
     "warm": warm,

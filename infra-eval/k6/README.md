@@ -81,7 +81,7 @@ bash infra-eval/k6/run_benchmarks.sh        # or: make bench
 | `--stub` | Appends `infra-eval/docker-compose.stub.yml` to every mode. Forces provenance `illustrative`; never published. Defaults to the two ONNX modes; `pytorch_fp32` is rejected because the adapter refuses `INFERENCE_STUB=true`. |
 | `--external --base-url URL` | Runs k6 against an already running target at `URL` instead of Compose (no RSS sampling; merge runs with `--allow-missing-rss`). Both flags are required together. Forces provenance `illustrative`; never published. |
 | `--endpoint route\|batch` | Target `POST /v1/route` (default) or `POST /v1/route/batch`. |
-| `--batch-size N` | Items per batch request for `--endpoint batch` (default 16, range 1..500). |
+| `--batch-size N` | Items per batch request for `--endpoint batch` (default 16, range 1..500). Rejected without `--endpoint batch`. |
 | `--out-dir DIR` | Run directory. Default `artifacts/reports/k6_raw/<UTC YYYYMMDDTHHMMSSZ>/`. |
 | `--skip-build` | Do not build the bench backend image before starting. |
 | `--keep-up` | Leave the backend container running after the run. |
@@ -297,7 +297,8 @@ Procedure:
 4. Outputs in the run directory: `healthz.json`, `cold.json` (only when the cold phase
    ran), `k6_raw_summary.json`, `meta.json` (format `intent4shell-modal-sanity-run/1`), and
    `modal_sanity_summary.json` (format `intent4shell-modal-sanity/1`, provenance
-   `measured`).
+   `measured` with target `modal`; `illustrative` with target `local_mock` for `--allow-http`,
+   or when the warm phase failed).
 
 Rules:
 
