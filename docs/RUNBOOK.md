@@ -281,7 +281,7 @@ bash infra-eval/k6/run_benchmarks.sh             # or: make bench; publishes by 
   `hardware` records CPU model/cores/RAM and `git_sha` matches `git rev-parse HEAD`. `--quick`
   and `--stub` runs do not count as evidence.
 - A full non-stub run publishes by default: `--publish` copies the merged summary to
-  `artifacts/reports/k6_summary.json` and is refused with `--stub`/`--external`. That path is
+  `artifacts/reports/k6_summary.json` and is refused with `--quick`/`--stub`/`--external`. That path is
   gitignored; the file goes out as a Release asset listed in `artifacts/MANIFEST.sha256`, never
   in plain git.
 

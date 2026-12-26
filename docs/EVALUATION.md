@@ -223,7 +223,7 @@ Tooling and commands: [`infra-eval/k6/README.md`](../infra-eval/k6/README.md).
   container; k6 runs on the same host and competes for CPU, so results are a single-host lower
   bound, not a cloud SLA.
 - `provenance` is `measured` only for real non-stub local Compose runs; `illustrative` for
-  stub, external, or missing-RSS runs. The pre-registered latency target (p95 <= 250 ms warm at
+  `--quick`, stub, external, or missing-RSS runs. The pre-registered latency target (p95 <= 250 ms warm at
   target local load) is judged from the measured file only.
 - Micro-batching: compare `onnx_int8_microbatch` against `onnx_int8` at equal stage and claim a
   gain only if RPS rises without a p95 regression (D10, ROADMAP). At the current commit the

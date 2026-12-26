@@ -51,9 +51,9 @@ bash infra-eval/k6/run_benchmarks.sh --quick
 bash infra-eval/k6/run_benchmarks.sh --quick --stub --modes onnx_int8
 ```
 
-Stub smoke output has provenance `illustrative`. It is never evidence, never satisfies the
-pre-registered latency target, and is never published: `--publish` is refused with `--stub`
-or `--external`.
+Stub and `--quick` output has provenance `illustrative`. It is never evidence, never satisfies the
+pre-registered latency target, and is never published: `--publish` is refused with `--quick`,
+`--stub` or `--external`.
 
 ## Full run and `--publish`
 
@@ -86,7 +86,7 @@ bash infra-eval/k6/run_benchmarks.sh        # or: make bench
 | `--skip-build` | Do not build the bench backend image before starting. |
 | `--keep-up` | Leave the backend container running after the run. |
 | `--no-merge` | Skip the merge step (no `k6_summary.json`). |
-| `--publish` | Copy the merged summary to `artifacts/reports/k6_summary.json`. On by default for full non-stub, non-external runs; refused with `--stub`, `--external`, or `--no-merge`. |
+| `--publish` | Copy the merged summary to `artifacts/reports/k6_summary.json`. On by default for full non-stub, non-external runs; refused with `--quick`, `--stub`, `--external`, or `--no-merge`. |
 | `--dry-run` | Print the plan and every docker/k6 command; run nothing (writes only inside a temp dir). |
 | `-h`, `--help` | Usage text. |
 
@@ -178,8 +178,8 @@ artifacts/reports/k6_raw/<UTC YYYYMMDDTHHMMSSZ>/   # or --out-dir
   k6_summary.json                # merge_k6.py output; also copied to artifacts/reports/k6_summary.json on --publish
 ```
 
-- `run_meta.json` is `intent4shell-k6-run/1`. `provenance` is `measured` only when not stub
-  and not external; otherwise `illustrative`.
+- `run_meta.json` is `intent4shell-k6-run/1`. `provenance` is `measured` only when not quick,
+  not stub and not external; otherwise `illustrative`.
 - `mode_meta.json` `status` is one of `ok` (k6 exit 0), `thresholds_failed` (exit 99, data
   still valid), `cloud_failed` (exit 97, data valid if a summary exists), or `failed`
   (anything else, a missing summary, or a readiness timeout; `error` says why).
@@ -345,7 +345,7 @@ Rules:
 - k6 runs on the same host as the container and competes for CPU. A local result is a
   single-host lower bound, not a cloud SLA.
 - `provenance` is `measured` only for real non-stub local Compose runs. It is `illustrative`
-  for stub runs, external targets, and runs with missing RSS (`--allow-missing-rss`).
+  for `--quick` runs, stub runs, external targets, and runs with missing RSS (`--allow-missing-rss`).
 - The pre-registered latency target (p95 <= 250 ms warm at target local load, EVALUATION
   §11) is judged from the measured file only. Stub, external, and quick runs do not
   establish it.
