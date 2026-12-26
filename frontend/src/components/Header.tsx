@@ -22,7 +22,7 @@ export function Header({
 
   return (
     <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-      {isMock ? (
+      {import.meta.env.VITE_API_MODE !== "live" && isMock ? (
         <div
           role="status"
           className="flex items-center justify-center gap-2 border-b border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-4 py-1.5 text-xs font-medium text-[var(--verdict-assist-fg)]"

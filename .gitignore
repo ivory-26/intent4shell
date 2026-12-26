@@ -71,6 +71,9 @@ ml/data/
 # ---- Modal ----
 .modal/
 
+# ---- Vercel (local project link; never commit) ----
+.vercel/
+
 # ---- misc ----
 *.log
 logs/
