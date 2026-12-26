@@ -167,7 +167,9 @@ Set `CORS_ORIGINS` in the Modal app env to the exact Vercel origin (scheme + hos
 slash, no path), e.g. `https://<project>.vercel.app`. Parsing accepts comma-separated exact
 origins only; `*` is rejected and each entry must start with `http://` or `https://`. Keep
 localhost dev origins (`http://localhost:3000`, `http://localhost:5173`) only if needed. Redeploy
-Modal (see §7), then verify the preflight:
+Modal with the origin set at deploy time (§7):
+`CORS_ORIGINS="https://<project>.vercel.app" modal deploy infra-eval/deploy/modal_app.py`, then
+verify the preflight (or run `infra-eval/preflight.sh --target modal ... --origin <vercel-origin>`):
 
 ```sh
 curl -sSI -X OPTIONS https://<workspace>--<app>.modal.run/v1/route \
