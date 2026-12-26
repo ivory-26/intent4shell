@@ -39,7 +39,11 @@ def _inject_typo(text: str) -> str:
 
 
 def build_stress_rows() -> list[dict[str, str]]:
-    """Build 300 distinct synthetic eval-only stress messages tagged synthetic_draft_deterministic."""
+    """Build 300 distinct synthetic eval-only stress messages.
+
+    Each row's ``source`` is ``synthetic_draft_base`` (the hand-written base phrasing) or
+    ``synthetic_draft_variant`` (deterministic lowercase/typo/terse/follow-up rewrites).
+    """
     categories = [
         ("typo_slang", "card_swallowed", "atm ate my crd pls help fast"),
         ("typo_slang", "pin_blocked", "pin lokd after 3 wrng tries plz unlock"),
