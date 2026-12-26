@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { buildCustomerSupportReply } from "@/components/triage/triageChatReplies";
+import { buildCustomerSupportReply, buildNegatedGuardReply, deriveHandlingSource } from "@/components/triage/triageChatReplies";
 import type { ChatTurn, FeedbackState, RunMode } from "@/components/triage/triageChat.types";
 import { ApiError, compareMessage, getFeedbackStats, getLabelMap, getPolicy, getQueueMap, routeMessage, submitFeedback } from "@/lib/api";
 import type { FeedbackStatsResponse, PolicyConfig, QueueMap } from "@/lib/types";
@@ -110,13 +110,10 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
     return () => controller.abort();
   }, [refreshFeedbackStats, refreshPolicy]);
 
-  useEffect(
-    () => () => {
-      routeAbortRef.current?.abort();
-      compareAbortRef.current?.abort();
-    },
-    [],
-  );
+  useEffect(() => () => {
+    routeAbortRef.current?.abort();
+    compareAbortRef.current?.abort();
+  }, []);
 
   const selectedTurn = turns.find((t) => t.id === selectedTurnId) ?? turns[turns.length - 1] ?? null;
   const isLatestTurn =
@@ -140,8 +137,9 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
           if (res.tuned.policy_version !== policyVersionRef.current) refreshPolicy();
           updateTurn(turnId, (t) => ({
             ...t, status: "ready", tunedResult: res.tuned, baselineResult: res.baseline,
-            compareResult: res, botReply: buildCustomerSupportReply(res.tuned, queueMapRef.current),
-            errorMessage: null, compareError: null,
+            compareResult: res, botReply: buildCustomerSupportReply(res.tuned, queueMapRef.current, message),
+            handlingSource: deriveHandlingSource(res.tuned.runtime_used, message),
+            guardReason: "ok", errorMessage: null, compareError: null,
           }));
         } else {
           const res = await routeMessage({ text: message, model: "tuned" }, { signal: controller.signal });
@@ -149,8 +147,9 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
           if (res.policy_version !== policyVersionRef.current) refreshPolicy();
           updateTurn(turnId, (t) => ({
             ...t, status: "ready", tunedResult: res, baselineResult: null, compareResult: null,
-            botReply: buildCustomerSupportReply(res, queueMapRef.current),
-            errorMessage: null, compareError: null,
+            botReply: buildCustomerSupportReply(res, queueMapRef.current, message),
+            handlingSource: deriveHandlingSource(res.runtime_used, message),
+            guardReason: "ok", errorMessage: null, compareError: null,
           }));
         }
         // Increment unseen counter only when the user is away from Triage.
@@ -158,6 +157,18 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (controller.signal.aborted) return;
+        // Pre-inference offline negation returns HTTP 422 with handling_mode=deterministic_negated.
+        if (err instanceof ApiError && err.status === 422 && err.details?.handling_mode === "deterministic_negated") {
+          const reason = typeof err.details.guard_reason === "string" ? err.details.guard_reason : "blocked";
+          updateTurn(turnId, (t) => ({
+            ...t, status: "negated", tunedResult: null, baselineResult: null, compareResult: null,
+            botReply: buildNegatedGuardReply(reason, err.message),
+            handlingSource: "deterministic_negated", guardReason: reason,
+            errorMessage: null, compareError: null,
+          }));
+          if (activeTabRef.current !== "triage") setUnseenTriageCount((n) => n + 1);
+          return;
+        }
         const msg =
           err instanceof ApiError
             ? err.message

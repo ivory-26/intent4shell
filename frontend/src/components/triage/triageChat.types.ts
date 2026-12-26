@@ -7,7 +7,16 @@ import type {
 } from "@/lib/types";
 
 /** Lifecycle state of a single customer message turn in the shared session thread. */
-export type ChatTurnStatus = "sending" | "ready" | "error";
+export type ChatTurnStatus = "sending" | "ready" | "negated" | "error";
+
+/** Provenance label showing how a customer turn was handled offline/locally. */
+export type HandlingSource =
+  | "onnx_local"
+  | "pytorch_local"
+  | "stub_local"
+  | "model_local"
+  | "classic_menu"
+  | "deterministic_negated";
 
 /** Operator model-evaluation mode controlled inside the Triage Inspector tab. */
 export type RunMode = "tuned" | "compare";
@@ -36,10 +45,14 @@ export interface ChatTurn {
   compareResult: CompareResponse | null;
   errorMessage: string | null;
   compareError: string | null;
+  handlingSource?: HandlingSource | null;
+  guardReason?: string | null;
 }
 
 export interface TriageVerdictCardProps {
   routeResult: RouteResponse;
+  handlingSource?: HandlingSource | null;
+  guardReason?: string | null;
   policy: PolicyConfig | null;
   queueMap: QueueMap | null;
   intentLabels: readonly string[];

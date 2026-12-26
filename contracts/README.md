@@ -1,9 +1,9 @@
-# Contracts — v1.1.0 (frozen)
+# Contracts — v1.2.0 (frozen)
 
-**Status:** Frozen at `contract_version` **1.1.0** — freeze date **2026-12-24**. Supersedes
+**Status:** Frozen at `contract_version` **1.2.0** — freeze date **2026-12-26**. Supersedes
 `1.0.0` with the additive split-manifest delivery metadata; see
 [CHANGELOG.md](CHANGELOG.md), [ADR-0018](../docs/adr/0018-split-manifest-deterministic-regeneration.md),
-and [Split manifest delivery](#split-manifest-delivery-v110).
+and [Split manifest delivery](#split-manifest-delivery-v110-pinned).
 
 This directory is the machine-readable interface between the ML, backend, frontend, and
 infra lanes. The readable semantics — formulas, decision precedence, reason codes, cost
@@ -28,7 +28,7 @@ Paths are relative to `contracts/`.
 | `openapi.yaml` | Full REST contract (OpenAPI 3.1) for every endpoint: `GET /healthz`, `GET /readyz`, `POST /v1/route`, `POST /v1/compare`, `POST /v1/route/batch` (JSON items and CSV/TSV multipart), `POST /v1/feedback`, `GET /v1/feedback/stats`, `GET`/`PUT`/`DELETE /v1/policy`, `GET /v1/reports/{name}`, `GET /metrics`, `GET /docs`, `GET /openapi.json`. Includes the unified error envelope (`{"error": {"code", "message", "details", "request_id"}}`), request limits, judged fields, the reason-code enum, and all component schemas. |
 | [label_map.json](label_map.json) + `schemas/label_map.schema.json` | 77 exact HuggingFace `ClassLabel` names in index order (authoritative over `categories.json`), preserving `Refund_not_showing_up` and `reverted_card_payment?` verbatim. Dataset `PolyAI/banking77`, revision `1846984189f2bc0ac51c6fc3a600fa9e1714e0c6`. Hash rule: SHA-256 over the UTF-8 JSON of `id2label` serialized with sorted keys, separators `(",", ":")`, and `ensure_ascii=false`. Current `label_map_sha256`: `5fa4d42f53edab630f597a5822eb5c591a0cfc7be13108f85c91ebbedbe5ca7c`. |
 | [queue_map.json](queue_map.json) + `schemas/queue_map.schema.json` | 8 queues and 3 risk tiers (`HIGH`, `MEDIUM`, `LOW`), with `intent_to_queue` covering all 77 exact label strings 1:1 with `label_map`. Hash rule: SHA-256 over the canonical JSON of `{"intent_to_queue": intent_to_queue, "queues": sorted by id}`. Current `queue_map_sha256`: `cf341a523d887614939acb61493572be5d517afa4fd0d955e8bb74a7a70d2cbf`. The eight queues and tier assignments are a product design choice, not an organiser specification. |
-| `splits.schema.json` + `splits.json` | Compact split contract: roles `val`, `train_fit`, `test`; `seed: 42`; stratified 90/10 split of the BANKING77 train split; 5 `StratifiedKFold` folds on `train_fit`; `test` is sealed (report-only once after freeze). Tracks the deterministic recipe and expected SHA-256 hashes (`ids` arrays are `null`); the complete manifest is regenerated at gitignored `artifacts/splits.json` and verified fail-fast against the tracked hashes. Status `pending_data_audit` — expected hashes are filled by the ML lane data-audit issue #2. |
+| `splits.schema.json` + `splits.json` | Compact split contract (pinned at `1.1.0` so the ADR-0018 `split_manifest_sha256` digest remains verifiable while API contracts bump to `1.2.0`): roles `val`, `train_fit`, `test`; `seed: 42`; stratified 90/10 split of the BANKING77 train split; 5 `StratifiedKFold` folds on `train_fit`; `test` is sealed (report-only once after freeze). Tracks the deterministic recipe and expected SHA-256 hashes (`ids` arrays are `null`); the complete manifest is regenerated at gitignored `artifacts/splits.json` and verified fail-fast against the tracked hashes. Status `pending_data_audit` — expected hashes are filled by the ML lane data-audit issue #2. |
 | `routing_policy.json` + `schemas/routing_policy.schema.json` | Illustrative schema defaults and template for stub/dev mode. Runtime fitted policies live per model at `artifacts/policy/routing_policy.tuned.json` and `artifacts/policy/routing_policy.baseline.json`. |
 | `schemas/active_model.schema.json` | Schema for the per-model `active_model.json` manifest at `artifacts/models/baseline/active_model.json` and `artifacts/models/tuned/active_model.json`. |
 | Report schemas: `schemas/ablation_table.schema.json`, `schemas/eval_summary.schema.json`, `schemas/validation_logits.schema.json`, `schemas/error_taxonomy.schema.json`, `schemas/noisy_train_audit.schema.json`, `schemas/k6_summary.schema.json`, `schemas/training_log.schema.json`, `schemas/augmentation_report.schema.json`, `schemas/event_input_summary.schema.json` | Field-level validation for the nine allowlisted JSON reports under `artifacts/reports/`. Every report carries `schema_version`, `contract_version`, `generated_at`, `git_sha`, split metadata, `seed`, and `provenance`. |
@@ -36,7 +36,7 @@ Paths are relative to `contracts/`.
 | `mocks/ablation_table.mock.json`, `mocks/eval_summary.mock.json`, `mocks/validation_logits.mock.json`, `mocks/error_taxonomy.mock.json`, `mocks/noisy_train_audit.mock.json`, `mocks/k6_summary.mock.json`, `mocks/training_log.mock.json`, `mocks/augmentation_report.mock.json`, `mocks/event_input_summary.mock.json`, `mocks/active_model.mock.json` | Illustrative report/manifest mocks validating against their schemas. All mocks are illustrative — not measured. |
 | `mocks/precedence_cases.json` | Golden routing-decision fixture shared by Python `pytest` and TypeScript `vitest`. Illustrative inputs with expected actions and reason codes. |
 
-## Split manifest delivery (v1.1.0)
+## Split manifest delivery (v1.1.0, pinned)
 
 The complete split manifest contains all 13,083 role IDs plus 9,003 fold memberships
 (roughly 22,000 lines and ~750 KB based on the local data-audit run; estimate, not committed),
@@ -216,7 +216,7 @@ coverage; OpenAPI paths and fields; and canonical naming.
 
 ## Change control
 
-`contracts/` is **frozen at v1.1.0**. Any change requires team agreement, a `contract_version`
+`contracts/` is **frozen at v1.2.0**. Any change requires team agreement, a `contract_version`
 bump (and `schema_version` / report schema versions as applicable), updated schemas, mocks,
 and [CHANGELOG.md](CHANGELOG.md), and a `contract-change` pull request. No breaking change
 lands without a version bump. Never normalize the exact label strings (case or punctuation).

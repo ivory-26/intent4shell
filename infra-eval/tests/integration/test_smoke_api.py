@@ -53,7 +53,7 @@ def _assert_route_payload(data: dict[str, Any], *, model: str | None = None) -> 
     assert data["review_recommendation"] in ACTIONS
     assert isinstance(data["needs_review"], bool)
     assert data["needs_review"] == (data["review_recommendation"] != "AUTO_ROUTE")
-    assert data["contract_version"] == "1.1.0"
+    assert data["contract_version"] == "1.2.0"
 
 
 def _assert_error_envelope(resp: httpx.Response) -> dict[str, Any]:
@@ -78,7 +78,7 @@ def test_healthz(client: httpx.Client, is_stub: bool) -> None:
     resp = client.get("/healthz")
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["contract_version"] == "1.1.0"
+    assert data["contract_version"] == "1.2.0"
     assert data["status"] in {"ok", "degraded"}
     if not is_stub:
         assert data["runtime_mode"] != "stub"
@@ -119,7 +119,7 @@ def test_batch_json_unlabeled(client: httpx.Client) -> None:
     resp = client.post("/v1/route/batch", json=payload)
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["contract_version"] == "1.1.0"
+    assert data["contract_version"] == "1.2.0"
     _assert_request_id(data["request_id"])
     results = data["results"]
     assert [item["id"] for item in results] == ["s1", "s2"]
@@ -231,7 +231,8 @@ def test_policy_get(client: httpx.Client) -> None:
     data = resp.json()
     assert data["model"] == "tuned"
     assert data["policy_overridden"] is False
-    assert data["policy"]["contract_version"] == "1.1.0"
+    # Loaded v1.0-freeze policy artifacts carry 1.1.0; template/new policies carry 1.2.0.
+    assert data["policy"]["contract_version"] in ("1.1.0", "1.2.0")
     baseline = client.get("/v1/policy", params={"model": "baseline"})
     assert baseline.status_code == 200, baseline.text
     assert baseline.json()["model"] == "baseline"

@@ -3,7 +3,7 @@
 Load tests for the routing API against local Docker Compose, one mode at a time. Three
 modes run sequentially (`pytorch_fp32`, `onnx_int8`, `onnx_int8_microbatch`), each raw
 summary is written by the k6 v2 `handleSummary()` hook, and the raws are merged into one
-`k6_summary.json` that validates against the frozen v1.1.0 schema. A separate script runs
+`k6_summary.json` that validates against the frozen v1.2.0 schema. A separate script runs
 a low-rate sanity probe against the deployed Modal endpoint.
 
 Methodology and definitions: [EVALUATION.md](../../docs/EVALUATION.md) §10.
@@ -215,7 +215,7 @@ python infra-eval/k6/merge_k6.py --check FILE [--schema PATH]
 - Default `--out` is `RUN_DIR/k6_summary.json`.
 - The merged document is validated with the stdlib validator in
   [common.py](../../scripts/contracts_checks/common.py) (`validate(instance, schema)`)
-  against the frozen v1.1.0 schema
+  against the frozen v1.2.0 schema
   [k6_summary.schema.json](../../contracts/schemas/k6_summary.schema.json). `--schema`
   overrides the path for tests. A file is written only if validation passes; the write is
   atomic (temp file plus `os.replace`), UTF-8, LF, with a trailing newline.

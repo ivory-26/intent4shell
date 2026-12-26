@@ -1,8 +1,8 @@
-"""Reusable v1.1.0 schema-validated eval_summary.json writer + illustrative E2E bundle (Issue #6).
+"""Reusable v1.2.0 schema-validated eval_summary.json writer + illustrative E2E bundle (Issue #6).
 
 Reuses eval_metrics, policy_core, policy_eval, report_ablation, and report_logits.
 Never fabricates measured outputs, never fills sealed-test headlines from val/OOF,
-and keeps ADR-0015 quantisation_stability outside frozen v1.1.0 eval_summary.schema.json.
+and keeps ADR-0015 quantisation_stability outside frozen v1.2.0 eval_summary.schema.json.
 """
 
 from __future__ import annotations
@@ -303,7 +303,7 @@ def build_eval_summary(
     saved_results_path: Path | str | None = None,
     missed_oos_auto_route_counts: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Assemble and validate eval_summary.json (v1.1.0); never fabricates sealed-test counts."""
+    """Assemble and validate eval_summary.json (v1.2.0); never fabricates sealed-test counts."""
     if provenance not in ("measured", "projected", "illustrative"):
         raise ReportValidationError(f"Invalid provenance: {provenance!r}")
     if isinstance(test_eval_count, bool) or not isinstance(test_eval_count, int):

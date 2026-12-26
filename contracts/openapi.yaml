@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: IntentFit Routing API
-  version: "1.1.0"
-  description: "IntentFit Routing API contract v1.1.0 (with additive backend extensions: HTTP conditional-GET caching ETag/Cache-Control/If-None-Match/304 on /v1/reports/{name}, /v1/policy, and no-store on /healthz & /readyz; RBAC FORBIDDEN error code for 403 responses when AUTH_ENABLED=true; and RateLimit-Limit/Remaining/Reset headers on rate-limited responses). Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
+  version: "1.2.0"
+  description: "IntentFit Routing API contract v1.2.0 (includes deterministic pre-inference guard 422 negation semantics and X-IntentFit-Handling-Mode / X-IntentFit-Guard-Reason headers, plus additive backend extensions: HTTP conditional-GET caching ETag/Cache-Control/If-None-Match/304 on /v1/reports/{name}, /v1/policy, and no-store on /healthz & /readyz; RBAC FORBIDDEN error code for 403 responses when AUTH_ENABLED=true; and RateLimit-Limit/Remaining/Reset headers on rate-limited responses). Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
 x-limits:
   max_text_len: 2000
   max_batch_items: 500
@@ -57,11 +57,19 @@ paths:
           description: Routing decision.
           headers:
             X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RouteResponse'}
         "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
-        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422":
+          description: "Validation error or deterministic pre-inference negation (details may include handling_mode and guard_reason); user text is not echoed."
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
         "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
   /v1/compare:
@@ -77,16 +85,25 @@ paths:
           description: Baseline and tuned routing decisions with delta flags.
           headers:
             X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CompareResponse'}
         "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
-        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422":
+          description: "Validation error or deterministic pre-inference negation (details may include handling_mode and guard_reason); user text is not echoed."
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
         "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
   /v1/route/batch:
     post:
       summary: Route a batch of items from JSON or CSV/TSV multipart
+      description: "Offline evaluation endpoint: intentionally bypasses the single-turn deterministic pre-inference guard so every valid row is scored directly by the model."
       requestBody:
         required: true
         content:
@@ -250,6 +267,12 @@ components:
     X-Request-ID:
       description: "Request correlation ID (req_ plus 16 lowercase hex chars)."
       schema: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+    X-IntentFit-Handling-Mode:
+      description: "Single-turn handling mode emitted on /v1/route and /v1/compare."
+      schema: {type: string, enum: [model_routed, deterministic_negated]}
+    X-IntentFit-Guard-Reason:
+      description: "Deterministic pre-inference guard reason (ok, empty_or_whitespace, control_characters, prompt_injection, gibberish_symbols, gibberish_repeated, invalid_type, limit_exceeded, or validation_error)."
+      schema: {type: string}
   schemas:
     ReasonCode:
       type: string
@@ -371,7 +394,7 @@ components:
         model_version: {type: string}
         policy_version: {type: string}
         policy_overridden: {type: boolean}
-        contract_version: {type: string, const: "1.1.0"}
+        contract_version: {type: string, const: "1.2.0"}
     CompareResponse:
       type: object
       additionalProperties: false
@@ -461,7 +484,7 @@ components:
         summary: {$ref: '#/components/schemas/BatchSummary'}
         request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}
         model: {type: string, enum: [tuned, baseline]}
-        contract_version: {type: string, const: "1.1.0"}
+        contract_version: {type: string, const: "1.2.0"}
     FeedbackRequest:
       type: object
       additionalProperties: false
@@ -510,8 +533,8 @@ components:
       additionalProperties: false
       required: [contract_version, model_version, calibration, oos_guardrail, cost_matrix, tier_thresholds, cross_queue_check, reported_oof_metrics_per_tier, splits, cost_tier_source, threshold_tier_source]
       properties:
-        schema_version: {type: string, const: "1.1.0"}
-        contract_version: {type: string, const: "1.1.0"}
+        schema_version: {type: string, const: "1.2.0"}
+        contract_version: {type: string, const: "1.2.0"}
         model_version: {type: string}
         provenance: {type: string, enum: [illustrative, measured, projected]}
         calibration: {type: object, additionalProperties: false, required: [method, temperature, fit_source, fit_split], properties: {method: {type: string}, temperature: {type: number, minimum: 0.05, maximum: 20}, fit_source: {type: string}, fit_split: {type: string}}}
@@ -558,7 +581,7 @@ components:
         training_rung: {type: [integer, string, "null"]}
         commit_sha: {type: string}
         artifact_sha256: {type: [string, "null"]}
-        contract_version: {type: string, const: "1.1.0"}
+        contract_version: {type: string, const: "1.2.0"}
         micro_batching: {type: boolean}
         feedback_storage: {type: string, enum: [sqlite, disabled]}
         otel_enabled: {type: boolean}

@@ -13,11 +13,49 @@ pull request.
 Future contract changes go here. Each entry must state the proposed `contract_version` bump
 and the schemas, mocks, and docs updated in the same `contract-change` PR.
 
-### Added (additive, backward-compatible; payload `contract_version` stays `"1.1.0"` for `v1.0-freeze` compatibility)
+## [1.2.0] - 2026-12-26
 
+**Backward-compatible additive addition — deterministic pre-inference guard, provenance headers, and #69/#73/#76 backend extensions.**
+
+### Added
+
+- **Pre-inference negation (`422`) on `POST /v1/route` and `POST /v1/compare`**:
+  deterministic offline guard rejects empty/whitespace, control characters, prompt-injection
+  attempts, symbol-only gibberish, and whole-token repeated-character gibberish before model
+  inference. Error envelopes set `details.handling_mode` (`"deterministic_negated"`) and
+  `details.guard_reason` without echoing raw user text.
+- **Provenance response headers** declared in `contracts/openapi.yaml` for `200` and `422`
+  responses on `POST /v1/route` and `POST /v1/compare`:
+  - `X-IntentFit-Handling-Mode` (`"model_routed"` | `"deterministic_negated"`)
+  - `X-IntentFit-Guard-Reason` (exact guard/validation reason: `ok`,
+    `empty_or_whitespace`, `control_characters`, `prompt_injection`, `gibberish_symbols`,
+    `gibberish_repeated`, `invalid_type`, `limit_exceeded`, or `validation_error`)
+- **Explicit batch scoping**: `POST /v1/route/batch` is documented in `contracts/openapi.yaml`,
+  `docs/CONTRACTS.md`, and `docs/ARCHITECTURE.md` as an offline-evaluation endpoint that
+  intentionally bypasses the single-turn pre-inference guard.
 - **#69 — HTTP conditional-GET caching**: `GET /v1/reports/{name}` emits per-encoding strong `ETag`, `Cache-Control: public, max-age=<REPORT_CACHE_MAX_AGE_SECONDS>`, `Vary: Accept-Encoding`, and returns empty `304 Not Modified` (omitting `Content-Encoding`) on matching `If-None-Match`; `GET /v1/policy` emits canonical-JSON `ETag`, `Cache-Control: no-cache`, and `304` on match; `/healthz` and `/readyz` emit `Cache-Control: no-store`; CORS exposes `ETag` and allows `If-None-Match`.
 - **#73 — RBAC `FORBIDDEN` error code**: added `FORBIDDEN` to `ErrorEnvelope.error.code` in `contracts/openapi.yaml` and `backend/app/schemas.py`; HTTP `403` RBAC denials now emit `code: "FORBIDDEN"` instead of the interim `"UNAUTHORIZED"`.
 - **#76 — Rate-limit quota headers & docs sync**: documented `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (and `Retry-After` on `429`), CORS exposure of all four headers, and synced `docs/SECURITY_PRIVACY.md` §2 with role-tiered per-client quotas (`admin 25/50`, `member 10/20`, `viewer 5/10`, anonymous `10/20`, global `50/100`).
+
+### Changed
+
+- **Version bump `1.1.0` → `1.2.0`** across `contract_version` / `schema_version` in
+  `contracts/openapi.yaml`, `contracts/*.json`, `contracts/schemas/*.schema.json`, and
+  `contracts/mocks/*.json` (mock payload shapes are unchanged because all additions are HTTP
+  headers and `422` error `details`).
+- **Contract checks, backend, frontend, ML, and infra-eval** updated to expect `1.2.0`
+  constants and fixtures. `backend/app/schemas.py` retains read compatibility for
+  `1.1.0` and `1.2.0` on `RoutingPolicy` and `ActiveModelManifest` so deployments serving the
+  existing `v1.0-freeze` Release artifacts continue booting without interruption.
+- **`contracts/splits.json` & `contracts/splits.schema.json` pinned at `1.1.0`**:
+  `compute_semantic_manifest_digest` hashes `schema_version` and `contract_version`, so the
+  immutable ADR-0018 split manifest (`split_manifest_sha256: 7b3aaa22...`) and
+  `ml/src/splits.py` (`SPLIT_MANIFEST_VERSION = "1.1.0"`) remain pinned at `1.1.0`. Regenerating
+  `artifacts/splits.json` via `ml/src/data_audit.py --verify-contract contracts/splits.json`
+  therefore continues to match the tracked expected digest verbatim.
+- **Docs updated**: `contracts/README.md`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`,
+  `docs/API_EXAMPLES.md`, `docs/PROJECT_OVERVIEW.md`, `docs/RUNBOOK.md`,
+  `docs/SATURDAY_RUN_SHEET.md`, `docs/assets/README.md`, `AGENTS.md`, and `Makefile`.
 
 ## [1.1.0] - 2026-12-24
 

@@ -173,7 +173,7 @@ def test_zero_coverage_undefined_precision_is_null() -> None:
 
 
 def test_baseline_tuned_policy_and_audit_schemas_v110() -> None:
-    """Validate routing_policy.{baseline,tuned}.json and noisy_train_audit.json v1.1.0 schemas."""
+    """Validate routing_policy.{baseline,tuned}.json and noisy_train_audit.json v1.2.0 schemas."""
     id2label, qm, base_pol = _maps()
     plan = load_json(ROOT / "ml/configs/issue4_plan.json")
     small_plan = copy.deepcopy(plan)
@@ -207,7 +207,7 @@ def test_baseline_tuned_policy_and_audit_schemas_v110() -> None:
         )
         pol_doc = res["policy"]
         validate_policy_document(pol_doc, ROOT / "contracts/schemas/routing_policy.schema.json")
-        assert pol_doc["contract_version"] == "1.1.0"
+        assert pol_doc["contract_version"] == "1.2.0"
         assert pol_doc["splits"]["test_eval_count"] == 0
 
     audit = build_noisy_train_audit_report(
@@ -234,7 +234,7 @@ def test_baseline_tuned_policy_and_audit_schemas_v110() -> None:
         schema_path=ROOT / "contracts/schemas/noisy_train_audit.schema.json",
         status="audited_no_downweighting",
     )
-    assert audit["contract_version"] == "1.1.0"
+    assert audit["contract_version"] == "1.2.0"
     assert audit["status"] == "audited_no_downweighting"
     assert audit["treatment_control_delta"]["delta"] is None
     assert audit["guardrails"]["tail_class_recall_delta"] is None
@@ -263,7 +263,7 @@ def test_deterministic_calibration_markdown_and_no_raw_fields() -> None:
     }
     bundle = {
         "meta": {
-            "contract_version": "1.1.0",
+            "contract_version": "1.2.0",
             "source_git_sha": "0" * 40,
             "plan_sha256": "b" * 64,
             "split_manifest_sha256": "c" * 64,

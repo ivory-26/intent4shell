@@ -1,6 +1,6 @@
 """Uncertainty-aware 3-gate routing engine and in-memory policy overlay manager.
 
-Implements the frozen contract v1.1.0 semantics from ``docs/CONTRACTS.md`` §4–5.
+Implements the frozen contract v1.2.0 semantics from ``docs/CONTRACTS.md`` §4–5.
 Uses only stdlib + numpy + Pydantic (never imports ``modal``, ``torch``, or ``transformers``).
 """
 
@@ -110,7 +110,7 @@ def evaluate_decision(
     contracts: ContractBundle,
     policy: RoutingPolicy | Mapping[str, Any],
 ) -> DecisionResult:
-    """Apply the exact frozen v1.1.0 decision precedence rules (CONTRACTS.md §4).
+    """Apply the exact frozen v1.2.0 decision precedence rules (CONTRACTS.md §4).
 
     1. OOS guardrail (strict ``>`` on energy threshold).
     2. Cross-queue conflict (``queue(top1) != queue(top2)`` and ``margin <= cap``):
@@ -292,7 +292,7 @@ def build_route_response(
         model_version=model_version,
         policy_version=policy_version,
         policy_overridden=policy_overridden,
-        contract_version="1.1.0",
+        contract_version="1.2.0",
     )
 
 

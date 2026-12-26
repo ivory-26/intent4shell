@@ -378,7 +378,7 @@ bash infra-eval/k6/run_benchmarks.sh             # or: make bench; publishes by 
 **After the run, check before publishing:**
 
 - `python infra-eval/k6/merge_k6.py --check artifacts/reports/k6_summary.json` passes against
-  the frozen v1.1.0 schema; `provenance` is `measured` (not `illustrative`), and `config` shows
+  the frozen v1.2.0 schema; `provenance` is `measured` (not `illustrative`), and `config` shows
   `feedback_storage: disabled` and `obs_off: true`.
 - Each mode has stages `1x`, `10x`, `50x` with `warmup_excluded: true`, p50/p90/p95/p99, RPS,
   request count, `error_rate`, `http_req_failed`, `status_counts`, and `peak_rss_mb`;

@@ -1,6 +1,6 @@
-# Contracts — Frozen Interface & Semantics (v1.1.0)
+# Contracts — Frozen Interface & Semantics (v1.2.0)
 
-Status: **frozen at v1.1.0 (2026-12-24)**. All lanes build against these names and semantics
+Status: **frozen at v1.2.0 (2026-12-26)**. All lanes build against these names and semantics
 until the integration point. Changes require team agreement, a `contract_version` bump, updated
 schemas/mocks, and a `contract-change` PR. This document is the readable companion to
 `contracts/openapi.yaml`, `contracts/schemas/*.schema.json`, and `contracts/mocks/*.json`
@@ -63,7 +63,7 @@ The generator verifies every regenerated hash against the tracked expected hashe
 fast on any mismatch before training, selection, or calibration proceeds. The additive
 `delivery` object in `splits.schema.json` records the mode, generated path, command, inputs,
 and verification fields (ADR-0018). Canonical split hash rules are defined in
-[`contracts/README.md`](../contracts/README.md#split-manifest-delivery-v110): lowercase
+[`contracts/README.md`](../contracts/README.md#split-manifest-delivery-v110-pinned): lowercase
 SHA-256 over canonical JSON (sorted keys, separators `(",", ":")`, `ensure_ascii=false`);
 role/fold `ids_sha256` over the ordered `ids` array; `fold_assignment_sha256` over
 `{"0": ids0, ..., "4": ids4}`; `split_manifest_sha256` over the complete generated manifest
@@ -124,7 +124,7 @@ and `X-Request-ID` response header. All errors use one envelope:
   "model_version": "tuned-rung4",
   "policy_version": "tuned-v1.0.0",
   "policy_overridden": false,
-  "contract_version": "1.1.0"
+  "contract_version": "1.2.0"
 }
 ```
 
@@ -140,8 +140,26 @@ Values above are **illustrative only**. Invariants:
   `delta_flags` is an enum list (for example `ACTION_CHANGED`, `RISK_TIER_CHANGED`,
   `QUEUE_CHANGED`, `INTENT_CHANGED`, `OOS_FLAG_CHANGED`, `CONFLICT_FLAG_CHANGED`,
   `CONFIDENCE_SHIFT`). Only the tuned prediction is persisted for feedback.
+- **Single-turn pre-inference guard & provenance headers (`contract-change`):**
+  `POST /v1/route` and `POST /v1/compare` run a deterministic offline pre-inference guard
+  before local model execution (empty/whitespace, disallowed ASCII control characters, narrow
+  prompt/script/SQL injection signatures, symbol-only strings, and whole-token repeated
+  single characters). Real, slangy, typo-heavy, elongated-word, greeting, and off-topic
+  queries always proceed to model inference so `predicted_intent` remains populated.
+  - Both `200` and `422` responses emit `X-IntentFit-Handling-Mode` (`model_routed` |
+    `deterministic_negated`) and `X-IntentFit-Guard-Reason` (`ok` | `empty_or_whitespace` |
+    `control_characters` | `prompt_injection` | `gibberish_symbols` | `gibberish_repeated` |
+    `invalid_type` | `limit_exceeded` | `validation_error`), exposed via CORS. Non-guard
+    `LIMIT_EXCEEDED` and Pydantic `validation_error` rejections also emit
+    `X-IntentFit-Handling-Mode: deterministic_negated`; consumers distinguishing guard blocks
+    from request-limit or schema rejections should inspect `X-IntentFit-Guard-Reason`.
+  - Guard-blocked turns return HTTP `422` `ErrorEnvelope` (`code: "VALIDATION_ERROR"`,
+    `details: {handling_mode: "deterministic_negated", guard_reason: "..."}`) without
+    echoing user text or invoking inference.
 - **Batch:** request `{"items":[{"id":"...","text":"...","label?":"..."}], "model?":"tuned"}`
-  or multipart CSV/TSV. Response `{results:[{id, ok, prediction?|error?}], summary:{n, ok, errors,
+  or multipart CSV/TSV. Intentionally **bypasses** the single-turn pre-inference guard so
+  offline batch evaluation scores every schema-valid row directly through the model. Response
+  `{results:[{id, ok, prediction?|error?}], summary:{n, ok, errors,
   actions:{AUTO_ROUTE,AGENT_ASSIST,HUMAN_ESCALATE}, tiers, queues, scored?:{accuracy_top1,
   accuracy_top3, macro_f1, weighted_f1, ece15}}}`. Labels are matched to the 77 exact strings
   or accepted aliases; unknown labels do not crash — they mark that row `label_valid:false`.

@@ -163,7 +163,7 @@ def build_run_dir(root: Path, *, stub=False, external=False, provenance=None, qu
             "active_precision": "stub" if stub else hz["active_precision"],
             "base_model": "distilbert/distilbert-base-uncased", "dataset": "PolyAI/banking77",
             "training_rung": 0, "commit_sha": git_sha, "artifact_sha256": "0" * 64,
-            "contract_version": "1.1.0",
+            "contract_version": "1.2.0",
             "micro_batching": False if stub else hz["micro_batching"],
             "feedback_storage": "disabled", "otel_enabled": False,
         })

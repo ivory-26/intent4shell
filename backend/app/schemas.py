@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas matching ``contracts/openapi.yaml`` v1.1.0."""
+"""Strict Pydantic v2 schemas matching ``contracts/openapi.yaml`` v1.2.0."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
-ContractVersion = Literal["1.1.0"]
+ContractVersion = Literal["1.2.0"]
+# Accept 1.1.0 on loaded disk artifacts so v1.0-freeze Releases stay bootable.
+ArtifactContractVersion = Literal["1.1.0", "1.2.0"]
 RouteAction = Literal["AUTO_ROUTE", "AGENT_ASSIST", "HUMAN_ESCALATE"]
 RiskTier = Literal["HIGH", "MEDIUM", "LOW"]
 ModelName = Literal["tuned", "baseline"]
@@ -220,7 +222,7 @@ class RouteResponse(_StrictModel):
     model_version: str
     policy_version: str
     policy_overridden: bool
-    contract_version: ContractVersion = "1.1.0"
+    contract_version: ContractVersion = "1.2.0"
 
     @model_validator(mode="after")
     def _check_invariants(self) -> RouteResponse:
@@ -308,7 +310,7 @@ class BatchResponse(_StrictModel):
     summary: BatchSummary
     request_id: str = Field(pattern=REQUEST_ID_REGEX)
     model: ModelName
-    contract_version: ContractVersion = "1.1.0"
+    contract_version: ContractVersion = "1.2.0"
 
 
 class FeedbackRequest(_StrictModel):
@@ -420,8 +422,8 @@ class PolicySplits(_StrictModel):
 
 
 class RoutingPolicy(_StrictModel):
-    schema_version: ContractVersion | None = None
-    contract_version: ContractVersion
+    schema_version: ArtifactContractVersion | None = None
+    contract_version: ArtifactContractVersion
     model_version: str = Field(pattern=r"^(tuned|baseline|template)-[A-Za-z0-9._-]+$")
     provenance: Literal["illustrative", "measured", "projected"] | None = None
     calibration: CalibrationPolicy
@@ -552,8 +554,8 @@ class TokenizationConfig(_StrictModel):
 
 
 class ActiveModelManifest(_StrictModel):
-    schema_version: ContractVersion
-    contract_version: ContractVersion
+    schema_version: ArtifactContractVersion
+    contract_version: ArtifactContractVersion
     provenance: Literal["illustrative", "measured", "projected"] | None = None
     model_name: ModelName
     model_version: str = Field(min_length=1, max_length=128)
@@ -584,7 +586,7 @@ class HealthResponse(_StrictModel):
     training_rung: int | str | None
     commit_sha: str
     artifact_sha256: str | None
-    contract_version: ContractVersion = "1.1.0"
+    contract_version: ContractVersion = "1.2.0"
     micro_batching: bool
     feedback_storage: FeedbackStorage
     otel_enabled: bool

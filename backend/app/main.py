@@ -51,6 +51,12 @@ from backend.app.middleware import (
 )
 from backend.app.reports import ReportStore
 from backend.app.routes_feedback_policy import router as feedback_policy_router
+from backend.app.services.input_guard import (
+    GUARD_REASON_HEADER,
+    HANDLING_MODE_HEADER,
+    evaluate_input_guard,
+    guard_headers,
+)
 from backend.app.store import PredictionStore, hash_text
 from backend.app.schemas import (
     BatchResponse,
@@ -84,6 +90,7 @@ def _error_response(
     *,
     details: dict[str, Any] | None = None,
     request_id: str | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     rid = request_id or get_request_id() or generate_request_id()
     envelope = ErrorEnvelope(
@@ -94,10 +101,13 @@ def _error_response(
             request_id=rid,
         )
     )
+    headers = {"X-Request-ID": rid}
+    if extra_headers:
+        headers.update(extra_headers)
     return JSONResponse(
         status_code=status_code,
         content=envelope.model_dump(mode="json"),
-        headers={"X-Request-ID": rid},
+        headers=headers,
     )
 
 
@@ -396,7 +406,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title="IntentFit Routing API",
-        version="1.1.0",
+        version="1.2.0",
         docs_url="/docs" if cfg.docs_enabled else None,
         openapi_url="/openapi.json" if cfg.docs_enabled else None,
         redoc_url=None,
@@ -747,12 +757,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        del request
+        extra_headers: dict[str, str] | None = None
+        if request.url.path in ("/v1/route", "/v1/compare"):
+            extra_headers = {
+                HANDLING_MODE_HEADER: "deterministic_negated",
+                GUARD_REASON_HEADER: "validation_error",
+            }
         return _error_response(
             status_code=422,
             code="VALIDATION_ERROR",
             message="Request validation failed.",
             details={"errors": _sanitize_validation_errors(exc)},
+            extra_headers=extra_headers,
         )
 
     @application.exception_handler(StarletteHTTPException)
@@ -826,18 +842,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        if not body.text.strip():
-            return _error_response(
-                status_code=422,
-                code="VALIDATION_ERROR",
-                message="Message text must not be empty.",
-            )
+        # Enforce length cap before guard regexes so over-length junk returns LIMIT_EXCEEDED.
         if len(body.text) > cfg.max_text_len:
             return _error_response(
                 status_code=422,
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
+                extra_headers={
+                    HANDLING_MODE_HEADER: "deterministic_negated",
+                    GUARD_REASON_HEADER: "limit_exceeded",
+                },
             )
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
+            return _error_response(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
+            )
+        response.headers.update(guard_headers(guard))
 
         policy_manager: PolicyManager = application.state.policy_manager
         snapshot = policy_manager.snapshot(body.model)
@@ -951,18 +976,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        if not body.text.strip():
-            return _error_response(
-                status_code=422,
-                code="VALIDATION_ERROR",
-                message="Message text must not be empty.",
-            )
+        # Enforce length cap before guard regexes so over-length junk returns LIMIT_EXCEEDED.
         if len(body.text) > cfg.max_text_len:
             return _error_response(
                 status_code=422,
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
+                extra_headers={
+                    HANDLING_MODE_HEADER: "deterministic_negated",
+                    GUARD_REASON_HEADER: "limit_exceeded",
+                },
             )
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
+            return _error_response(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
+            )
+        response.headers.update(guard_headers(guard))
 
         policy_manager: PolicyManager = application.state.policy_manager
         assert engine.contracts is not None
@@ -1337,6 +1371,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "RateLimit-Reset",
             "X-Cache",
             "ETag",
+            HANDLING_MODE_HEADER,
+            GUARD_REASON_HEADER,
         ],
     )
 

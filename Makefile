@@ -19,7 +19,7 @@ help:
 	@echo "  make install-hooks                           Install .githooks/pre-commit via scripts/install-hooks.sh"
 	@echo "  make hooks-check                             Verify core.hooksPath is .githooks"
 	@echo "  make docs-check                              Check required docs and relative Markdown links"
-	@echo "  make contracts-check                         Validate frozen v1.1.0 contracts, schemas, and mocks"
+	@echo "  make contracts-check                         Validate frozen v1.2.0 contracts, schemas, and mocks"
 	@echo "  make verify                                  Run hooks-check, docs-check, and contracts-check"
 	@echo "  make test                                    Backend unit tests in stub mode"
 	@echo "  make ml-test                                 ML lane tests (ml/tests)"
@@ -55,7 +55,7 @@ hooks-check:
 docs-check:
 	@bash scripts/docs-check.sh
 
-# Validate frozen v1.1.0 contracts, schemas, and mocks.
+# Validate frozen v1.2.0 contracts, schemas, and mocks.
 contracts-check:
 	@$(PYTHON) scripts/check_contracts.py
 

@@ -1,5 +1,5 @@
-schema_version: "1.1.0"
-contract_version: "1.1.0"
+schema_version: "1.2.0"
+contract_version: "1.2.0"
 rung: 0
 name: "rung0_vanilla"
 label: "Vanilla fine-tune (Rung 0, raw softmax)"

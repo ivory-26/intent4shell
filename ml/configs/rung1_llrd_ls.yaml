@@ -1,5 +1,5 @@
-schema_version: "1.1.0"
-contract_version: "1.1.0"
+schema_version: "1.2.0"
+contract_version: "1.2.0"
 rung: 1
 name: "rung1_llrd_ls"
 label: "Rung 1 (LLRD 0.90, cosine 10% warmup, LS 0.05)"

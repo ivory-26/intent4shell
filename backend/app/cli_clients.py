@@ -1,6 +1,6 @@
 """Management CLI for API client identities and hashed API keys (Issue #56).
 
-Chosen over new HTTP routes so ``contracts/openapi.yaml`` stays frozen at v1.1.0.
+Chosen over new HTTP routes so ``contracts/openapi.yaml`` stays frozen at v1.2.0.
 Reads ``API_KEY_PEPPER`` strictly from the environment (never as a CLI flag).
 
 Usage:

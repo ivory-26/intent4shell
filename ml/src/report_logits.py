@@ -1,4 +1,4 @@
-"""Reusable v1.1.0 schema-validated validation_logits.json (+ deterministic gzip) writer (Issue #6).
+"""Reusable v1.2.0 schema-validated validation_logits.json (+ deterministic gzip) writer (Issue #6).
 
 Aligns records by exact ordered split & IDs, rejects label/order mismatches, preserves exact
 77 canonical intent spellings, omits `text_preview` and raw message text, and reuses

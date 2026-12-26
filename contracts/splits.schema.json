@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://intent4shell.local/contracts/splits.schema.json",
-  "title": "BANKING77 split manifest (contract v1.1.0)",
+  "title": "BANKING77 split manifest (contract v1.1.0, pinned for ADR-0018 digest stability)",
   "description": "Three-role split protocol: val (selection only), train_fit (5-fold OOF fitting), and sealed test (single report-only pass after freeze). The tracked contracts/splits.json is compact: it freezes the pinned dataset revision, seed 42, the stratified 90/10 split of the BANKING77 train portion, 5-fold StratifiedKFold inside train_fit, and expected SHA-256 hashes; full ID arrays are null there. The complete manifest is regenerated deterministically during setup from the pinned data, seed, and configuration at artifacts/splits.json (gitignored), must validate against this schema, and is verified fail-fast against the tracked expected hashes by the ML lane data-audit issue #2.",
   "type": "object",
   "required": [

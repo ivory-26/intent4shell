@@ -1,7 +1,7 @@
 """Post-freeze Issue #5 evaluation: near-OOS companion gallery + synthetic stress-slice report.
 
 Scores the frozen ONNX FP32 baseline/tuned artifacts on CPU onnxruntime with the Rust
-``tokenizers`` runtime and the backend's frozen v1.1.0 decision rules. Outputs contain zero raw
+``tokenizers`` runtime and the backend's frozen v1.2.0 decision rules. Outputs contain zero raw
 text: rows are referenced by synthetic probe ID and text SHA-256 only.
 
 Steps:
@@ -393,8 +393,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, subprocess.CalledProcessError):
         git_sha = "unknown"
     meta = {
-        "schema_version": "1.1.0",
-        "contract_version": "1.1.0",
+        "schema_version": "1.2.0",
+        "contract_version": "1.2.0",
         "report_kind": "issue5_post_freeze_evidence (ad-hoc; not a contracts/schemas report)",
         "provenance": "measured",
         "git_sha": git_sha,
@@ -404,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
         "generated_at": args.generated_at
         or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "runtime": "onnx_fp32 (CPUExecutionProvider) + tokenizers",
-        "decision_rules": "backend/app/router.py evaluate_decision (contracts v1.1.0)",
+        "decision_rules": "backend/app/router.py evaluate_decision (contracts v1.2.0)",
         "inputs": inputs,
         "probe_eval_authorization": auth_meta,
         "test_split_read": False,

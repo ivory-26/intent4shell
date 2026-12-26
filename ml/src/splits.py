@@ -74,11 +74,13 @@ DELIVERY_SPEC: dict[str, Any] = {
         "compare_fields": list(EXPECTED_HASH_FIELDS),
     },
 }
+# Pinned at 1.1.0 so ADR-0018 split_manifest_sha256 (which hashes version fields) stays verifiable.
+SPLIT_MANIFEST_VERSION = "1.1.0"
 DEFAULT_GENERATED_BY = (
-    "ml/src/data_audit.py (contract v1.1.0; seed=42, stratified_holdout + 5-fold StratifiedKFold)"
+    f"ml/src/data_audit.py (contract v{SPLIT_MANIFEST_VERSION}; seed=42, stratified_holdout + 5-fold StratifiedKFold)"
 )
 DEFAULT_COMPACT_GENERATED_BY = (
-    "ml/src/data_audit.py (contract v1.1.0; expected hashes populated for ADR-0018 "
+    f"ml/src/data_audit.py (contract v{SPLIT_MANIFEST_VERSION}; expected hashes populated for ADR-0018 "
     "deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
 )
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -375,8 +377,8 @@ def build_splits_manifest(
 
     ts = generated_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest: dict[str, Any] = {
-        "schema_version": CONTRACT_VERSION,
-        "contract_version": CONTRACT_VERSION,
+        "schema_version": SPLIT_MANIFEST_VERSION,
+        "contract_version": SPLIT_MANIFEST_VERSION,
         "status": "complete",
         "dataset": {
             "id": EXPECTED_DATASET_ID,
@@ -588,7 +590,7 @@ def validate_splits_manifest(
 
     if manifest.get("delivery") != DELIVERY_SPEC:
         raise SplitValidationError(
-            "Split manifest delivery block does not match the frozen v1.1.0 contract spec."
+            f"Split manifest delivery block does not match the frozen v{SPLIT_MANIFEST_VERSION} contract spec."
         )
 
     if enforce_role_policies:

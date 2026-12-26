@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Frozen v1.1.0 contract checks for intent4shell.
+"""Frozen v1.2.0 contract checks for intent4shell.
 
 Stdlib only. Run from the repo root or any cwd:
     python scripts/check_contracts.py

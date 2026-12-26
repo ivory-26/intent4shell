@@ -156,7 +156,7 @@ class TestAuditCompleteness(unittest.TestCase):
     def test_calibration_markdown_extended_sections_deterministic(self):
         bundle = {
             "meta": {
-                "contract_version": "1.1.0",
+                "contract_version": "1.2.0",
                 "source_git_sha": "0" * 40,
                 "plan_sha256": "a" * 64,
                 "split_manifest_sha256": "b" * 64,

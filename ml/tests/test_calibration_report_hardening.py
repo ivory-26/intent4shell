@@ -40,7 +40,7 @@ def _base_bundle() -> dict[str, Any]:
     base_m["wrong_auto_true_high"] = 5
     return {
         "meta": {
-            "contract_version": "1.1.0",
+            "contract_version": "1.2.0",
             "source_git_sha": "0" * 40,
             "plan_sha256": "b" * 64,
             "split_manifest_sha256": "c" * 64,

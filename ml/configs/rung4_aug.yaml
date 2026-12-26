@@ -1,5 +1,5 @@
-schema_version: "1.1.0"
-contract_version: "1.1.0"
+schema_version: "1.2.0"
+contract_version: "1.2.0"
 rung: 4
 name: "rung4_aug"
 label: "Rung 4 (Rung 3 + 12% train-fold-only noise augmentation)"

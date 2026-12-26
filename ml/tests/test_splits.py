@@ -267,7 +267,7 @@ def test_data_audit_rejects_unpinned_model_id_before_fetch(tmp_path: Path) -> No
 
 def test_pending_compact_contract_passes_only_without_require_complete() -> None:
     tracked = load_json(SPLITS_CONTRACT_PATH)
-    # Tracked contract must always remain compact (IDs null) and valid against v1.1.0 schema.
+    # Tracked contract must always remain compact (IDs null) and valid against v1.2.0 schema.
     validate_splits_manifest(
         tracked,
         schema_path=SPLITS_SCHEMA_PATH,

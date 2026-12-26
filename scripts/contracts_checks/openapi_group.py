@@ -1,4 +1,4 @@
-"""OpenAPI checks for contracts v1.1.0 (stdlib only)."""
+"""OpenAPI checks for contracts v1.2.0 (stdlib only)."""
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
@@ -99,8 +99,8 @@ def group_openapi(ctx):
         errors.append(f"openapi must start with '3.1', got {version!r}")
     info = doc.get("info")
     info_version = info.get("version") if isinstance(info, dict) else None
-    if info_version != "1.1.0":
-        errors.append(f"info.version must be '1.1.0', got {info_version!r}")
+    if info_version != "1.2.0":
+        errors.append(f"info.version must be '1.2.0', got {info_version!r}")
 
     paths = doc.get("paths")
     if not isinstance(paths, dict):
@@ -207,9 +207,9 @@ def group_openapi(ctx):
                         errors.append(f"top3 item properties missing {field}")
         cv = _prop_schema(doc, rr, "contract_version")
         const_val = _schema_keyword(doc, cv, "const")
-        if const_val != "1.1.0":
+        if const_val != "1.2.0":
             errors.append(
-                f"RouteResponse contract_version must have const '1.1.0', got {const_val!r}"
+                f"RouteResponse contract_version must have const '1.2.0', got {const_val!r}"
             )
         conf = _prop_schema(doc, rr, "confidence")
         bounds = _numeric_bounds(doc, conf)
@@ -393,9 +393,9 @@ def group_openapi(ctx):
         if not isinstance(hz, dict):
             errors.append("healthz.sample.json root must be an object")
         else:
-            if hz.get("contract_version") != "1.1.0":
+            if hz.get("contract_version") != "1.2.0":
                 errors.append(
-                    f"healthz.sample.json: contract_version must be '1.1.0', got {hz.get('contract_version')!r}"
+                    f"healthz.sample.json: contract_version must be '1.2.0', got {hz.get('contract_version')!r}"
                 )
             if hz.get("feedback_storage") not in ("sqlite", "disabled"):
                 errors.append(

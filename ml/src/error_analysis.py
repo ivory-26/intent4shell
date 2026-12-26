@@ -336,7 +336,7 @@ def build_error_taxonomy(
     contract_splits_path: Path | str | None = None,
     split_manifest_path: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Build schema-valid error_taxonomy.json (v1.1.0) strictly from clean train_fit OOF errors."""
+    """Build schema-valid error_taxonomy.json (v1.2.0) strictly from clean train_fit OOF errors."""
     z = np.asarray(raw_logits)
     y = np.asarray(labels)
     act = np.asarray(outer_actions)
@@ -713,7 +713,7 @@ def build_error_taxonomy(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build or validate OOF-only error_taxonomy.json (v1.1.0)."
+        description="Build or validate OOF-only error_taxonomy.json (v1.2.0)."
     )
     parser.add_argument("--validate", type=Path, help="Validate an existing error_taxonomy.json.")
     parser.add_argument("--oof", type=Path, help="OOF directory containing oof_logits.npz.")

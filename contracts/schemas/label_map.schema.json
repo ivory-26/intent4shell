@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://intent4shell.local/contracts/schemas/label_map.schema.json",
-  "title": "BANKING77 label map (contract v1.1.0)",
+  "title": "BANKING77 label map (contract v1.2.0)",
   "description": "Exact HuggingFace ClassLabel names for PolyAI/banking77 in index order. Strings must never be normalized; Refund_not_showing_up and reverted_card_payment? keep their exact spelling.",
   "type": "object",
   "required": [
@@ -17,8 +17,8 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "const": "1.1.0" },
-    "contract_version": { "const": "1.1.0" },
+    "schema_version": { "const": "1.2.0" },
+    "contract_version": { "const": "1.2.0" },
     "num_labels": { "const": 77 },
     "dataset": { "const": "PolyAI/banking77" },
     "dataset_revision": {

@@ -12,8 +12,8 @@ const QUEUE_MAP: QueueMap = {
 };
 
 const POLICY: PolicyConfig = {
-  schema_version: "1.1.0",
-  contract_version: "1.1.0",
+  schema_version: "1.2.0",
+  contract_version: "1.2.0",
   model_version: "tuned-v1",
   calibration: { method: "temperature", temperature: 1.0, fit_source: "oof", fit_split: "train_fit" },
   oos_guardrail: {
@@ -79,9 +79,9 @@ const BASE_ROUTE: RouteResponse = {
   latency_ms: 14.2,
   runtime_used: "onnx_int8",
   model_version: "tuned",
-  policy_version: "tuned-v1.1.0",
+  policy_version: "tuned-v1.2.0",
   policy_overridden: false,
-  contract_version: "1.1.0",
+  contract_version: "1.2.0",
 };
 
 describe("humanize helpers", () => {

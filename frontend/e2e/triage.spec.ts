@@ -5,7 +5,7 @@ async function mockTriageRoutes(page: import("@playwright/test").Page) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ status: "ok", commit_sha: "0123456789", contract_version: "1.1.0" }),
+      body: JSON.stringify({ status: "ok", commit_sha: "0123456789", contract_version: "1.2.0" }),
     });
   });
 
@@ -108,8 +108,10 @@ test.describe("Separate Chat and Triage tabs", () => {
 
     await page.getByRole("button", { name: /Turn #1/i }).click();
     await expect(page.getByText("Decision Signals")).toBeVisible();
+    await expect(page.getByText(/Predicted Intent:/i)).toBeVisible();
+    await expect(page.getByText(/Handling Source: onnx_local/i)).toBeVisible();
     await page.getByRole("button", { name: /inspect contract & trace/i }).click();
-    await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
+    await expect(page.getByText("AUTO_ROUTE_GATES_PASSED", { exact: true })).toBeVisible();
 
     await page.getByRole("radio", { name: /vanilla fine-tune/i }).click();
     await expect(page.getByText("raw softmax (uncalibrated)")).toBeVisible();
