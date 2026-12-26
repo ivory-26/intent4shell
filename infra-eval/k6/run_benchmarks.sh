@@ -282,7 +282,7 @@ if [[ "$STUB" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot b
 if [[ "$EXTERNAL" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot be combined with --external"; fi
 if [[ "$PUBLISH" == "1" && "$NO_MERGE" == "1" ]]; then die_usage "--publish cannot be combined with --no-merge"; fi
 if [[ "$QUICK" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot be combined with --quick (quick runs are smoke only)"; fi
-if [[ "$QUICK" != "1" && "$STUB" != "1" && "$EXTERNAL" != "1" ]]; then PUBLISH=1; fi
+if [[ "$QUICK" != "1" && "$STUB" != "1" && "$EXTERNAL" != "1" && "$NO_MERGE" != "1" ]]; then PUBLISH=1; fi
 if [[ "$OUT_DIR_SET" == "1" ]]; then
   [[ -n "$OUT_DIR" ]] || die_usage "--out-dir must not be empty"
   while [[ "$OUT_DIR" == */ && "$OUT_DIR" != "/" ]]; do OUT_DIR="${OUT_DIR%/}"; done

@@ -88,7 +88,9 @@ while [ "$#" -gt 0 ]; do
     --duration) [ "$#" -ge 2 ] || die_usage "--duration requires a value"; DURATION_RAW="$2"; shift 2 ;;
     --cold-idle-s) [ "$#" -ge 2 ] || die_usage "--cold-idle-s requires a value"; COLD_IDLE_RAW="$2"; shift 2 ;;
     --cold-samples) [ "$#" -ge 2 ] || die_usage "--cold-samples requires a value"; COLD_SAMPLES_RAW="$2"; shift 2 ;;
-    --out-dir) [ "$#" -ge 2 ] || die_usage "--out-dir requires a value"; [ -n "$2" ] || die_usage "--out-dir must not be empty"; OUT_DIR="$2"; shift 2 ;;
+    --out-dir) [ "$#" -ge 2 ] || die_usage "--out-dir requires a value"; [ -n "$2" ] || die_usage "--out-dir must not be empty"; OUT_DIR="$2"; shift 2
+      case "$OUT_DIR" in /|//|/.|/./) die_usage "--out-dir must not be the filesystem root" ;; esac
+      case "${OUT_DIR%/}" in ""|artifacts|artifacts/reports|*/artifacts|*/artifacts/reports) die_usage "--out-dir must be a dedicated run directory, not $OUT_DIR" ;; esac ;;
     --allow-http) ALLOW_HTTP=1; shift ;;
     *) die_usage "unknown argument: $1" ;;
   esac
@@ -321,13 +323,13 @@ echo "k6: exit=$K6_EXIT status=$K6_STATUS"
 GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 if ! "$PY" - "$(to_native_path "$RUN_DIR")" "$STARTED_AT" "$GENERATED_AT" "$GIT_SHA" \
     "$K6_VERSION" "$RATE" "$DURATION_S" "$COLD_IDLE_S" "$COLD_SAMPLES" "$COLD_RAN" \
-    "$K6_EXIT" "$HEALTHZ_CODE" "$ALLOW_HTTP" <<'PY'
+    "$K6_EXIT" "$HEALTHZ_CODE" "$ALLOW_HTTP" "${BASE_URL%%://*}" <<'PY'
 import json
 import os
 import sys
 
 (run_dir, started_at, generated_at, git_sha, k6_version, rate_raw, duration_raw,
- cold_idle_raw, cold_samples_raw, cold_ran_raw, k6_exit_raw, healthz_code_raw, allow_http_raw) = sys.argv[1:14]
+ cold_idle_raw, cold_samples_raw, cold_ran_raw, k6_exit_raw, healthz_code_raw, allow_http_raw, base_url_scheme) = sys.argv[1:15]
 run_dir = os.path.abspath(run_dir)
 rate, duration_s = int(rate_raw), int(duration_raw)
 cold_idle_s, cold_samples = int(cold_idle_raw), int(cold_samples_raw)
@@ -440,7 +442,7 @@ warm = {
 }
 
 # A local mock (--allow-http) or a failed warm phase is never a Modal measurement.
-target = "local_mock" if allow_http_raw == "1" else "modal"
+target = "local_mock" if allow_http_raw == "1" and base_url_scheme == "http" else "modal"
 provenance = "measured" if target == "modal" and k6_status != "failed" else "illustrative"
 
 summary = {
