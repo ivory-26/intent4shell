@@ -251,25 +251,73 @@ at ≤100 req/s (< default 200 req/s cap); never run 50x against Modal.
 
 ## 7. Modal deploy (`infra-eval/deploy/`)
 
+Tooling: [`modal_app.py`](../infra-eval/deploy/modal_app.py) (thin `@modal.asgi_app()` wrapper, the
+only file that imports `modal`), [`upload_artifacts.sh`](../infra-eval/deploy/upload_artifacts.sh),
+[`fetch_artifacts.sh`](../infra-eval/deploy/fetch_artifacts.sh),
+[`package_artifacts.sh`](../infra-eval/deploy/package_artifacts.sh),
+[`verify_artifacts.py`](../infra-eval/deploy/verify_artifacts.py),
+[`preflight.sh`](../infra-eval/preflight.sh) and
+[`restart_persistence.sh`](../infra-eval/restart_persistence.sh). Local CLI pin:
+`pip install -r infra-eval/deploy/requirements.txt` (`modal==1.7.1`); authenticate with
+`modal token new` or `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` in the shell env (never in a file in
+the repo). Run the shell scripts from Git Bash on Windows; set `PYTHON` if `python3` is absent.
+
 ```sh
-# Preconditions: modal authenticated; artifacts built; table of hashes in artifacts/MANIFEST.sha256
-infra-eval/deploy/upload_artifacts.sh            # modal volume put ./artifacts /artifacts (NO trailing slash)
-modal deploy infra-eval/deploy/modal_app.py      # first deploy min_containers=0, max_containers=1
-curl -s https://<modal-url>/healthz
+# 0. Get artifacts: a clone fetches the frozen Release (#25); the exporter already has ./artifacts
+infra-eval/deploy/fetch_artifacts.sh                 # v1.0-freeze assets -> ./artifacts, sha256-verified
+python infra-eval/deploy/verify_artifacts.py --layout --strict   # MANIFEST.sha256 + layout + LFS guard
+# 1. Upload to the read-only artifacts Volume (idempotent; --dry-run prints the modal commands)
+infra-eval/deploy/upload_artifacts.sh                # refuses a different remote manifest unless --force
+# 2. Deploy (CORS_ORIGINS must hold the exact Vercel origin; VITE_API_BASE_URL is the URL printed here)
+CORS_ORIGINS="https://<app>.vercel.app" modal deploy infra-eval/deploy/modal_app.py
+# 3. Verify
+infra-eval/preflight.sh --target modal --base-url https://<workspace>--intentfit-api.<region>.modal.run \
+  --origin https://<app>.vercel.app --out preflight_modal.txt
+infra-eval/restart_persistence.sh --target modal --base-url https://<modal-url>   # feedback survives restart
+SMOKE_BASE_URL=https://<modal-url> SMOKE_ORIGIN=https://<app>.vercel.app \
+  python -m pytest infra-eval/tests/integration -q                                # read-only smoke suite
 ```
 
-- Volumes: `banking77-artifacts` mounted read-only at `/artifacts`; `banking77-feedback` mounted
-  RW at `/feedback`; `SQLITE_PATH=/feedback/feedback.db`; `max_containers=1` for single-writer
-  safety; `@modal.concurrent(max_inputs=32, target_inputs=20)`.
-- Env in image: `INFERENCE_STUB=false`, `RUNTIME_MODE=auto`, `ARTIFACTS_DIR=/artifacts`,
-  `CONTRACTS_DIR=/root/contracts`, `CORS_ORIGINS=<Vercel origin>`, etc. Pin dependencies; no torch.
-- Verify: `/v1/route`, `/v1/compare`, `/v1/route/batch`, `/v1/feedback` persists across a
-  container restart (write feedback → let scale down or force restart → `/v1/feedback/stats`),
-  CORS from the deployed Vercel origin, `/v1/reports/k6_summary`.
-- **`min_containers` flip:** Saturday **09:00–09:15 IST** set `min_containers=1` and redeploy
-  (or call Modal autoscaler if verified); warm `/healthz` + one `/v1/route`. After **14:50**
-  set `min_containers=0` and redeploy; confirm zero active containers. Never leave warm 24/7
-  (approx. $1.52/day at 1c/2GiB, $3.03/day at 2c/4GiB preemptible; eval window ~$0.33/$0.66).
+- **Volume layout.** `upload_artifacts.sh` uploads each top-level entry (`models`, `policy`,
+  `reports`, optional `configs`) to the same name at the volume root, then `MANIFEST.sha256`
+  last, so the container sees `/artifacts/models/...`. Do not run
+  `modal volume put banking77-artifacts ./artifacts /artifacts` (or `/`) by hand: Modal 1.7.1
+  appends the local basename when the remote path ends in `/` and puts directory contents under
+  the remote path, which yields `/artifacts/artifacts/...` in the container. `--force` overwrites
+  but never deletes stale remote files; the script warns about unexpected top-level entries.
+- **Release format** (used by `fetch_artifacts.sh`; produced by `package_artifacts.sh`, output in
+  gitignored `tmp/release/`): assets `MANIFEST.sha256` and `artifacts.tar.gz` (members relative
+  to the artifacts root) on tag `v1.0-freeze`. Override with `ARTIFACTS_REPO`, `ARTIFACTS_TAG`,
+  `ARTIFACTS_ASSET` or `ARTIFACTS_BASE_URL`. Fetch is idempotent, rejects unsafe archive
+  members, verifies before swapping into place, and keeps `<dest>.bak.<ts>` with `--force`.
+- **Volumes:** `banking77-artifacts` mounted read-only at `/artifacts` (never auto-created, so a
+  deploy before upload fails loudly); `banking77-feedback` mounted RW at `/feedback`;
+  `SQLITE_PATH=/feedback/feedback.db`, `SQLITE_JOURNAL_MODE=DELETE`. Names override via
+  `ARTIFACTS_VOLUME` / `FEEDBACK_VOLUME`.
+- **Function:** `cpu=2`, `memory=4096`, `max_containers=1` (fixed, single SQLite writer),
+  `min_containers=0` (`MODAL_MIN_CONTAINERS`, only 0 or 1), `scaledown_window=300`,
+  `@modal.concurrent(max_inputs=32, target_inputs=20)`, region unset, preemptible.
+- **Env in image:** `INFERENCE_STUB=false`, `RUNTIME_MODE=auto`, `ARTIFACTS_DIR=/artifacts`,
+  `CONTRACTS_DIR=/root/contracts`, `FEEDBACK_STORAGE=sqlite`, `STORE_TEXT=false`,
+  `RATE_LIMIT_ENABLED=true`, `DOCS_ENABLED=true`, `CORS_ORIGINS` (explicit origins, no `*`),
+  `COMMIT_SHA` (git HEAD at deploy). Dependencies come pinned from
+  `backend/requirements.prod.txt` via `uv_pip_install` (no torch). Secrets (`ADMIN_TOKEN`,
+  `TEXT_HASH_SALT`) only through a Modal Secret named by `MODAL_SECRET_NAME` at deploy time.
+- **Feedback persistence:** the wrapper registers an async `feedback_volume.commit.aio()` callback
+  with the store's `register_after_write` hook after lifespan startup (immediate for feedback,
+  coalesced for predictions) and commits once more on shutdown. `restart_persistence.sh --target
+  modal` stops the running container (`modal container stop`, never `modal app stop`) and checks
+  `/v1/feedback/stats` after the cold start.
+- **Verified on Modal (2026-12-26, throwaway app `intentfit-smoke` in stub mode, separate
+  volumes, torn down afterwards):** image build from the pinned requirements, `backend` import
+  from `/root`, ASGI lifespan startup/shutdown, artifacts read from `/artifacts/policy/...`,
+  feedback persisted across a container stop, CORS and security headers, preflight PASS with
+  `--allow-stub`. The real non-stub deploy is pending the #25 artifacts.
+- **`min_containers` flip:** Saturday **09:00–09:15 IST** run
+  `MODAL_MIN_CONTAINERS=1 CORS_ORIGINS=... modal deploy infra-eval/deploy/modal_app.py`; warm
+  `/healthz` + one `/v1/route`. After **14:50** redeploy with `MODAL_MIN_CONTAINERS=0` and confirm
+  `modal container list` is empty. Never leave warm 24/7 (approx. $1.52/day at 1c/2GiB, $3.03/day
+  at 2c/4GiB preemptible; eval window ~$0.33/$0.66).
 - No redeploy during the evaluation window (Volume visibility/restart risk). If Modal fails,
   local Compose + optional Cloudflare Quick Tunnel is the backup and README states cloud status.
 
@@ -280,6 +328,15 @@ run `make ingest-event FILE=<path> LABELED=auto`, or drop into Batch tab. Output
 `artifacts/reports/event_input_summary.json` + `event_input_predictions.csv`. Never tune on it.
 
 ## 9. Preflight (before declaring done)
+
+`make preflight PREFLIGHT_ARGS="--target local"` (or `bash infra-eval/preflight.sh ...`) runs the
+import scan, manifest check and the HTTP checks (healthz/readyz, route, compare, batch
+labeled/unlabeled, feedback roundtrip, policy, reports, metrics, docs, CORS, security headers,
+error envelope) and prints one `PASS`/`FAIL`/`SKIP` line each plus a `PREFLIGHT:` verdict. Use
+`--target modal --base-url <modal-url> --origin <vercel-origin>` for the cloud stage and
+`--out preflight_sat.txt` to save the report. A stub backend fails unless `--allow-stub`
+(dev only). Integration smoke tests: `python -m pytest infra-eval/tests -q` (starts a local stub
+backend unless `SMOKE_BASE_URL` is set).
 
 1. `make verify` (hooks-check + docs-check + contracts-check); see [CI.md](CI.md) for the GitHub Actions jobs and branch protection on `main`.
 2. Contracts validate; backend tests green; frontend typecheck/build/tests green; CI green on main.
