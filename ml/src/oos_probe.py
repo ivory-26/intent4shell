@@ -29,7 +29,11 @@ NEAR_SUBTYPES = frozenset(
 def load_oos_probe(path: Path | str) -> list[dict[str, str]]:
     """Load and validate ml/probes/oos_probe.csv (exact columns, unique IDs/texts, source tags)."""
     probe_path = Path(path)
-    with probe_path.open("r", encoding="utf-8", newline="") as fh:
+    try:
+        fh = probe_path.open("r", encoding="utf-8", newline="")
+    except OSError as exc:
+        raise OSError(f"Failed to open OOS probe CSV {probe_path}: {exc}") from exc
+    with fh:
         reader = csv.DictReader(fh)
         if tuple(reader.fieldnames or ()) != REQUIRED_COLUMNS:
             raise ValueError(

@@ -92,7 +92,18 @@ class _JsonLogFormatter(logging.Formatter):
         if record.exc_info and record.exc_info[1] is not None:
             payload["exc_type"] = type(record.exc_info[1]).__name__
             payload["frames"] = sanitize_traceback(record.exc_info[1])
-        return json.dumps(payload, separators=(",", ":"), default=str)
+        try:
+            return json.dumps(payload, separators=(",", ":"), default=str)
+        except (TypeError, ValueError):
+            fallback = {
+                "ts": payload["ts"],
+                "level": payload["level"],
+                "logger": payload["logger"],
+                "message": "log.serialization_failed",
+            }
+            if request_id:
+                fallback["request_id"] = request_id
+            return json.dumps(fallback, separators=(",", ":"))
 
 
 def configure_logging(level: int = logging.INFO) -> logging.Logger:

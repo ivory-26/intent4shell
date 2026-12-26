@@ -275,9 +275,14 @@ def main():
     parser.add_argument("--training-log", required=True, type=Path)
     parser.add_argument("--summaries", required=True, type=Path, nargs=7)
     args = parser.parse_args()
-    text = report(args.training_log, args.summaries)
-    sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+    try:
+        text = report(args.training_log, args.summaries)
+        sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+    except (ValueError, KeyError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

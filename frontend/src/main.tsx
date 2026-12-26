@@ -14,17 +14,23 @@ if (!rootElement) {
   throw new Error("Root element #root not found");
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <MotionConfig
-      reducedMotion="user"
-      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <LazyMotion features={loadMotionFeatures} strict>
-        <ErrorBoundary scope="Application">
-          <App />
-        </ErrorBoundary>
-      </LazyMotion>
-    </MotionConfig>
-  </StrictMode>,
-);
+try {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <MotionConfig
+        reducedMotion="user"
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <LazyMotion features={loadMotionFeatures} strict>
+          <ErrorBoundary scope="Application">
+            <App />
+          </ErrorBoundary>
+        </LazyMotion>
+      </MotionConfig>
+    </StrictMode>,
+  );
+} catch (error) {
+  console.error("Failed to initialize application:", error);
+  rootElement.textContent =
+    "Unable to initialize the application. Please reload the page.";
+}

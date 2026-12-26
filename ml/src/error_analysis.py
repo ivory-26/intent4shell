@@ -760,7 +760,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args(argv)
+    return _run_main(args, parser)
 
+
+def _run_main(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.validate:
         doc = load_json(args.validate)
         schema = load_json(args.schema)
@@ -856,4 +859,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (ValueError, KeyError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)

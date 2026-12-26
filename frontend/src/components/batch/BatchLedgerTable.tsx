@@ -104,6 +104,7 @@ export function BatchLedgerTable({
   const [queueFilter, setQueueFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -200,18 +201,28 @@ export function BatchLedgerTable({
     : 0;
 
   const handleExportCsv = () => {
-    const csv = exportPredictionsCsv(filteredRows);
-    triggerFileDownload(csv, "intentfit_batch_predictions.csv", "text/csv;charset=utf-8");
+    setExportError(null);
+    try {
+      const csv = exportPredictionsCsv(filteredRows);
+      triggerFileDownload(csv, "intentfit_batch_predictions.csv", "text/csv;charset=utf-8");
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Failed to export CSV.");
+    }
   };
 
   const handleExportJson = () => {
-    const json = exportPredictionsJson({
-      rows: filteredRows,
-      summary,
-      model,
-      exportedAt: new Date().toISOString(),
-    });
-    triggerFileDownload(json, "intentfit_batch_predictions.json", "application/json");
+    setExportError(null);
+    try {
+      const json = exportPredictionsJson({
+        rows: filteredRows,
+        summary,
+        model,
+        exportedAt: new Date().toISOString(),
+      });
+      triggerFileDownload(json, "intentfit_batch_predictions.json", "application/json");
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Failed to export JSON.");
+    }
   };
 
   return (
@@ -219,6 +230,14 @@ export function BatchLedgerTable({
       aria-label="Routing ledger"
       className="border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
     >
+      {exportError && (
+        <div
+          role="alert"
+          className="border-b border-[var(--risk-high-border)] bg-[var(--risk-high-bg)] px-4 py-2 font-mono-code text-xs text-[var(--risk-high-fg)]"
+        >
+          {exportError}
+        </div>
+      )}
       <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by action">

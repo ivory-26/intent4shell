@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -35,16 +36,22 @@ ROOT = Path(__file__).resolve().parents[2]
 def save_training_environment(directory: Path, env: dict[str, Any], *, resume: bool) -> str:
     """Persist only version pins. Never store direct URLs, editable paths or pip stderr."""
     path = directory / "training_environment.json"
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, check=True
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, check=True
+        )
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise RuntimeError(f"Failed to capture pip freeze for training environment: {exc}") from exc
     lines = result.stdout.splitlines()
     pins = sorted(line for line in lines if re.fullmatch(r"[\w.-]+==[\w.+!-]+", line))
     if not pins:
         raise ValueError("Empty pip freeze in training environment")
     captured = {**env, "pip_freeze": pins, "omitted_lines": len(lines) - len(pins)}
     if resume:
-        old = load_json(path)
+        try:
+            old = load_json(path)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Failed to read existing training environment {path}: {exc}") from exc
         for key in (
             "git_sha",
             "source_digest_sha256",
@@ -65,7 +72,10 @@ def load_training_environment(directory: Path, prov: dict[str, Any]) -> dict[str
     path = directory / "training_environment.json"
     if sha256_file(path) != prov.get("environment_sha256"):
         raise ValueError("Missing or mismatched training environment digest")
-    env = load_json(path)
+    try:
+        env = load_json(path)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Failed to parse training environment {path}: {exc}") from exc
     if not env.get("pip_freeze") or any(
         env.get(k) != prov.get(k) for k in ("git_sha", "source_digest_sha256")
     ):

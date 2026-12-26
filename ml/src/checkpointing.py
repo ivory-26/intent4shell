@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import shutil
@@ -101,8 +102,14 @@ def save_atomic_epoch_checkpoint(
             sidecar = latest.with_suffix(latest.suffix + ".sha256.json")
             if sidecar.is_file():
                 shutil.copy2(sidecar, prev_good.with_suffix(prev_good.suffix + ".sha256.json"))
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "Could not rotate previous checkpoint %s to %s (%s): %s",
+                latest.name,
+                prev_good.name,
+                type(exc).__name__,
+                exc,
+            )
 
     latest_sha = _atomic_torch_save(latest, payload)
     result = {"latest_path": str(latest), "latest_sha256": latest_sha}

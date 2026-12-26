@@ -97,21 +97,56 @@ export function deriveContractOverview(params: {
   };
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
 async function fetchJson<T>(filename: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(resolveMockContractUrl(filename), { signal });
+  let res: Response;
+  try {
+    res = await fetch(resolveMockContractUrl(filename), { signal });
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Network error loading contract "${filename}": ${reason}`);
+  }
   if (!res.ok) {
     throw new Error(`Failed to load contract "${filename}" (${res.status})`);
   }
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Invalid JSON in contract "${filename}": ${reason}`);
+  }
 }
 
 export async function loadContractOverview(
   signal?: AbortSignal,
 ): Promise<ContractOverview> {
-  const [labelMap, queueMap, policy] = await Promise.all([
-    fetchJson<LabelMapData>("label_map.json", signal),
-    fetchJson<QueueMapData>("queue_map.json", signal),
-    fetchJson<PolicyConfig>("routing_policy.json", signal),
-  ]);
-  return deriveContractOverview({ labelMap, queueMap, policy });
+  try {
+    const [labelMap, queueMap, policy] = await Promise.all([
+      fetchJson<LabelMapData>("label_map.json", signal),
+      fetchJson<QueueMapData>("queue_map.json", signal),
+      fetchJson<PolicyConfig>("routing_policy.json", signal),
+    ]);
+    return deriveContractOverview({ labelMap, queueMap, policy });
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    if (error instanceof Error) {
+      throw error;
+    }
+    throw new Error(`Failed to load contract overview: ${String(error)}`);
+  }
 }
