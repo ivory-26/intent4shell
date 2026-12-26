@@ -69,6 +69,8 @@ export interface SweepRecord {
  * Shape of a row in contracts/schemas/validation_logits.schema.json.
  */
 export interface ValidationLogitsRecord {
+  /** Split label from validation_logits.schema.json ("val" | "test"). */
+  split?: string;
   intent: string;
   logits_baseline: number[];
   logits_tuned: number[];

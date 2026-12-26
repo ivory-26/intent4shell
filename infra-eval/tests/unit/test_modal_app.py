@@ -503,3 +503,14 @@ def test_backend_app_never_imports_modal_or_torch() -> None:
                 if name.split(".", 1)[0] in _FORBIDDEN_ROOTS:
                     violations.append(f"{py_file.name}:{node.lineno}: {name}")
     assert violations == []
+
+
+def test_resolve_repo_root_handles_shallow_container_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _load_modal_app(monkeypatch)
+    deep = tmp_path / "repo" / "infra-eval" / "deploy" / "modal_app.py"
+    assert module.resolve_repo_root(deep) == (tmp_path / "repo").resolve()
+    # Modal places the wrapper at /root/modal_app.py; parents[2] would raise IndexError.
+    shallow = Path(Path.cwd().anchor) / "modal_app.py"
+    assert module.resolve_repo_root(shallow) == shallow.resolve().parent

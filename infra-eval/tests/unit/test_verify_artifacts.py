@@ -24,13 +24,31 @@ from verify_artifacts import (  # noqa: E402
 FIXTURE_FILES: dict[str, bytes] = {
     "models/baseline/active_model.json": b'{"model_name": "baseline"}\n',
     "models/baseline/onnx/model_fp32.onnx": b"\x08fake-onnx-baseline" * 64,
+    "models/baseline/tokenizer/tokenizer.json": b'{"version": "1.0"}\n',
+    "models/baseline/tokenizer/tokenizer_config.json": b'{"model_max_length": 128}\n',
+    "models/baseline/tokenizer/special_tokens_map.json": b'{"pad_token": "[PAD]"}\n',
     "models/tuned/active_model.json": b'{"model_name": "tuned"}\n',
     "models/tuned/onnx/model_fp32.onnx": b"\x08fake-onnx-tuned" * 64,
+    "models/tuned/tokenizer/tokenizer.json": b'{"version": "1.0"}\n',
+    "models/tuned/tokenizer/tokenizer_config.json": b'{"model_max_length": 128}\n',
+    "models/tuned/tokenizer/special_tokens_map.json": b'{"pad_token": "[PAD]"}\n',
     "policy/routing_policy.baseline.json": b'{"model_version": "baseline"}\n',
     "policy/routing_policy.tuned.json": b'{"model_version": "tuned"}\n',
+    "reports/ablation_table.json": b'{"status": "fixture"}\n',
     "reports/eval_summary.json": b'{"status": "fixture"}\n',
+    "reports/validation_logits.json": b'{"status": "fixture"}\n',
+    "reports/validation_logits.json.gz": b"\x1f\x8bnot-a-real-gzip",
     "configs/training_config.json": b'{"seed": 7}\n',
 }
+LAYOUT_TOKENIZER_AND_REPORT_FILES = [
+    f"models/{role}/tokenizer/{name}"
+    for role in ("baseline", "tuned")
+    for name in ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json")
+] + [
+    "reports/ablation_table.json",
+    "reports/validation_logits.json",
+    "reports/validation_logits.json.gz",
+]
 LFS_POINTER = (
     b"version https://git-lfs.github.com/spec/v1\n"
     b"oid sha256:" + b"0" * 64 + b"\nsize 12345\n"
@@ -314,6 +332,41 @@ def test_layout_requires_manifest_entries(tmp_path: Path) -> None:
     result = run_cli("--root", str(root), "--layout")
     assert result.returncode == 1
     assert "Layout requires manifest entry" in result.stderr
+
+
+@pytest.mark.parametrize("rel", LAYOUT_TOKENIZER_AND_REPORT_FILES)
+def test_layout_requires_tokenizer_files_and_reports(tmp_path: Path, rel: str) -> None:
+    root = tmp_path / "artifacts"
+    files = {path: data for path, data in FIXTURE_FILES.items() if path != rel}
+    make_artifacts(root, files)
+
+    assert verify(root) == sorted(files)
+    with pytest.raises(ArtifactVerificationError, match="Layout requires manifest entry"):
+        verify(root, layout=True)
+
+    result = run_cli("--root", str(root), "--layout")
+    assert result.returncode == 1
+    assert f"Layout requires manifest entry: {rel}" in result.stderr
+
+
+def test_layout_base_release_does_not_require_eval_summary(tmp_path: Path) -> None:
+    root = tmp_path / "artifacts"
+    files = {p: d for p, d in FIXTURE_FILES.items() if p != "reports/eval_summary.json"}
+    make_artifacts(root, files)
+    assert "reports/eval_summary.json" not in verify(root, layout=True, strict=True)
+    with pytest.raises(ArtifactVerificationError, match="reports/eval_summary.json"):
+        verify(root, layout=True, require_postfreeze=True)
+    result = run_cli("--root", str(root), "--layout", "--require-postfreeze")
+    assert result.returncode == 1
+    assert "Layout requires manifest entry: reports/eval_summary.json" in result.stderr
+
+
+def test_require_postfreeze_passes_with_eval_summary_and_needs_layout(tmp_path: Path) -> None:
+    root = tmp_path / "artifacts"
+    make_artifacts(root)
+    assert "reports/eval_summary.json" in verify(root, layout=True, require_postfreeze=True)
+    with pytest.raises(ArtifactVerificationError, match="needs --layout"):
+        verify(root, require_postfreeze=True)
 
 
 def test_layout_requires_directories(tmp_path: Path) -> None:

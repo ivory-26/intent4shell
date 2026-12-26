@@ -445,6 +445,15 @@ SMOKE_BASE_URL=https://<modal-url> SMOKE_ORIGIN=https://<app>.vercel.app \
   to the artifacts root) on tag `v1.0-freeze`. Override with `ARTIFACTS_REPO`, `ARTIFACTS_TAG`,
   `ARTIFACTS_ASSET` or `ARTIFACTS_BASE_URL`. Fetch is idempotent, rejects unsafe archive
   members, verifies before swapping into place, and keeps `<dest>.bak.<ts>` with `--force`.
+- **Base release layout** (`verify_artifacts.py --layout`, used by fetch/package/upload): for
+  `models/{baseline,tuned}/`: `active_model.json`, `onnx/model_fp32.onnx` and
+  `tokenizer/{tokenizer.json,tokenizer_config.json,special_tokens_map.json}`; both
+  `policy/routing_policy.{baseline,tuned}.json`; `reports/ablation_table.json`,
+  `reports/validation_logits.json` and `reports/validation_logits.json.gz`, all listed in the root
+  `MANIFEST.sha256`. `reports/eval_summary.json` and `reports/k6_summary.json` only exist after
+  the tag and ship in the reports addendum (`reports-addendum.tar.gz` +
+  `MANIFEST.addendum.sha256`, #25); add `--require-postfreeze` to require `eval_summary.json`.
+  Until the addendum is uploaded, run Modal preflight with `--allow-missing-addendum`.
 - **Volumes:** `banking77-artifacts` mounted read-only at `/artifacts` (never auto-created, so a
   deploy before upload fails loudly); `banking77-feedback` mounted RW at `/feedback`;
   `SQLITE_PATH=/feedback/feedback.db`, `SQLITE_JOURNAL_MODE=DELETE`. Names override via
@@ -489,7 +498,7 @@ import scan, manifest check and the HTTP checks (healthz/readyz, route, compare,
 labeled/unlabeled, feedback roundtrip, policy, reports, metrics, docs, CORS, security headers,
 error envelope) and prints one `PASS`/`FAIL`/`SKIP` line each plus a `PREFLIGHT:` verdict. Use
 `--target modal --base-url <modal-url> --origin <vercel-origin>` for the cloud stage and
-`--out preflight_sat.txt` to save the report. A stub backend fails unless `--allow-stub`
+`--out preflight_sat.txt` to save the report (`--target modal` requires `--origin` or `VERCEL_ORIGIN`; a missing `k6_summary` fails on Modal unless `--allow-missing-k6`, and a missing `eval_summary` fails unless `--allow-missing-addendum`). A stub backend fails unless `--allow-stub`
 (dev only). Integration smoke tests: `python -m pytest infra-eval/tests -q` (starts a local stub
 backend unless `SMOKE_BASE_URL` is set).
 
@@ -522,6 +531,9 @@ backend unless `SMOKE_BASE_URL` is set).
 | 21:30+ | No code changes; optional read-only Q&A prep | — |
 
 ## 11. Saturday 26 Dec evaluation (IST)
+
+Step-by-step operator sheet with sign-off fields: [SATURDAY_RUN_SHEET.md](SATURDAY_RUN_SHEET.md).
+Release and freeze commands: [RELEASE.md](RELEASE.md).
 
 | Time | Step |
 |---|---|
