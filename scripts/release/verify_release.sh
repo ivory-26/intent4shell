@@ -160,7 +160,11 @@ fi
 MAIN_SHA="${MAIN_OUT%%[[:space:]]*}"
 [ -n "$MAIN_SHA" ] || fail_check "main" "origin/main not found on origin"
 # ls-remote does not download objects; fetch them into a private namespace (no local tag or branch is changed).
-"$GIT" fetch --quiet --no-tags origin "+refs/heads/main:refs/intentfit-verify/main" "+refs/tags/${TAG}:refs/intentfit-verify/tag" >/dev/null 2>&1 || true
+if ! FETCH_ERR="$("$GIT" fetch --quiet --no-tags origin "+refs/heads/main:refs/intentfit-verify/main" "+refs/tags/${TAG}:refs/intentfit-verify/tag" 2>&1)"; then
+  "$GIT" update-ref -d refs/intentfit-verify/main >/dev/null 2>&1 || true
+  "$GIT" update-ref -d refs/intentfit-verify/tag >/dev/null 2>&1 || true
+  fail_check "main" "git fetch of origin main and ${TAG} failed: ${FETCH_ERR}"
+fi
 "$GIT" update-ref -d refs/intentfit-verify/main >/dev/null 2>&1 || true
 "$GIT" update-ref -d refs/intentfit-verify/tag >/dev/null 2>&1 || true
 if ! "$GIT" merge-base --is-ancestor "$PEELED" "$MAIN_SHA" 2>/dev/null; then
