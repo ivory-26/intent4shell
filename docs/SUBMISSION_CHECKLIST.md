@@ -33,6 +33,7 @@ Record the observed values; leave every cell `____` until then.
 | Field | Value | Recorded by (initials) | Time (IST) |
 |---|---|---|---|
 | Main commit sha (tagged) | ____ | ____ | ____ |
+| README `Freeze commit:` line added (docs-only commit sha) | ____ | ____ | ____ |
 | Tag name (expected: `v1.0-freeze`) | ____ | ____ | ____ |
 | Tag object sha (annotated) | ____ | ____ | ____ |
 | CI run URL (green) | ____ | ____ | ____ |

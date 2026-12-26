@@ -145,7 +145,7 @@ Expected: HTTP 2xx and header `access-control-allow-origin: <vercel-origin>` (ex
 
 `python scripts/release/check_live_sha.py --api-url <modal-url> --api-url http://127.0.0.1:8000 --frontend-url <vercel-url> --readme README.md`
 
-Expected: exit code 0 with no mismatch reported (Modal API, local API, frontend and README agree on the frozen commit sha). The script is added in the same PR as this run sheet. If it reports a mismatch, check `/healthz` `commit_sha` on both APIs before the window opens.
+Expected: exit code 0 with no mismatch reported (Modal API, local API, frontend and README agree on the frozen commit sha). Precondition: `README.md` on the checked-out tree has the `Freeze commit: `<tag sha>`` line from [RELEASE.md](RELEASE.md) step 4 (docs-only commit after the tag); without it the README check FAILs by design, so drop `--readme README.md` and record that the README line is still pending. If an API reports a mismatch, check `/healthz` `commit_sha` on both APIs before the window opens.
 
 - [ ] Done at ____ IST / initials ____
 

@@ -130,6 +130,17 @@ infra-eval/deploy/fetch_artifacts.sh --dest tmp/release-fetch   # fresh download
 Record the commit sha, tag, Release URL and both asset hashes in the release record of
 [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md). After the tag: no model or policy changes.
 
+Then add the freeze record to the root `README.md` in a docs-only commit (allowed after the tag).
+`scripts/release/check_live_sha.py --readme README.md` requires these exact lines, with the full
+40-character tag commit:
+
+```text
+Freeze tag: `v1.0-freeze`
+Freeze commit: `<40-hex tag commit sha>`
+```
+
+Until that commit lands, the README part of the live sha check reports FAIL by design.
+
 ## Post-freeze evidence: addendum asset
 
 The sealed test report (single pass, after the tag) and the measured `k6_summary.json` and Modal
