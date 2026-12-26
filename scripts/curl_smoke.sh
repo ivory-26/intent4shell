@@ -8,7 +8,7 @@ BASE_URL="${1:-http://127.0.0.1:8000}"
 echo "smoke: target=$BASE_URL"
 
 echo "1) GET /healthz"
-curl -sf "$BASE_URL/healthz" | grep -q '"contract_version":"1.1.0"'
+curl -sf "$BASE_URL/healthz" | grep -q '"contract_version":"1.2.0"'
 
 echo "2) GET /readyz"
 curl -sf "$BASE_URL/readyz" | grep -q '"status":"ready"'

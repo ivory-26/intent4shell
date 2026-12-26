@@ -1,4 +1,4 @@
-"""Label/queue/split/policy schema group checks for contracts v1.1.0 (stdlib only)."""
+"""Label/queue/split/policy schema group checks for contracts v1.2.0 (stdlib only)."""
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
@@ -174,7 +174,7 @@ def group_label_map(ctx):
         lm.get("dataset_revision") == "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
         f"dataset_revision mismatch: {lm.get('dataset_revision')!r}",
     )
-    check(lm.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {lm.get('contract_version')!r}")
+    check(lm.get("contract_version") == "1.2.0", f"contract_version must be '1.2.0', got {lm.get('contract_version')!r}")
 
     stored_hash = lm.get("label_map_sha256")
     if not isinstance(stored_hash, str) or not stored_hash:
@@ -205,7 +205,7 @@ def group_queue_map(ctx):
     if not isinstance(qm, dict):
         return ["contracts/queue_map.json root must be an object"], ""
 
-    check(qm.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {qm.get('contract_version')!r}")
+    check(qm.get("contract_version") == "1.2.0", f"contract_version must be '1.2.0', got {qm.get('contract_version')!r}")
     risk_tiers = qm.get("risk_tiers")
     check(
         isinstance(risk_tiers, list)

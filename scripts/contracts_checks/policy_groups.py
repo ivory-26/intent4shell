@@ -1,4 +1,4 @@
-"""Routing policy group checks for contracts v1.1.0 (stdlib only)."""
+"""Routing policy group checks for contracts v1.2.0 (stdlib only)."""
 from __future__ import annotations
 
 import re
@@ -23,7 +23,7 @@ def group_splits(ctx):
         if not cond:
             errors.append(msg)
 
-    check(sp.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {sp.get('contract_version')!r}")
+    check(sp.get("contract_version") == "1.2.0", f"contract_version must be '1.2.0', got {sp.get('contract_version')!r}")
     check(sp.get("seed") == 42 and not isinstance(sp.get("seed"), bool), f"seed must be 42, got {sp.get('seed')!r}")
 
     protocol = sp.get("protocol") if isinstance(sp.get("protocol"), dict) else None
@@ -232,7 +232,7 @@ def group_routing_policy(ctx):
     if not isinstance(rp, dict):
         return ["contracts/routing_policy.json root must be an object"], ""
 
-    check(rp.get("contract_version") == "1.1.0", f"contract_version must be '1.1.0', got {rp.get('contract_version')!r}")
+    check(rp.get("contract_version") == "1.2.0", f"contract_version must be '1.2.0', got {rp.get('contract_version')!r}")
 
     cm = rp.get("cost_matrix")
     if not isinstance(cm, dict):
