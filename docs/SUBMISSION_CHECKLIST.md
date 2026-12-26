@@ -9,8 +9,8 @@ pending, not ticked. Every sign-off cell stays blank (`____`) until a human reco
 
 > [!NOTE]
 > **Status on Sat 26 Dec (issue #25 closeout):** the tag, Release assets, P3 addendum, Modal
-> non-stub deploy and Vercel production deploy have evidence (Release record below). Still
-> pending: the official `test` pass and its addendum (#6). The phone check of the Vercel site
+> non-stub deploy and Vercel production deploy have evidence (Release record below). The official
+> `test` pass ran once (reservation `bd78d8c2...`) and its addendum is published. The phone check of the Vercel site
 > (C7) was waived by the repository owner on 26 Dec; automated live checks stand in its place.
 > The Saturday `min_containers=1` flip (F2) was not run. Boxes stay unticked until a human signs.
 **Freeze handoff.** `ivory-26` owns the final freeze, the annotated `v1.0-freeze` tag, the Release
@@ -42,20 +42,20 @@ Record the observed values; leave every cell `____` until then.
 | `artifacts.tar.gz` sha256 | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (743,003,491 B) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
 | `MANIFEST.sha256` sha256 | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
 | P3 addendum (`reports-addendum-p3.tar.gz`) sha256 | `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03`; `MANIFEST.addendum-p3.sha256` `a1275d7423ebe4ea7c224deb07f86f225f37be0387b8768ba376f36e93a9df8b` (#25 evidence posted 12:56 IST; unsigned) | ____ | ____ |
-| Test addendum (`reports-addendum-test.tar.gz`) sha256 | ____ (pending the sealed pass, #6) | ____ | ____ |
+| Test addendum (`reports-addendum-test.tar.gz`) sha256 | `7ca69d48030597098f318651744d046cb27eb079e0bcfa1d856d9025ad187067` (18,734 B); `MANIFEST.addendum-test.sha256` `740d955617291afdd078b643f436185f83863efd7789ac44c495d1b953176db5`; download-back `sha256sum -c` OK (#25 evidence posted 14:45 IST; unsigned) | ____ | ____ |
 | `active_model.json` sha256, baseline (runtime `onnx_fp32`) | `d46d3fae4bbf30e295164d9044bc5805e4959982ea5c97ef956f19f4425ef6db` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | `active_model.json` sha256, tuned (runtime `onnx_fp32`) | `f9cfc180b28ccf2fc18db71fe723c019923abb40b01b5acdfce01dc75c0d2ce9` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Policy sha256, baseline (`routing_policy.baseline.json`) | `08213d8d6ffd8bd890f3000f2123ecb430f68ef9939355ef1cac9d3155f5fd68` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Policy sha256, tuned (`routing_policy.tuned.json`) | `d55a3fece6bebc85e3c1984fdd64135274d5b57d5ba833b71a52f1e1e9687e5c` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Split manifest hash | `7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | `test_eval_count` before sealed pass | 0 (both policy files) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
-| `test_eval_count` after sealed pass | ____ (pending, #6) | ____ | ____ |
-| Sealed-test reservation id | ____ (pending, `refs/tags/sealed-test/v1.0-freeze/*`) | ____ | ____ |
+| `test_eval_count` after sealed pass | 1 (`eval_summary.json`, sealed-test guard state; `results_sha256` `8b4853b72c1c2ed0cd47be239868dcbff55e598c0a6e5ef93c281cd5c3a7671c`) (#25 evidence posted 14:17 IST; unsigned) | ____ | ____ |
+| Sealed-test reservation id | `bd78d8c230336846288f69c4322d6d92395bf212` (`refs/tags/sealed-test/v1.0-freeze/claim`); `completed` tag object `b538ff44510b41eb6b77a2ee03251814b26c4bdd` (#25 evidence posted 14:17 IST; unsigned) | ____ | ____ |
 | Modal API URL | https://karpesahil2007--intentfit-api.us-east.modal.run (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | Modal app name | `intentfit` (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | Vercel URL | https://intent4shell.vercel.app (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | `/healthz` `commit_sha` seen live | `f7dcaf94017660fff54b3f20b3d004b767f5a805` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
-| Header sha seen on Vercel | `f7dcaf9401` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
+| Header sha seen on Vercel | `f7dcaf9401` (#25 evidence posted 13:22 IST; unsigned). The header reads Modal `/healthz`; since 14:36 IST the Vercel bundle itself is `main@82b0405` at the user's request, so the frontend no longer matches the tag | ____ | ____ |
 | Preflight report path (local) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
 | Preflight report path (Modal) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
 | Preflight report path (`preflight_sat.txt`) | Not produced: the Saturday `min_containers=1` flip was not run (Modal stayed at 0) | ____ | ____ |
@@ -118,7 +118,7 @@ Artifact evidence: `infra-eval/deploy/package_artifacts.sh`,
 | B3 | Reports exist, validate against schemas; numbers match docs/README | ____ | ____ | ____ |
 | B4 | OOS synthetic probe split calib/eval; bake-off done | ____ | ____ | ____ |
 | B5 | ONNX FP32 + INT8 baseline/tuned; `val` gate in `active_model.json`; policies; manifest | ____ | ____ | ____ |
-| B6 | Test split evaluated once after freeze; pre-registered targets recorded | ____ | ____ | ____ |
+| B6 | Test split evaluated once after freeze; pre-registered targets recorded | ____ | ____ | `eval_summary.json` in `reports-addendum-test.tar.gz`, `test_eval_count` 1; targets: calibration, expected cost, Macro-F1, INT8 parity, OOS PASS; HIGH-tier safety FAIL (precision 0.9688 at coverage 0.8729, below 0.99) |
 | B7 | `artifacts/` uploaded to Modal read-only Volume; layout verified | ____ | ____ | ____ |
 | B8 | Release `v1.0-freeze-artifacts` attached to tag with manifest; fetch and verify work | ____ | ____ | ____ |
 
@@ -158,7 +158,7 @@ the tag.
 | C4 | Evidence & Scale reads real JSON; sliders recompute; no placeholders; failure gallery | ____ | ____ | ____ |
 | C5 | `/docs` public; `/metrics` scrapes; health shows sha, artifact, model, dataset, rung, precision | ____ | ____ | ____ |
 | C6 | Modal deployed (`min_containers=0`, `max_containers=1`); CORS; feedback persists; k6 report endpoint | ____ | ____ | ____ |
-| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec |
+| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec. Incident 14:17-14:27 IST: Git auto-deploy put `main` (`6dd63fc`) live; rolled back to the tag deployment, Git link removed, 44/44 PASS again. **Deviation from 14:36 IST:** at the user's request the Vercel frontend is `main@82b0405` (post-freeze PR #79 new UI, `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp`); the header sha still shows `f7dcaf9` because it comes from Modal `/healthz`, not from the bundle (#25 tracker) |
 | C8 | k6 real runs (3 modes) merged into `k6_summary.json`; hardware + labels | ____ | ____ | ____ |
 | C9 | `infra-eval/preflight.sh` PASS saved for local + Modal | ____ | ____ | ____ |
 | C10 | Event-day dry run; `used_for_training:false` in summary + predictions | ____ | ____ | ____ |
@@ -236,8 +236,8 @@ Run sheet: `docs/SATURDAY_RUN_SHEET.md` (mirrors the steps below; follow it on t
 | F2 | Modal `min_containers=1`; warm `/healthz` + `/v1/route`; CORS from Vercel; event-day sample; `preflight_sat.txt` | ____ | ____ | Not run: Modal stayed at `min_containers=0` all day |
 | F3 | Evaluation; Triage single-message primary; organiser data saved, ingested, never tuned on | ____ | ____ | ____ |
 | F4 | Judge questions/answers logged in scratch note for retro | ____ | ____ | No judge Q&A log exists (see [RETRO.md](RETRO.md)) |
-| F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | ____ |
-| F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | ____ |
+| F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | Modal stayed `min_containers=0` (deployment v3, 12:44 IST; no redeploy); last live API request 14:49:32 IST, `shutdown.complete` 14:55:20, `modal container list --json` = `[]` at 14:56:10 IST; Docker daemon not running and `curl` to `:8000`/`:3000` refused (exit 7) at 14:47 IST; no local write URL open |
+| F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | [RETRO.md](RETRO.md) written from #25 evidence (archive list §8, metadata only; human sign-off left blank); Release assets unchanged (`artifacts.tar.gz` `60b8e80b...`, `MANIFEST.sha256` `aa49a76d...`); test addendum `7ca69d48...` published; no organiser file received (#25 tracker) |
 
 Section signed off by ____ at ____ IST.
 
