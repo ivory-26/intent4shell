@@ -127,3 +127,25 @@ infra-eval/deploy/fetch_artifacts.sh --dest tmp/release-fetch   # fresh download
 
 Record the commit sha, tag, Release URL and both asset hashes in the release record of
 [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md). After the tag: no model or policy changes.
+
+## Post-freeze evidence: addendum asset
+
+The sealed test report (single pass, after the tag) and the measured `k6_summary.json` and Modal
+sanity summary cannot exist when the tag is cut. They are added later to the **same** Release
+as an addendum. The tag is not moved and no re-tag happens.
+
+- Assets: `reports-addendum.tar.gz` (members under `reports/`) and `MANIFEST.addendum.sha256`
+  (lines `<sha256>  <relpath>` covering the addendum members only).
+- `artifacts.tar.gz` and `MANIFEST.sha256` are never replaced or re-uploaded. Models, tokenizers
+  and policies are unchanged.
+- The addendum notes cite the tag commit, the sha256 of the original `MANIFEST.sha256`, and for
+  the test report the reservation id and `test_eval_count: 1`.
+- Docs-only commits after the tag are allowed (#24 sync, checklist sign-off, retro). Deployed
+  code stays at the tag commit, and `check_live_sha.py` compares against the tag commit.
+
+```sh
+gh release upload v1.0-freeze tmp/addendum/reports-addendum.tar.gz \
+  tmp/addendum/MANIFEST.addendum.sha256 --repo ivory-26/intent4shell
+```
+
+The phase plan and current status are tracked on issue #25.

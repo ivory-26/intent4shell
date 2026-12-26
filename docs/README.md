@@ -23,6 +23,8 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [ROADMAP.md](ROADMAP.md) | Prioritized backlog (P0/P1/P2/DND) and optimization opportunities | Planning and cut-line calls |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Freeze checklist, release steps, Saturday ops | Thursday through Saturday |
 | [RELEASE.md](RELEASE.md) | `v1.0-freeze` tag and Release assets: ML handoff, packaging, publish and verify commands | Before the freeze |
+| [SATURDAY_RUN_SHEET.md](SATURDAY_RUN_SHEET.md) | Saturday operator sheet: warm-up, `min_containers` flip, live window, shutdown | Saturday 26 Dec |
+| [RETRO_TEMPLATE.md](RETRO_TEMPLATE.md) | Post-event retrospective template | After the event |
 | [PR_REVIEW_BOT.md](PR_REVIEW_BOT.md) | Automated OpenCode Go PR review: secret setup, pinned model, checks, trust boundary, troubleshooting | Before opening PRs |
 | [assets/](assets/) | Placeholder index for generated diagrams, loss curves, screenshots | Before final freeze |
 

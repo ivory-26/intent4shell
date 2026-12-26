@@ -532,6 +532,9 @@ backend unless `SMOKE_BASE_URL` is set).
 
 ## 11. Saturday 26 Dec evaluation (IST)
 
+Step-by-step operator sheet with sign-off fields: [SATURDAY_RUN_SHEET.md](SATURDAY_RUN_SHEET.md).
+Release and freeze commands: [RELEASE.md](RELEASE.md).
+
 | Time | Step |
 |---|---|
 | 08:45–09:00 | Local Compose cold start + preflight; `make demo-reset`; open Triage, Batch, Evidence |
