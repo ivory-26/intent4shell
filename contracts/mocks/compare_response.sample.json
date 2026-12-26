@@ -50,7 +50,7 @@
     "model_version": "baseline-rung0",
     "policy_version": "baseline-v1.0.0",
     "policy_overridden": false,
-    "contract_version": "1.1.0"
+    "contract_version": "1.2.0"
   },
   "tuned": {
     "request_id": "req_0123456789abcdef",
@@ -103,7 +103,7 @@
     "model_version": "tuned-rung4",
     "policy_version": "tuned-v1.0.0",
     "policy_overridden": false,
-    "contract_version": "1.1.0"
+    "contract_version": "1.2.0"
   },
   "delta_flags": [
     "CONFIDENCE_SHIFT",
