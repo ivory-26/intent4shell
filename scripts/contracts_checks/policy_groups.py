@@ -1,9 +1,10 @@
 """Routing policy group checks for contracts v1.1.0 (stdlib only)."""
 from __future__ import annotations
 
+import json
 import re
 
-from .common import *  # noqa: F401,F403
+from .common import _is_number, get_json
 
 def group_splits(ctx):
     errors: list[str] = []
