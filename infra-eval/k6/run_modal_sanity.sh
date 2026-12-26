@@ -136,9 +136,9 @@ case "$BASE_URL_ARG" in
   https://?*) ;;
   *) die_usage "--base-url must start with https:// (or http:// with --allow-http)" ;;
 esac
+URL_HOST="${BASE_URL_ARG#*://}"
 BASE_URL="$BASE_URL_ARG"
 while [ "${BASE_URL%/}" != "$BASE_URL" ]; do BASE_URL="${BASE_URL%/}"; done
-URL_HOST="${BASE_URL#*://}"
 URL_HOST="${URL_HOST%%/*}"
 [ -n "$URL_HOST" ] || die_usage "--base-url must include a host"
 
