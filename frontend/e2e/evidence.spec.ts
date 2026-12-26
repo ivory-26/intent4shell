@@ -14,7 +14,7 @@ test.describe("Evidence & Scale tab E2E", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ status: "ok", contract_version: "1.1.0" }),
+        body: JSON.stringify({ status: "ok", contract_version: "1.2.0" }),
       });
     });
 
@@ -99,7 +99,7 @@ test.describe("Evidence & Scale tab E2E", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ status: "ok", contract_version: "1.1.0" }),
+        body: JSON.stringify({ status: "ok", contract_version: "1.2.0" }),
       });
     });
 

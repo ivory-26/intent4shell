@@ -38,7 +38,7 @@ const ESCALATE_ROUTE: RouteResponse = {
   model_version: "tuned-rung3-fold",
   policy_version: "tuned-rung3-fold",
   policy_overridden: false,
-  contract_version: "1.1.0",
+  contract_version: "1.2.0",
 };
 
 function Harness() {

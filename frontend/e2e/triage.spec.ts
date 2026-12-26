@@ -5,7 +5,7 @@ async function mockTriageRoutes(page: import("@playwright/test").Page) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ status: "ok", commit_sha: "0123456789", contract_version: "1.1.0" }),
+      body: JSON.stringify({ status: "ok", commit_sha: "0123456789", contract_version: "1.2.0" }),
     });
   });
 

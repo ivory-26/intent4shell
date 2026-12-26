@@ -209,7 +209,7 @@ export function computeEntropyNorm(
 }
 
 /**
- * Evaluates the frozen v1.1.0 3-gate routing precedence rules:
+ * Evaluates the frozen v1.2.0 3-gate routing precedence rules:
  * 1. Energy OOS guardrail (strict >)
  * 2. Cross-queue conflict (margin <= cap; HIGH on either queue escalates unconditionally)
  * 3. Top-1 queue risk-tier gates (p1 >=, margin >=, entropy <=)

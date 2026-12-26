@@ -8,7 +8,7 @@ async function mockBatchRoutes(page: import("@playwright/test").Page) {
       body: JSON.stringify({
         status: "ok",
         commit_sha: "0123456789",
-        contract_version: "1.1.0",
+        contract_version: "1.2.0",
       }),
     });
   });
@@ -89,7 +89,7 @@ async function mockBatchRoutes(page: import("@playwright/test").Page) {
         },
         request_id: "req_0123456789abcdef",
         model: body.model ?? "tuned",
-        contract_version: "1.1.0",
+        contract_version: "1.2.0",
       }),
     });
   });

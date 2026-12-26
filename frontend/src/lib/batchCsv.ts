@@ -1,5 +1,5 @@
 /**
- * Contract limits synced from contracts/openapi.yaml x-limits (v1.1.0).
+ * Contract limits synced from contracts/openapi.yaml x-limits (v1.2.0).
  */
 export const MAX_BATCH_ITEMS = 500;
 export const MAX_UI_BATCH_ROWS = 5000;

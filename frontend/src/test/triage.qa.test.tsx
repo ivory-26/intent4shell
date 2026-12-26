@@ -14,8 +14,8 @@ const POLICY_FIXTURE: PolicyResponse = {
   overlay_version: "base",
   policy_overridden: false,
   policy: {
-    schema_version: "1.1.0",
-    contract_version: "1.1.0",
+    schema_version: "1.2.0",
+    contract_version: "1.2.0",
     model_version: "template-v1.0.0",
     calibration: { method: "temperature", temperature: 1.0, fit_source: "oof", fit_split: "train_fit" },
     oos_guardrail: {
@@ -98,9 +98,9 @@ const AUTO_ROUTE_RESPONSE: RouteResponse = {
   latency_ms: 18.4,
   runtime_used: "onnx_int8",
   model_version: "tuned-rung4",
-  policy_version: "tuned-v1.1.0",
+  policy_version: "tuned-v1.2.0",
   policy_overridden: false,
-  contract_version: "1.1.0",
+  contract_version: "1.2.0",
 };
 
 const CONFLICT_RESPONSE: RouteResponse = {

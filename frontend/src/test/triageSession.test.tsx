@@ -28,9 +28,9 @@ const BASE_ROUTE: RouteResponse = {
   latency_ms: 10.1,
   runtime_used: "onnx_int8",
   model_version: "tuned-rung4",
-  policy_version: "tuned-v1.1.0",
+  policy_version: "tuned-v1.2.0",
   policy_overridden: false,
-  contract_version: "1.1.0",
+  contract_version: "1.2.0",
 };
 
 const COMPARE_RESP: CompareResponse = {

@@ -11,8 +11,8 @@ const POLICY_FIXTURE: PolicyResponse = {
   overlay_version: "base",
   policy_overridden: false,
   policy: {
-    schema_version: "1.1.0",
-    contract_version: "1.1.0",
+    schema_version: "1.2.0",
+    contract_version: "1.2.0",
     model_version: "template-v1.0.0",
     calibration: { method: "temperature", temperature: 1.0, fit_source: "oof", fit_split: "train_fit" },
     oos_guardrail: {
@@ -91,9 +91,9 @@ const AUTO_RESPONSE: RouteResponse = {
   latency_ms: 12.2,
   runtime_used: "onnx_int8",
   model_version: "tuned-rung4",
-  policy_version: "tuned-v1.1.0",
+  policy_version: "tuned-v1.2.0",
   policy_overridden: false,
-  contract_version: "1.1.0",
+  contract_version: "1.2.0",
 };
 
 const ASSIST_RESPONSE: RouteResponse = {
@@ -182,7 +182,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     vi.stubEnv("VITE_API_MODE", "mock");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.1.0" });
+      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.2.0" });
       if (url.includes("routing_policy.json")) return jsonResponse(POLICY_FIXTURE.policy);
       if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
@@ -248,7 +248,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.1.0" });
+      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.2.0" });
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
       if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);

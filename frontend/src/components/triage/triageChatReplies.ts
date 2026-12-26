@@ -114,7 +114,7 @@ export function buildCustomerSupportReply(
     return FALLBACK_REPLY;
   }
 
-  // Prefer review_recommendation when valid, falling back to action per contract v1.1.0 parity.
+  // Prefer review_recommendation when valid, falling back to action per contract v1.2.0 parity.
   const rawDecision = result.review_recommendation ?? result.action;
   if (typeof rawDecision !== "string" || !VALID_ACTIONS.has(rawDecision as RoutingAction)) {
     return FALLBACK_REPLY;
