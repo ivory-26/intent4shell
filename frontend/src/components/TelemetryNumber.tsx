@@ -15,6 +15,9 @@ function canUseNumberFlow(): boolean {
   if (typeof window === "undefined") return false;
   if (typeof customElements === "undefined") return false;
   if (typeof HTMLElement === "undefined") return false;
+  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+    return false;
+  }
   return (
     typeof HTMLElement.prototype.attachInternals === "function" &&
     typeof HTMLElement.prototype.attachShadow === "function"

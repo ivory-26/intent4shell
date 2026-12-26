@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { ArrowRight, Moon, Sun } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Header } from "@/components/Header";
-import { EmptyState, OfflineBanner } from "@/components/States";
+import { OfflineBanner } from "@/components/States";
 import { LandingView } from "@/components/landing/LandingView";
 import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
 import { applyTheme, readInitialTheme, type ThemeMode } from "@/lib/theme";
 import type { HealthzResponse } from "@/lib/types";
+
+const EvidenceWorkspace = lazy(() =>
+  import("@/components/evidence/EvidenceWorkspace").then((mod) => ({
+    default: mod.EvidenceWorkspace,
+  })),
+);
 
 export type TabId = "overview" | "triage" | "batch" | "evidence";
 
@@ -314,15 +320,15 @@ export function App() {
             ) : activeTab === "batch" ? (
               <BatchWorkspace />
             ) : (
-              <>
-                <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
-                  {currentTab.label}
-                </h1>
-                <EmptyState
-                  title={`Scheduled for ${currentTab.issueRef}`}
-                  description={currentTab.description}
-                />
-              </>
+              <Suspense
+                fallback={
+                  <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-xs text-[var(--ink-secondary)]">
+                    Loading Evidence &amp; Scale…
+                  </div>
+                }
+              >
+                <EvidenceWorkspace />
+              </Suspense>
             )}
           </section>
         </ErrorBoundary>
