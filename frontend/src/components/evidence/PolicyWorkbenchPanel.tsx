@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { RotateCcw, Send } from "lucide-react";
-import { getApiMode, resetPolicy, updatePolicy } from "@/lib/api";
+import { getApiMode, getPolicy, resetPolicy, updatePolicy } from "@/lib/api";
 import { applyPolicyPreset, fmtNum, fmtPct, type PolicyPresetId } from "@/lib/evidenceMath";
 import type { EvalSummaryReport } from "@/lib/evidenceTypes";
 import type { LabelMapData, QueueMapData, SweepRecord } from "@/lib/policyMath";
@@ -12,8 +12,12 @@ export interface PolicyWorkbenchPanelProps {
   basePolicy: PolicyConfig;
   evalSummary?: EvalSummaryReport | null;
   records: SweepRecord[];
+  /** Active split used for interactive sweeps (strictly "val", never sealed "test"). */
+  sweepSplit?: string;
   labelMap: LabelMapData | null;
   queueMap: QueueMapData | null;
+  /** Optional callback to sync parent state with the server-returned base policy after live reset. */
+  onPolicyReset?: (policy: PolicyConfig) => void;
 }
 
 interface DiffRow {
@@ -24,7 +28,7 @@ interface DiffRow {
 
 const TIERS: readonly RiskTier[] = ["HIGH", "MEDIUM", "LOW"];
 
-function computePolicyDiff(base: PolicyConfig, draft: PolicyConfig): DiffRow[] {
+export function computePolicyDiff(base: PolicyConfig, draft: PolicyConfig): DiffRow[] {
   const rows: DiffRow[] = [];
   const check = (field: string, b: number, d: number) => {
     if (Math.abs(d - b) > 1e-6) {
@@ -38,9 +42,19 @@ function computePolicyDiff(base: PolicyConfig, draft: PolicyConfig): DiffRow[] {
       draft.tier_thresholds[tier].auto_min_p1,
     );
     check(
+      `tier_thresholds.${tier}.assist_min_p1`,
+      base.tier_thresholds[tier].assist_min_p1,
+      draft.tier_thresholds[tier].assist_min_p1,
+    );
+    check(
       `tier_thresholds.${tier}.auto_min_margin`,
       base.tier_thresholds[tier].auto_min_margin,
       draft.tier_thresholds[tier].auto_min_margin,
+    );
+    check(
+      `tier_thresholds.${tier}.auto_max_entropy`,
+      base.tier_thresholds[tier].auto_max_entropy,
+      draft.tier_thresholds[tier].auto_max_entropy,
     );
     check(
       `cost_matrix.wrong_auto_route.${tier}`,
@@ -48,6 +62,21 @@ function computePolicyDiff(base: PolicyConfig, draft: PolicyConfig): DiffRow[] {
       draft.cost_matrix.wrong_auto_route[tier],
     );
   }
+  check(
+    "cost_matrix.missed_oos_auto_route",
+    base.cost_matrix.missed_oos_auto_route,
+    draft.cost_matrix.missed_oos_auto_route,
+  );
+  check(
+    "cost_matrix.unnecessary_agent_assist",
+    base.cost_matrix.unnecessary_agent_assist,
+    draft.cost_matrix.unnecessary_agent_assist,
+  );
+  check(
+    "cost_matrix.unnecessary_human_escalate",
+    base.cost_matrix.unnecessary_human_escalate,
+    draft.cost_matrix.unnecessary_human_escalate,
+  );
   check("calibration.temperature", base.calibration.temperature, draft.calibration.temperature);
   check(
     "oos_guardrail.energy_threshold",
@@ -61,8 +90,10 @@ export function PolicyWorkbenchPanel({
   basePolicy,
   evalSummary,
   records,
+  sweepSplit = "val",
   labelMap,
   queueMap,
+  onPolicyReset,
 }: PolicyWorkbenchPanelProps) {
   const apiMode = getApiMode();
   const [preset, setPreset] = useState<PolicyPresetId>("balanced");
@@ -119,14 +150,18 @@ export function PolicyWorkbenchPanel({
 
   const handleReset = async () => {
     setPreset("balanced");
-    setDraft(structuredClone(basePolicy));
     if (apiMode === "mock") {
+      setDraft(structuredClone(basePolicy));
       setStatusMessage("Draft reset to base policy.");
       return;
     }
     setBusy(true);
     try {
       await resetPolicy("tuned");
+      // Re-fetch active base policy so draft matches server state instead of a stale prop.
+      const fresh = await getPolicy("tuned");
+      setDraft(structuredClone(fresh.policy));
+      onPolicyReset?.(fresh.policy);
       setStatusMessage("Live policy overlay reset (DELETE /v1/policy).");
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : "Failed to reset live policy.");
@@ -146,7 +181,10 @@ export function PolicyWorkbenchPanel({
             Policy Workbench
           </h2>
           <p className="text-xs text-[var(--ink-secondary)]">
-            Interactive threshold simulation via policyMath. Base OOF metrics are never overwritten.
+            Interactive threshold simulation via policyMath. Base OOF metrics are never overwritten.{" "}
+            <span className="font-mono-code text-[11px] text-[var(--ink-primary)]">
+              Split: {sweepSplit} (n={records.length})
+            </span>
           </p>
         </div>
 

@@ -191,6 +191,7 @@ export interface TrainingLogEntry {
   lr?: number | null;
   epoch_time_s?: number | null;
   gpu?: string | null;
+  seed?: number | null;
 }
 
 export interface TrainingLogReport extends ReportMeta {

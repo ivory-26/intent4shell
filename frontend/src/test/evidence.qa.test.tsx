@@ -4,8 +4,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AblationTrainingPanel } from "@/components/evidence/AblationTrainingPanel";
+import { ErrorGalleryPanel } from "@/components/evidence/ErrorGalleryPanel";
 import { EvidenceWorkspace } from "@/components/evidence/EvidenceWorkspace";
-import { PolicyWorkbenchPanel } from "@/components/evidence/PolicyWorkbenchPanel";
+import {
+  computePolicyDiff,
+  PolicyWorkbenchPanel,
+} from "@/components/evidence/PolicyWorkbenchPanel";
 import { ScaleWorkbenchPanel } from "@/components/evidence/ScaleWorkbenchPanel";
 import { applyPolicyPreset, fmtIsoDate, fmtNum, fmtPct } from "@/lib/evidenceMath";
 import type { EvalSummaryReport, K6SummaryReport } from "@/lib/evidenceTypes";
@@ -109,6 +113,7 @@ describe("EvidenceWorkspace QA", () => {
     expect(screen.getByText("ml/configs/rung0_vanilla.yaml")).toBeTruthy();
     expect(screen.getByText("Kaggle T4 x2 (placeholder)")).toBeTruthy();
     expect(screen.getByRole("region", { name: /policy workbench/i })).toBeTruthy();
+    expect(screen.getByText(/Split:\s*val\s*\(n=1\)/i)).toBeTruthy();
     expect(screen.getByRole("region", { name: "Policy diff view" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Nested-CV stability bands" })).toBeTruthy();
     expect(screen.getByText("No changes from active policy")).toBeTruthy();
@@ -339,5 +344,169 @@ describe("EvidenceWorkspace QA", () => {
       expect(screen.getByRole("alert").textContent).toMatch(/Backend unavailable/i);
     });
     expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
+  });
+
+  it("excludes sealed test split rows from Policy Workbench sweep", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
+    const logitsBase = Array.from({ length: 77 }, (_, i) => (i === 18 ? 4.0 : -1.0));
+    const mixedLogits = {
+      ...validationLogits,
+      records: [
+        {
+          id: "val_only_1",
+          split: "val",
+          intent: "card_swallowed",
+          logits_baseline: logitsBase,
+          logits_tuned: logitsBase,
+        },
+        {
+          id: "test_sealed_1",
+          split: "test",
+          intent: "compromised_card",
+          logits_baseline: logitsBase,
+          logits_tuned: logitsBase,
+        },
+        {
+          id: "unknown_split_1",
+          intent: "card_arrival",
+          logits_baseline: logitsBase,
+          logits_tuned: logitsBase,
+        },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const jsonRes = (data: unknown) =>
+        new Response(JSON.stringify(data), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      if (url.includes("validation_logits")) return jsonRes(mixedLogits);
+      if (url.includes("routing_policy.json")) return jsonRes(policy);
+      if (url.includes("label_map.json")) return jsonRes(labelMap);
+      if (url.includes("queue_map.json")) return jsonRes(queueMap);
+      return new Response("{}", { status: 404 });
+    });
+
+    renderEvidence();
+    await waitFor(() => {
+      expect(screen.getByText(/Split:\s*val\s*\(n=1\)/i)).toBeTruthy();
+    });
+  });
+
+  it("derives config/hyperparam table rows from entries when trainingLog.runs is omitted", () => {
+    render(
+      <AblationTrainingPanel
+        ablation={null}
+        augmentation={null}
+        trainingLog={{
+          entries: [
+            {
+              rung: 4,
+              fold: 0,
+              epoch: 1,
+              train_loss: 0.9,
+              val_loss: 0.7,
+              gpu: "gpu-t4",
+              seed: 42,
+              lr: 2e-5,
+              epoch_time_s: 12.5,
+            },
+            {
+              rung: 4,
+              fold: 0,
+              epoch: 2,
+              train_loss: 0.5,
+              val_loss: 0.4,
+            },
+          ],
+          runs: undefined,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("R4")).toBeTruthy();
+    expect(screen.getByText("gpu-t4")).toBeTruthy();
+    expect(screen.getByText("42")).toBeTruthy();
+    expect(screen.getByText("2.0e-5")).toBeTruthy();
+    expect(screen.getByText("12.5")).toBeTruthy();
+  });
+
+  it("refreshes draft from server policy on live DELETE /v1/policy reset and shows extended diff fields", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    const serverBase: PolicyConfig = structuredClone(policy);
+    serverBase.tier_thresholds.HIGH.auto_min_p1 = 0.87;
+    const onPolicyReset = vi.fn();
+
+    let deleted = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/v1/policy") && init?.method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/v1/policy") && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            model: "tuned",
+            base_version: "1.0.0",
+            overlay_version: "base",
+            policy_overridden: false,
+            policy: serverBase,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    render(
+      <PolicyWorkbenchPanel
+        basePolicy={policy}
+        evalSummary={evalSummary}
+        records={[]}
+        labelMap={null}
+        queueMap={null}
+        onPolicyReset={onPolicyReset}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "conservative" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => {
+      expect(deleted).toBe(true);
+      expect(onPolicyReset).toHaveBeenCalledWith(serverBase);
+    });
+    const highSlider = screen.getByLabelText(/HIGH auto_min_p1/i) as HTMLInputElement;
+    expect(highSlider.value).toBe("0.87");
+
+    // Verify extended diff comparison includes assist_min_p1, auto_max_entropy, and cost_matrix cells.
+    const modified = structuredClone(policy);
+    modified.tier_thresholds.HIGH.assist_min_p1 += 0.05;
+    modified.tier_thresholds.LOW.auto_max_entropy -= 0.05;
+    modified.cost_matrix.wrong_auto_route.MEDIUM += 1;
+    modified.cost_matrix.wrong_auto_route.LOW += 0.5;
+    modified.cost_matrix.missed_oos_auto_route += 2;
+    const diffFields = computePolicyDiff(policy, modified).map((r) => r.field);
+    expect(diffFields).toContain("tier_thresholds.HIGH.assist_min_p1");
+    expect(diffFields).toContain("tier_thresholds.LOW.auto_max_entropy");
+    expect(diffFields).toContain("cost_matrix.wrong_auto_route.MEDIUM");
+    expect(diffFields).toContain("cost_matrix.wrong_auto_route.LOW");
+    expect(diffFields).toContain("cost_matrix.missed_oos_auto_route");
+  });
+
+  it("renders empty-state message when ErrorGalleryPanel family filter matches zero rows", () => {
+    render(
+      <ErrorGalleryPanel
+        taxonomy={{
+          family_counts: { rare_family: 0 },
+          records: [],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "rare_family" }));
+    expect(
+      screen.getByText("No failure examples match this family filter."),
+    ).toBeTruthy();
   });
 });

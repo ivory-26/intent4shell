@@ -73,6 +73,7 @@ test.describe("Evidence & Scale tab E2E", () => {
     await expect(
       page.getByRole("region", { name: /volume scaling calculator/i }),
     ).toBeVisible();
+    await expect(page.getByText(/Split:\s*val\s*\(n=1\)/i)).toBeVisible();
 
     const slider = page.getByLabel(/daily volume/i);
     await slider.fill("300000");

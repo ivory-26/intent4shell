@@ -130,7 +130,9 @@ export function EvidenceWorkspace() {
       }
 
       const rawRecords = logitsReport?.records ?? [];
-      const sweepRecords = rawRecords.map((rec) =>
+      // Strictly allowlist validation rows so sealed "test" (or unknown) splits never feed tuning sweeps.
+      const valRecords = rawRecords.filter((rec) => rec.split === "val");
+      const sweepRecords = valRecords.map((rec) =>
         adaptValidationLogitsRecord(rec, "tuned"),
       );
 
@@ -275,8 +277,12 @@ export function EvidenceWorkspace() {
               basePolicy={reports.policy}
               evalSummary={reports.evalSummary}
               records={reports.sweepRecords}
+              sweepSplit="val"
               labelMap={reports.labelMap}
               queueMap={reports.queueMap}
+              onPolicyReset={(fresh) =>
+                setReports((prev) => ({ ...prev, policy: fresh }))
+              }
             />
           ) : null}
 

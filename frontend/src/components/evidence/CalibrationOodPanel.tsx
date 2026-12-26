@@ -51,15 +51,21 @@ export function CalibrationOodPanel({ report }: CalibrationOodPanelProps) {
       risk: Number(((1 - (pt.accuracy as number)) * 100).toFixed(2)),
     }));
   const hasRc = tunedRcPts.length > 0 || baseRcPts.length > 0;
-  const rcTableRows = tunedRc.map((pt, i) => ({
-    threshold: pt.threshold.toFixed(2),
-    tunedCov: pt.coverage,
-    tunedAcc: pt.accuracy,
-    tunedRisk: pt.accuracy != null ? 1 - pt.accuracy : null,
-    baseCov: baseRc[i]?.coverage ?? null,
-    baseAcc: baseRc[i]?.accuracy ?? null,
-    baseRisk: baseRc[i]?.accuracy != null ? 1 - (baseRc[i].accuracy as number) : null,
-  }));
+  // Key baseline risk-coverage points by rounded threshold so mismatched arrays stay aligned.
+  const baseRcByThr = new Map(baseRc.map((p) => [p.threshold.toFixed(2), p]));
+  const rcTableRows = tunedRc.map((pt) => {
+    const key = pt.threshold.toFixed(2);
+    const basePt = baseRcByThr.get(key);
+    return {
+      threshold: key,
+      tunedCov: pt.coverage,
+      tunedAcc: pt.accuracy,
+      tunedRisk: pt.accuracy != null ? 1 - pt.accuracy : null,
+      baseCov: basePt?.coverage ?? null,
+      baseAcc: basePt?.accuracy ?? null,
+      baseRisk: basePt?.accuracy != null ? 1 - (basePt.accuracy as number) : null,
+    };
+  });
 
   return (
     <div className="flex flex-col gap-4">

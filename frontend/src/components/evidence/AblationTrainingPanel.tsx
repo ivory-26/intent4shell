@@ -60,6 +60,79 @@ export function AblationTrainingPanel({
       }));
   }, [trainingLog, activeSeries]);
 
+  const runSummaryRows = useMemo(() => {
+    if (!trainingLog) return [];
+    const runs = trainingLog.runs ?? [];
+    if (runs.length > 0) {
+      return runs.map((run, idx) => {
+        const entry = trainingLog.entries.find(
+          (e) => e.rung === run.rung && (run.fold == null || e.fold === run.fold),
+        );
+        return {
+          key: `${run.rung}-${run.fold ?? idx}`,
+          rung: run.rung,
+          configPath: run.config_path ?? "—",
+          gpu: run.gpu ?? entry?.gpu ?? "—",
+          seed: run.seed ?? trainingLog.seed ?? null,
+          lr: entry?.lr ?? null,
+          epochs: run.epochs_completed ?? null,
+          epochTimeS: entry?.epoch_time_s ?? null,
+        };
+      });
+    }
+    // Derive deterministic per-run rows from entries when the optional runs array is omitted.
+    const grouped = new Map<
+      string,
+      {
+        key: string;
+        rung: number;
+        fold: number;
+        gpu: string;
+        seed: number | null;
+        lr: number | null;
+        epochs: number;
+        epochTimeS: number | null;
+      }
+    >();
+    for (const e of trainingLog.entries ?? []) {
+      const fold = e.fold ?? 0;
+      const key = `${e.rung}:${fold}`;
+      const existing = grouped.get(key);
+      if (!existing) {
+        grouped.set(key, {
+          key,
+          rung: e.rung,
+          fold,
+          gpu: e.gpu ?? "—",
+          seed: e.seed ?? trainingLog.seed ?? null,
+          lr: e.lr ?? null,
+          epochs: e.epoch,
+          epochTimeS: e.epoch_time_s ?? null,
+        });
+      } else {
+        existing.epochs = Math.max(existing.epochs, e.epoch);
+        if (existing.gpu === "—" && e.gpu) existing.gpu = e.gpu;
+        if (existing.seed == null && e.seed != null) existing.seed = e.seed;
+        if (existing.lr == null && e.lr != null) existing.lr = e.lr;
+        if (existing.epochTimeS == null && e.epoch_time_s != null) {
+          existing.epochTimeS = e.epoch_time_s;
+        }
+      }
+    }
+    return [...grouped.values()]
+      .sort((a, b) => b.rung - a.rung || a.fold - b.fold)
+      .map((row) => ({
+        key: row.key,
+        rung: row.rung,
+        configPath: "—",
+        gpu: row.gpu,
+        seed: row.seed,
+        lr: row.lr,
+        epochs: row.epochs,
+        epochTimeS: row.epochTimeS,
+      }));
+  }, [trainingLog]);
+
   return (
     <div className="flex flex-col gap-4">
       {ablation ? (
@@ -183,30 +256,23 @@ export function AblationTrainingPanel({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-hairline)] font-mono-code tabular-nums">
-                    {(trainingLog.runs ?? []).map((run, idx) => {
-                      const entry = trainingLog.entries.find(
-                        (e) => e.rung === run.rung && (run.fold == null || e.fold === run.fold),
-                      );
-                      return (
-                        <tr key={`${run.rung}-${run.fold ?? idx}`}>
-                          <td className="py-1 pr-2">R{run.rung}</td>
-                          <td className="max-w-[160px] truncate py-1 px-2 text-[var(--ink-primary)]">
-                            {run.config_path ?? "—"}
-                          </td>
-                          <td className="max-w-[140px] truncate py-1 px-2">
-                            {run.gpu ?? entry?.gpu ?? "—"}
-                          </td>
-                          <td className="py-1 px-2 text-right">{run.seed ?? trainingLog.seed ?? "—"}</td>
-                          <td className="py-1 px-2 text-right">
-                            {entry?.lr != null ? entry.lr.toExponential(1) : "—"}
-                          </td>
-                          <td className="py-1 px-2 text-right">{run.epochs_completed ?? "—"}</td>
-                          <td className="py-1 pl-2 text-right">
-                            {entry?.epoch_time_s != null ? entry.epoch_time_s.toFixed(1) : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {runSummaryRows.map((row) => (
+                      <tr key={row.key}>
+                        <td className="py-1 pr-2">R{row.rung}</td>
+                        <td className="max-w-[160px] truncate py-1 px-2 text-[var(--ink-primary)]">
+                          {row.configPath}
+                        </td>
+                        <td className="max-w-[140px] truncate py-1 px-2">{row.gpu}</td>
+                        <td className="py-1 px-2 text-right">{row.seed ?? "—"}</td>
+                        <td className="py-1 px-2 text-right">
+                          {row.lr != null ? row.lr.toExponential(1) : "—"}
+                        </td>
+                        <td className="py-1 px-2 text-right">{row.epochs ?? "—"}</td>
+                        <td className="py-1 pl-2 text-right">
+                          {row.epochTimeS != null ? row.epochTimeS.toFixed(1) : "—"}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

@@ -86,32 +86,38 @@ export function ErrorGalleryPanel({ taxonomy }: ErrorGalleryPanelProps) {
           ))}
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          {visibleRecords.map((rec) => (
-            <article
-              key={rec.sample_id}
-              className="flex flex-col gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
-                  {rec.sample_id} · {rec.failure_family}
-                </span>
-                <ActionBadge action={rec.action} />
-              </div>
-              <p className="text-[var(--ink-primary)]">{rec.text_preview}</p>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
-                <span>true={rec.true_intent}</span>
-                <span>pred={rec.predicted_intent}</span>
-                <span>p1={fmtNum(rec.p1, 2)}</span>
-                <span>margin={fmtNum(rec.margin, 2)}</span>
-                <span>energy={fmtNum(rec.energy_score, 2)}</span>
-              </div>
-              {rec.note ? (
-                <p className="text-[11px] text-[var(--ink-muted)]">{rec.note}</p>
-              ) : null}
-            </article>
-          ))}
-        </div>
+        {visibleRecords.length === 0 ? (
+          <p className="rounded-none border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-4 text-xs text-[var(--ink-secondary)]">
+            No failure examples match this family filter.
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {visibleRecords.map((rec) => (
+              <article
+                key={rec.sample_id}
+                className="flex flex-col gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+                    {rec.sample_id} · {rec.failure_family}
+                  </span>
+                  <ActionBadge action={rec.action} />
+                </div>
+                <p className="text-[var(--ink-primary)]">{rec.text_preview}</p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono-code text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                  <span>true={rec.true_intent}</span>
+                  <span>pred={rec.predicted_intent}</span>
+                  <span>p1={fmtNum(rec.p1, 2)}</span>
+                  <span>margin={fmtNum(rec.margin, 2)}</span>
+                  <span>energy={fmtNum(rec.energy_score, 2)}</span>
+                </div>
+                {rec.note ? (
+                  <p className="text-[11px] text-[var(--ink-muted)]">{rec.note}</p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       {(taxonomy.confusable_pairs?.length ?? 0) > 0 ? (
