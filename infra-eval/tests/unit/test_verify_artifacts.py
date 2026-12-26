@@ -46,7 +46,6 @@ LAYOUT_TOKENIZER_AND_REPORT_FILES = [
     for name in ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.json")
 ] + [
     "reports/ablation_table.json",
-    "reports/eval_summary.json",
     "reports/validation_logits.json",
     "reports/validation_logits.json.gz",
 ]
@@ -348,6 +347,26 @@ def test_layout_requires_tokenizer_files_and_reports(tmp_path: Path, rel: str) -
     result = run_cli("--root", str(root), "--layout")
     assert result.returncode == 1
     assert f"Layout requires manifest entry: {rel}" in result.stderr
+
+
+def test_layout_base_release_does_not_require_eval_summary(tmp_path: Path) -> None:
+    root = tmp_path / "artifacts"
+    files = {p: d for p, d in FIXTURE_FILES.items() if p != "reports/eval_summary.json"}
+    make_artifacts(root, files)
+    assert "reports/eval_summary.json" not in verify(root, layout=True, strict=True)
+    with pytest.raises(ArtifactVerificationError, match="reports/eval_summary.json"):
+        verify(root, layout=True, require_postfreeze=True)
+    result = run_cli("--root", str(root), "--layout", "--require-postfreeze")
+    assert result.returncode == 1
+    assert "Layout requires manifest entry: reports/eval_summary.json" in result.stderr
+
+
+def test_require_postfreeze_passes_with_eval_summary_and_needs_layout(tmp_path: Path) -> None:
+    root = tmp_path / "artifacts"
+    make_artifacts(root)
+    assert "reports/eval_summary.json" in verify(root, layout=True, require_postfreeze=True)
+    with pytest.raises(ArtifactVerificationError, match="needs --layout"):
+        verify(root, require_postfreeze=True)
 
 
 def test_layout_requires_directories(tmp_path: Path) -> None:

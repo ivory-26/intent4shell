@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -9,6 +10,11 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from backend.app.config import Settings
+from backend.app.http_cache import (
+    compute_etag,
+    if_none_match_matches,
+    not_modified_response,
+)
 from backend.app.rbac import has_permission, resolve_route_permission
 from backend.app.router import PolicyManager, PolicyValidationError, verify_admin_token
 from backend.app.schemas import (
@@ -309,18 +315,36 @@ def feedback_stats(request: Request) -> FeedbackStatsResponse | JSONResponse:
 @router.get(
     "/v1/policy",
     response_model=PolicyResponse,
-    responses={503: {"model": ErrorEnvelope}},
+    responses={304: {"description": "Not Modified"}, 503: {"model": ErrorEnvelope}},
     tags=["policy"],
 )
 def get_policy(
     request: Request,
     model: ModelName = Query(default="tuned"),
-) -> PolicyResponse | JSONResponse:
+) -> Response:
     policy_manager, err = _require_policy_manager(request)
     if err is not None:
         return err
     assert policy_manager is not None
-    return policy_manager.to_response(model)
+    policy_resp = policy_manager.to_response(model)
+    payload = json.dumps(
+        policy_resp.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    etag = compute_etag(payload)
+    cache_control = "no-cache"
+    if if_none_match_matches(request.headers.get("if-none-match"), etag):
+        return not_modified_response(etag=etag, cache_control=cache_control)
+    return Response(
+        content=payload,
+        media_type="application/json",
+        headers={
+            "ETag": etag,
+            "Cache-Control": cache_control,
+        },
+    )
 
 
 @router.put(
@@ -350,6 +374,9 @@ def update_policy(body: PolicyOverlayRequest, request: Request) -> PolicyRespons
             code="VALIDATION_ERROR",
             message="Policy overlay failed validation.",
         )
+    response_cache = getattr(request.app.state, "response_cache", None)
+    if response_cache is not None:
+        response_cache.invalidate()
     log_event(
         request.app.state.logger,
         "policy.overlay_applied",
@@ -381,6 +408,9 @@ def reset_policy(
         return err
     assert policy_manager is not None
     policy_manager.reset(model)
+    response_cache = getattr(request.app.state, "response_cache", None)
+    if response_cache is not None:
+        response_cache.invalidate()
     log_event(
         request.app.state.logger,
         "policy.overlay_reset",

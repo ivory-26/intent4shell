@@ -11,6 +11,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.app.http_cache import compute_etag
 from backend.app.schemas import REPORT_ALLOWLIST
 
 _ALLOWLIST_SET = frozenset(REPORT_ALLOWLIST)
@@ -21,6 +22,8 @@ class CachedReport:
     name: str
     raw_bytes: bytes
     gzip_bytes: bytes
+    raw_etag: str
+    gzip_etag: str
 
 
 def _is_within(base_dir: Path, target: Path) -> bool:
@@ -59,6 +62,8 @@ class ReportStore:
                             name=name,
                             raw_bytes=raw_bytes,
                             gzip_bytes=gz_bytes,
+                            raw_etag=compute_etag(raw_bytes),
+                            gzip_etag=compute_etag(gz_bytes),
                         )
                         continue
                 except Exception:
@@ -75,6 +80,8 @@ class ReportStore:
                         name=name,
                         raw_bytes=raw_bytes,
                         gzip_bytes=gz_bytes,
+                        raw_etag=compute_etag(raw_bytes),
+                        gzip_etag=compute_etag(gz_bytes),
                     )
                 except Exception:
                     continue

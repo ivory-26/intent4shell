@@ -28,7 +28,7 @@ protection on `main`, local `make` equivalents, and the secret boundary with the
 | `backend` | Python 3.11 (pip cache) | Stub-mode pytest with `INFERENCE_STUB=true` and `FEEDBACK_STORAGE=disabled` against `backend/tests` | If `backend/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
 | `ml-unit` | Python 3.11 (pip cache) | `pytest ml/tests` | If `ml/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
 | `frontend` | Node 26 (pinned `26.13.1`, npm cache) | `npm ci`, typecheck, build, and vitest (`npm test`) in `frontend/` | Runs against the frontend lane (`frontend/package.json` and lockfile). |
-| `infra-eval` | Python 3.11 (pip cache) | Installs backend prod/dev deps and `infra-eval/deploy/requirements.txt` (`modal==1.7.1`, no credentials); `pytest infra-eval/k6/tests`, `merge_k6.py --check` on the contract mock, `pytest infra-eval/tests` (Modal wrapper, artifact scripts, preflight, smoke tests against a local stub backend) and `shellcheck` on the infra-eval scripts | If `infra-eval/k6/tests/` is absent, skip that step cleanly with a notice. |
+| `infra-eval` | Python 3.11 (pip cache) | Installs backend prod/dev deps and `infra-eval/deploy/requirements.txt` (`modal==1.7.1`, no credentials); `pytest infra-eval/k6/tests`, `merge_k6.py --check` on the contract mock, `pytest infra-eval/tests` (Modal wrapper, artifact scripts, preflight, smoke tests against a local stub backend), `shellcheck` on the infra-eval scripts, and `pytest scripts/release/tests` (release tooling: temp repos and a fake `gh`) | If `infra-eval/k6/tests/` is absent, skip that step cleanly with a notice. |
 
 ### Missing test directories while lanes land
 
@@ -75,7 +75,7 @@ The [Makefile](../Makefile) is the single local command surface; the root
 | `backend` | `make test` | Stub mode (`INFERENCE_STUB=true`, `FEEDBACK_STORAGE=disabled`); requires `backend/tests/`. |
 | `ml-unit` | `make ml-test` | Requires `ml/tests/`. |
 | `frontend` | `make typecheck`, `make build-fe`, and `npm test` in `frontend/` | Vitest via the frontend `test` script; run `npm ci` in `frontend/` first for a clean install matching CI. |
-| `infra-eval` | `python -m pytest infra-eval/k6/tests -q`, `python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json` and `python -m pytest infra-eval/tests -q` | Needs backend requirements plus `infra-eval/deploy/requirements.txt`; torch-only adapter tests skip, Modal wrapper tests skip without `modal`; shell tests need bash (Git Bash on Windows). |
+| `infra-eval` | `python -m pytest infra-eval/k6/tests -q`, `python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json`, `python -m pytest infra-eval/tests -q` and `make release-test` | Needs backend requirements plus `infra-eval/deploy/requirements.txt`; torch-only adapter tests skip, Modal wrapper tests skip without `modal`; shell tests need bash (Git Bash on Windows). |
 
 `make verify` (`hooks-check` + `docs-check` + `contracts-check`) works now without lane code.
 Repo scripts use POSIX shell/bash and run from Git Bash on Windows as well as Linux/macOS.
