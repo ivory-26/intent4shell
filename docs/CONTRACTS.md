@@ -282,7 +282,7 @@ expected_cost with CIs or explicit nulls before fit), `splits` metadata, `cost_t
 `STORE_TEXT=false`, `STORE_FEEDBACK_NOTE=true`, `MICRO_BATCH_ENABLED=false`,
 `MICRO_BATCH_WINDOW_MS=15`, `MICRO_BATCH_MAX_SIZE=24`, `MAX_TEXT_LEN=2000`,
 `MAX_BATCH_ITEMS=500`, `MAX_BODY_BYTES`, `MAX_CSV_BYTES`, `RATE_LIMIT_ENABLED=true`,
-`OTEL_ENABLED=false`, `DOCS_ENABLED=true`, optional `ADMIN_TOKEN`; frontend `VITE_API_MODE`,
+`OTEL_ENABLED=false`, `DOCS_ENABLED=true`, `REPORT_CACHE_MAX_AGE_SECONDS=300`, optional `ADMIN_TOKEN`; frontend `VITE_API_MODE`,
 `VITE_API_BASE_URL`, optional `VITE_GRAFANA_URL`. See `.env.example`.
 
 ## 9. Contract tests

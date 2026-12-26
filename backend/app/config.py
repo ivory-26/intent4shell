@@ -78,6 +78,7 @@ class Settings(BaseModel):
     rate_limit_global_burst: int = Field(default=100, ge=1, le=10000)
     max_in_flight_requests: int = Field(default=32, ge=1, le=512)
     trust_proxy_headers: bool = False
+    report_cache_max_age_seconds: int = Field(default=300, ge=0, le=86400)
     otel_enabled: bool = False
     docs_enabled: bool = True
     admin_token: str | None = None
@@ -173,6 +174,7 @@ class Settings(BaseModel):
             ("RATE_LIMIT_PER_IP_BURST", "rate_limit_per_ip_burst"),
             ("RATE_LIMIT_GLOBAL_BURST", "rate_limit_global_burst"),
             ("MAX_IN_FLIGHT_REQUESTS", "max_in_flight_requests"),
+            ("REPORT_CACHE_MAX_AGE_SECONDS", "report_cache_max_age_seconds"),
         )
         for env_key, field_name in int_fields:
             if env_key in src and src[env_key].strip() != "":
