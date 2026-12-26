@@ -216,4 +216,57 @@ describe("triageSessionContext lifecycle guards", () => {
     act(() => result.current.selectTurn(turn1Id));
     expect(result.current.activeFeedback.status).toBe("saved");
   });
+
+  it("refreshes policy when lazy Compare Baseline returns a different policy_version", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    let policyCalls = 0;
+    let routeVersion = "stub-v1";
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/policy")) {
+        policyCalls += 1;
+        const ver = policyCalls === 1 ? "stub-v1" : "tuned-rung3-fold";
+        return jsonResponse({
+          model: "tuned",
+          base_version: ver,
+          overlay_version: "none",
+          policy_overridden: false,
+          policy: {
+            model_version: ver,
+            tier_thresholds: {
+              HIGH: { auto_min_p1: policyCalls === 1 ? 0.9 : 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.35, assist_min_p1: 0.1 },
+              MEDIUM: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+              LOW: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+            },
+          },
+        });
+      }
+      if (url.includes("/v1/route")) {
+        return jsonResponse({ ...BASE_ROUTE, policy_version: routeVersion });
+      }
+      if (url.includes("/v1/compare")) {
+        return jsonResponse({
+          ...COMPARE_RESP,
+          tuned: { ...BASE_ROUTE, policy_version: "tuned-rung3-fold" },
+        });
+      }
+      return jsonResponse({});
+    });
+
+    const { result } = renderHook(() => useTriageSession(), { wrapper });
+    await waitFor(() => expect(result.current.policy?.model_version).toBe("stub-v1"));
+    act(() => result.current.sendCustomerMessage("Card swallowed"));
+    await waitFor(() => expect(result.current.turns[0]?.status).toBe("ready"));
+    expect(policyCalls).toBe(1);
+
+    // Backend policy changes before operator toggles Compare Baseline on the ready turn.
+    routeVersion = "tuned-rung3-fold";
+    act(() => result.current.changeMode("compare"));
+    await waitFor(() => {
+      expect(result.current.turns[0]?.compareResult).toBeTruthy();
+      expect(result.current.policy?.model_version).toBe("tuned-rung3-fold");
+      expect(policyCalls).toBe(2);
+    });
+  });
 });

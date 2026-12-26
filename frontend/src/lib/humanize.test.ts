@@ -175,6 +175,7 @@ describe("humanize helpers", () => {
     // Matching 40% floor reports exact cleared floor cleanly.
     const livePolicy = {
       ...POLICY,
+      model_version: "tuned-rung3-fold",
       tier_thresholds: {
         ...POLICY.tier_thresholds,
         HIGH: { ...POLICY.tier_thresholds.HIGH, auto_min_p1: 0.4 },
@@ -183,5 +184,16 @@ describe("humanize helpers", () => {
     expect(synthesizeRationale(staleAuto, livePolicy, QUEUE_MAP)).toContain(
       "(meets 40% floor)",
     );
+
+    // Lower stale cached floor (40% old vs 95% new policy_version) also waits for sync.
+    const newerHighAuto = {
+      ...staleAuto,
+      confidence: 0.95,
+      policy_version: "tuned-rung4-strict",
+      signals: { ...staleAuto.signals, p1: 0.95, margin: 0.7 },
+    };
+    const staleLowRationale = synthesizeRationale(newerHighAuto, livePolicy, QUEUE_MAP);
+    expect(staleLowRationale).not.toContain("(meets 40% floor)");
+    expect(staleLowRationale).toContain("policy sync pending; response policy tuned-rung4-strict");
   });
 });

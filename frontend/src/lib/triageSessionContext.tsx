@@ -180,6 +180,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       try {
         const res = await compareMessage(turn.customerText, { signal: controller.signal });
         if (controller.signal.aborted) return;
+        if (res.tuned.policy_version !== policyVersionRef.current) refreshPolicy();
         updateTurn(turn.id, (t) => ({
           ...t,
           baselineResult: res.baseline,
@@ -198,7 +199,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
         if (!controller.signal.aborted) setCompareLoadingId(null);
       }
     },
-    [updateTurn],
+    [refreshPolicy, updateTurn],
   );
 
   const cancelSendingExcept = (keepId?: string) => (prev: ChatTurn[]) =>

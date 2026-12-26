@@ -126,11 +126,14 @@ export function synthesizeRationale(
   const tierLabel = `${riskTier.charAt(0)}${riskTier.slice(1).toLowerCase()}-risk`;
 
   if (action === "AUTO_ROUTE") {
-    // Only cite the policy floor when loaded thresholds match this verdict;
-    // prevents contradicting AUTO_ROUTE if policy state lags a backend restart/overlay.
+    // Only cite the policy floor when loaded thresholds match this verdict's policy
+    // version (when non-overridden); avoids stale-high and stale-low floor claims.
     const floorVal = tierCfg?.auto_min_p1;
+    const versionMismatch =
+      !result.policy_overridden &&
+      Boolean(policy?.model_version && result.policy_version && result.policy_version !== policy.model_version);
     const floorNote =
-      floorVal != null && signals.p1 >= floorVal
+      floorVal != null && !versionMismatch && signals.p1 >= floorVal
         ? ` (meets ${(floorVal * 100).toFixed(0)}% floor)`
         : floorVal != null
           ? ` (policy sync pending; response policy ${result.policy_version})`
