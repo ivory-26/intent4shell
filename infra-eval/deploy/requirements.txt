@@ -1,0 +1,2 @@
+# Local deploy CLI/SDK pin for infra-eval/deploy/modal_app.py; not installed in the container image.
+modal==1.7.1
