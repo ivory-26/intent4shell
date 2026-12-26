@@ -188,9 +188,12 @@ def write_validation_logits_pair(
     target = Path(out_json_path)
     try:
         payload = (json.dumps(doc, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ReportValidationError(f"Failed to serialize logits report {target}: {exc}") from exc
+    try:
         atomic_write_text(target, payload.decode("utf-8"))
-    except (TypeError, ValueError, OSError) as exc:
-        raise ReportValidationError(f"Failed to serialize/write logits report {target}: {exc}") from exc
+    except OSError as exc:
+        raise OSError(f"Failed to write logits report {target}: {exc}") from exc
     out = {"json": target}
     if write_gzip:
         gz_path = target.with_name(target.name + ".gz")

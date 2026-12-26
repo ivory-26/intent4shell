@@ -97,12 +97,20 @@ export function deriveContractOverview(params: {
   };
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
 async function fetchJson<T>(filename: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(resolveMockContractUrl(filename), { signal });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
+    if (isAbortError(error)) {
       throw error;
     }
     const reason = error instanceof Error ? error.message : String(error);
@@ -114,6 +122,9 @@ async function fetchJson<T>(filename: string, signal?: AbortSignal): Promise<T> 
   try {
     return (await res.json()) as T;
   } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`Invalid JSON in contract "${filename}": ${reason}`);
   }
@@ -130,7 +141,7 @@ export async function loadContractOverview(
     ]);
     return deriveContractOverview({ labelMap, queueMap, policy });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
+    if (isAbortError(error)) {
       throw error;
     }
     if (error instanceof Error) {

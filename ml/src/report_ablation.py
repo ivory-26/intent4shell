@@ -170,7 +170,11 @@ def write_ablation_table(
     _validate_against_schema(doc, schema_path, "ablation_table")
     target = Path(out_path)
     try:
-        atomic_write_text(target, json.dumps(doc, indent=2, allow_nan=False) + "\n")
-    except (TypeError, ValueError, OSError) as exc:
-        raise ReportValidationError(f"Failed to write ablation report {target}: {exc}") from exc
+        serialized = json.dumps(doc, indent=2, allow_nan=False) + "\n"
+    except (TypeError, ValueError) as exc:
+        raise ReportValidationError(f"Failed to serialize ablation report {target}: {exc}") from exc
+    try:
+        atomic_write_text(target, serialized)
+    except OSError as exc:
+        raise OSError(f"Failed to write ablation report {target}: {exc}") from exc
     return target

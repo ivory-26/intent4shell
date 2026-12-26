@@ -272,3 +272,53 @@ def test_rate_limit_429_json_cap_413_overload_503_and_multipart_caps(
             assert ErrorEnvelope.model_validate(r_503.json()).error.code == "OVERLOADED"
         finally:
             app.state.in_flight_limiter.release()
+
+
+def test_report_store_falls_back_on_truncated_empty_and_corrupt_gzip(tmp_path: Path) -> None:
+    """Truncated (EOFError), empty (EOFError), or corrupt deflate (zlib.error) .json.gz fall back cleanly."""
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir()
+
+    # Valid fallback plain JSON for eval_summary; truncate a valid gzip stream.
+    (reports_dir / "eval_summary.json").write_text(
+        json.dumps({"provenance": "illustrative", "source": "plain-fallback"}),
+        encoding="utf-8",
+    )
+    valid_gz = gzip.compress(b'{"provenance":"illustrative","source":"gz"}')
+    (reports_dir / "eval_summary.json.gz").write_bytes(valid_gz[:-6])
+
+    # Empty (0-byte) .json.gz raises EOFError in gzip.decompress.
+    (reports_dir / "ablation_table.json").write_text(
+        json.dumps({"provenance": "illustrative", "source": "empty-gz-fallback"}),
+        encoding="utf-8",
+    )
+    (reports_dir / "ablation_table.json.gz").write_bytes(b"")
+
+    # Corrupt deflate payload with valid gzip header raises zlib.error.
+    (reports_dir / "error_taxonomy.json").write_text(
+        json.dumps({"provenance": "illustrative", "source": "corrupt-gz-fallback"}),
+        encoding="utf-8",
+    )
+    corrupt_gz = valid_gz[:12] + b"\xff\xff\xff\xff" + valid_gz[16:]
+    (reports_dir / "error_taxonomy.json.gz").write_bytes(corrupt_gz)
+
+    warnings: list[str] = []
+
+    class _WarnHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.levelno >= logging.WARNING:
+                warnings.append(record.getMessage())
+
+    handler = _WarnHandler()
+    backend_logger = logging.getLogger("intentfit.backend")
+    backend_logger.addHandler(handler)
+    try:
+        store = ReportStore()
+        store.load(reports_dir)
+    finally:
+        backend_logger.removeHandler(handler)
+
+    assert json.loads(store.get("eval_summary").raw_bytes)["source"] == "plain-fallback"  # type: ignore[union-attr]
+    assert json.loads(store.get("ablation_table").raw_bytes)["source"] == "empty-gz-fallback"  # type: ignore[union-attr]
+    assert json.loads(store.get("error_taxonomy").raw_bytes)["source"] == "corrupt-gz-fallback"  # type: ignore[union-attr]
+    assert len(warnings) == 3

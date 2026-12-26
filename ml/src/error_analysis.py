@@ -13,7 +13,6 @@ CLI:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from collections import Counter, defaultdict
@@ -862,6 +861,6 @@ def _run_main(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError, OSError) as exc:
+    except (ValueError, KeyError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)

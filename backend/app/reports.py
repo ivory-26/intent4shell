@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,7 +69,7 @@ class ReportStore:
                             gzip_etag=compute_etag(gz_bytes),
                         )
                         continue
-                except (OSError, gzip.BadGzipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                except (OSError, EOFError, zlib.error, UnicodeDecodeError, json.JSONDecodeError) as exc:
                     _LOGGER.warning(
                         "Failed to load gzipped report %s (%s); falling back to plain JSON.",
                         name,

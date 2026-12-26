@@ -8,7 +8,6 @@ This report covers the measured ladder with label smoothing 0.05 for Rungs 2-4.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
@@ -279,7 +278,7 @@ def main():
     try:
         text = report(args.training_log, args.summaries)
         sys.stdout.buffer.write((text + "\n").encode("utf-8"))
-    except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError, OSError) as exc:
+    except (ValueError, KeyError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

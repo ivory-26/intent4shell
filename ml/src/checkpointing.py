@@ -102,7 +102,7 @@ def save_atomic_epoch_checkpoint(
             sidecar = latest.with_suffix(latest.suffix + ".sha256.json")
             if sidecar.is_file():
                 shutil.copy2(sidecar, prev_good.with_suffix(prev_good.suffix + ".sha256.json"))
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             logging.getLogger(__name__).warning(
                 "Could not rotate previous checkpoint %s to %s (%s): %s",
                 latest.name,
