@@ -66,7 +66,7 @@ def test_verify_release_passes_and_prints_asset_hashes(git_repo: dict, release_a
         assert f"verify_release: {asset} sha256={sha256_file(release_assets / asset)}" in out
     views = [call["argv"] for call in gh_calls(fake_gh) if call["argv"][:2] == ["release", "view"]]
     assert len(views) == 1
-    assert views[0][views[0].index("--json") + 1] == "isDraft,title,assets"
+    assert views[0][views[0].index("--json") + 1] == "isDraft,name,assets"
 
 
 def test_verify_release_fails_on_lightweight_tag(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
@@ -101,7 +101,7 @@ def test_verify_release_fails_on_bad_commit_and_missing_asset(git_repo: dict, re
     assert mismatch.stdout.strip().splitlines()[-1] == "VERIFY_RELEASE: FAIL"
     assert "expect-commit" in mismatch.stderr
 
-    set_state(fake_gh, release={"isDraft": False, "title": TITLE, "assets": [{"name": "artifacts.tar.gz"}]})
+    set_state(fake_gh, release={"isDraft": False, "name": TITLE, "assets": [{"name": "artifacts.tar.gz"}]})
     missing = _run(work, release_assets, fake_gh)
     assert missing.returncode == 1
     assert missing.stdout.strip().splitlines()[-1] == "VERIFY_RELEASE: FAIL"

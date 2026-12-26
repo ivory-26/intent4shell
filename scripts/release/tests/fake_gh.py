@@ -74,6 +74,11 @@ def main(argv: list[str]) -> int:
         if not release:
             return _fail("release not found")
         fields = (_opt(argv, "--json") or "").split(",")
+        known = {"apiUrl", "assets", "author", "body", "createdAt", "databaseId", "id", "isDraft", "isImmutable",
+                 "isPrerelease", "name", "publishedAt", "tagName", "tarballUrl", "targetCommitish", "uploadUrl", "url", "zipballUrl"}
+        unknown = [f for f in fields if f and f not in known]
+        if unknown:  # mirror real gh, which rejects unknown --json fields
+            return _fail(f'Unknown JSON field: "{unknown[0]}"')
         print(json.dumps({f: release.get(f) for f in fields if f}))
         return 0
     if argv[:2] == ["release", "create"]:
@@ -82,7 +87,7 @@ def main(argv: list[str]) -> int:
             return _fail("release create requires a tag and asset files")
         state["release"] = {
             "isDraft": "--draft" in argv,
-            "title": _opt(argv, "--title"),
+            "name": _opt(argv, "--title"),
             "tagName": pos[0],
             "assets": [{"name": Path(f).name} for f in pos[1:]],
         }
@@ -103,7 +108,7 @@ def main(argv: list[str]) -> int:
             return _fail("release not found")
         title = _opt(argv, "--title")
         if title is not None:
-            release["title"] = title
+            release["name"] = title
         if "--draft=false" in argv:
             release["isDraft"] = False
         save()
