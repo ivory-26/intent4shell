@@ -9,7 +9,7 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System design, lanes, data flow, request lifecycle, deployment topology | Before writing code |
 | [CONTRACTS.md](CONTRACTS.md) | Frozen API/schema names, routing semantics, reason codes, artifact layout, env vars | Before touching `contracts/`, backend, or UI |
 | [EVALUATION.md](EVALUATION.md) | Splits, baseline recipe, rungs, metrics/formulas, cost model, OOS, k6, pre-registered targets | Before any training or reporting |
-| [MODEL_CARD.md](MODEL_CARD.md) | Intended use, data, training protocol, metrics (PENDING), limitations, ethics | Before publishing |
+| [MODEL_CARD.md](MODEL_CARD.md) | Intended use, data, training protocol, metrics (measured: sealed test; val/OOF diagnostics), limitations, ethics | Before publishing |
 | [DECISIONS.md](DECISIONS.md) | Decision log (grilling record) and ADR index | When wondering "why this way?" |
 | [adr/](adr/) | Short architecture decision records | Same |
 | [LIMITATIONS_AND_FAILURES.md](LIMITATIONS_AND_FAILURES.md) | Honest limitations, failure families, gallery rules, claims we refuse to make | Before writing any claim |
@@ -28,7 +28,7 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [RETRO_TEMPLATE.md](RETRO_TEMPLATE.md) | Post-event retrospective template | After the event |
 | [RETRO.md](RETRO.md) | Filled retrospective for the 26 Dec 2026 event | After the event |
 | [PR_REVIEW_BOT.md](PR_REVIEW_BOT.md) | Automated OpenCode Go PR review: secret setup, pinned model, checks, trust boundary, troubleshooting | Before opening PRs |
-| [assets/](assets/) | Placeholder index for generated diagrams, loss curves, screenshots | Before final freeze |
+| [assets/](assets/) | Index of charts rendered from report JSONs and screenshots of the live build | Before final freeze |
 
 Root-level references: [`README.md`](../README.md), [`GLOSSARY.md`](../GLOSSARY.md),
 [`AGENTS.md`](../AGENTS.md), [`NOTICE.md`](../NOTICE.md), [`LICENSE`](../LICENSE).

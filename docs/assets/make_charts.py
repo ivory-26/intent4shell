@@ -137,7 +137,7 @@ def reliability(reports: Path, out: Path) -> None:
         conf = [b["mean_confidence"] for b in bins]
         acc = [b["accuracy"] for b in bins]
         ax.plot([0, 1], [0, 1], "--", color="#999999", label="perfect calibration")
-        ax.plot(conf, acc, marker="o", label="temperature-scaled (T fit on train_fit OOF)")
+        ax.plot(conf, acc, marker="o", label="calibrated (temperature fit on train_fit OOF)")
         for c, a, b in zip(conf, acc, bins):
             ax.annotate(str(b["count"]), (c, a), fontsize=6, xytext=(3, -8), textcoords="offset points")
         ax.set_title(
@@ -145,14 +145,17 @@ def reliability(reports: Path, out: Path) -> None:
             f"\nT={cal['temperature']:.3f}",
             fontsize=9,
         )
-        ax.set_xlabel("mean confidence (bin)")
+        ax.set_xlabel("mean confidence (bin, calibrated)")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("accuracy (bin); labels = rows per bin")
-    axes[1].legend(fontsize=7, loc="upper left")
-    fig.suptitle("Reliability on the sealed BANKING77 test split, single post-freeze pass (measured)")
+    axes[1].legend(fontsize=7, loc="lower right")
+    fig.suptitle(
+        "Calibrated reliability on the sealed BANKING77 test split, single post-freeze pass (measured)\n"
+        "points: the report's calibrated reliability_bins; raw ECE-15 is in each panel title (raw bins are not in the report)"
+    )
     stamp(fig, ev, "eval_summary.json (reports-addendum-test)", f"test_eval_count={ev.get('test_eval_count')}")
-    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
-    fig.savefig(out / "reliability_raw_vs_calibrated.png", dpi=110)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.93))
+    fig.savefig(out / "reliability_calibrated.png", dpi=110)
     plt.close(fig)
 
 
