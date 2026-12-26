@@ -51,6 +51,7 @@ ErrorCode = Literal[
     "STORAGE_UNAVAILABLE",
     "INTERNAL_ERROR",
     "UNAUTHORIZED",
+    "FORBIDDEN",
 ]
 
 IntentLabel = Literal[

@@ -511,7 +511,11 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.set_defaults(func=_cmd_replay)
 
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (ValueError, KeyError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

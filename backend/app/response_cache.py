@@ -120,7 +120,10 @@ class ResponseCache:
 
     def _hash_parts(self, parts: list[str]) -> str:
         """Compute an unambiguous keyed ``HMAC-SHA256`` digest without losing text fidelity."""
-        canonical = json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        try:
+            canonical = json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Failed to serialize cache key parts as UTF-8 JSON") from exc
         return hmac.new(self._secret, canonical, hashlib.sha256).hexdigest()
 
     def build_route_key(

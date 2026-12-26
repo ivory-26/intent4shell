@@ -48,8 +48,13 @@ def _safe_torch_load_cpu(ckpt_path: Path, torch_mod: Any) -> Any:
     """
     ma = getattr(np, "_core", getattr(np, "core", None)).multiarray
     safe_types = [ma._reconstruct, np.ndarray, np.dtype, type(np.dtype("uint32"))]
-    with torch_mod.serialization.safe_globals(safe_types):
-        return torch_mod.load(ckpt_path, map_location="cpu", weights_only=True)
+    try:
+        with torch_mod.serialization.safe_globals(safe_types):
+            return torch_mod.load(ckpt_path, map_location="cpu", weights_only=True)
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
+        raise RuntimeError(
+            f"Failed to safely load CPU checkpoint {ckpt_path}: {exc}"
+        ) from exc
 
 
 def load_approved_distilbert_cpu(

@@ -186,16 +186,27 @@ def write_validation_logits_pair(
     """Write canonical validation_logits.json and optional deterministic .json.gz (mtime=0)."""
     _validate_against_schema(doc, schema_path, "validation_logits")
     target = Path(out_json_path)
-    payload = (json.dumps(doc, indent=2, allow_nan=False) + "\n").encode("utf-8")
-    atomic_write_text(target, payload.decode("utf-8"))
+    try:
+        payload = (json.dumps(doc, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ReportValidationError(f"Failed to serialize logits report {target}: {exc}") from exc
+    try:
+        atomic_write_text(target, payload.decode("utf-8"))
+    except OSError as exc:
+        raise OSError(f"Failed to write logits report {target}: {exc}") from exc
     out = {"json": target}
     if write_gzip:
         gz_path = target.with_name(target.name + ".gz")
         gz_doc = {**doc, "gzip": True}
         _validate_against_schema(gz_doc, schema_path, "validation_logits.gz")
-        gz_bytes = (json.dumps(gz_doc, separators=(",", ":"), allow_nan=False) + "\n").encode(
-            "utf-8"
-        )
+        try:
+            gz_bytes = (
+                json.dumps(gz_doc, separators=(",", ":"), allow_nan=False) + "\n"
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ReportValidationError(
+                f"Failed to serialize gzipped logits report {target}: {exc}"
+            ) from exc
         buf = io.BytesIO()
         with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
             gz.write(gz_bytes)

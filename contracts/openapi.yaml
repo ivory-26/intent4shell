@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: IntentFit Routing API
   version: "1.2.0"
-  description: "IntentFit Routing API contract v1.2.0. Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
+  description: "IntentFit Routing API contract v1.2.0 (includes deterministic pre-inference guard 422 negation semantics and X-IntentFit-Handling-Mode / X-IntentFit-Guard-Reason headers, plus additive backend extensions: HTTP conditional-GET caching ETag/Cache-Control/If-None-Match/304 on /v1/reports/{name}, /v1/policy, and no-store on /healthz & /readyz; RBAC FORBIDDEN error code for 403 responses when AUTH_ENABLED=true; and RateLimit-Limit/Remaining/Reset headers on rate-limited responses). Companion to docs/CONTRACTS.md sections 1-4, 7, and 8. All values and mocks are illustrative defaults, not measured results. All errors use the unified ErrorEnvelope with a request_id. Privacy defaults: STORE_TEXT=false so raw message text is never stored or logged, feedback notes are bounded and stripped of control characters, and reports are served by allowlist only."
 x-limits:
   max_text_len: 2000
   max_batch_items: 500
@@ -313,7 +313,7 @@ components:
           additionalProperties: false
           required: [code, message, details, request_id]
           properties:
-            code: {type: string, enum: [VALIDATION_ERROR, LIMIT_EXCEEDED, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, RATE_LIMITED, NOT_READY, OVERLOADED, STORAGE_UNAVAILABLE, INTERNAL_ERROR, UNAUTHORIZED]}
+            code: {type: string, enum: [VALIDATION_ERROR, LIMIT_EXCEEDED, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, RATE_LIMITED, NOT_READY, OVERLOADED, STORAGE_UNAVAILABLE, INTERNAL_ERROR, UNAUTHORIZED, FORBIDDEN]}
             message: {type: string}
             details: {type: object}
             request_id: {type: string, pattern: "^req_[0-9a-f]{16}$"}

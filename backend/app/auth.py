@@ -65,12 +65,15 @@ def verify_api_key_hash(secret: str, stored_hash: str, pepper: str) -> bool:
 
 def parse_api_key(raw_key: str | None) -> ParsedApiKey | None:
     """Parse ``ifk_<prefix>_<secret>`` strictly; return ``None`` on malformed inputs."""
-    if not raw_key:
+    if not raw_key or not isinstance(raw_key, str):
         return None
-    candidate = raw_key.strip()
-    if not candidate.isascii():
+    try:
+        candidate = raw_key.strip()
+        if not candidate.isascii():
+            return None
+        match = _KEY_PATTERN.match(candidate)
+    except (TypeError, ValueError):
         return None
-    match = _KEY_PATTERN.match(candidate)
     if match is None:
         return None
     return ParsedApiKey(prefix=match.group(1), secret=match.group(2))
@@ -78,14 +81,19 @@ def parse_api_key(raw_key: str | None) -> ParsedApiKey | None:
 
 def extract_api_key(request: Request) -> str | None:
     """Extract an API key from ``X-API-Key`` or ``Authorization: Bearer <key>``."""
-    header_key = request.headers.get("X-API-Key")
-    if header_key is not None and header_key.strip():
-        return header_key.strip()
-    auth = request.headers.get("Authorization", "").strip()
-    if auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-        if token:
-            return token
+    try:
+        header_key = request.headers.get("X-API-Key")
+        if isinstance(header_key, str) and header_key.strip():
+            return header_key.strip()
+        auth = request.headers.get("Authorization", "")
+        if isinstance(auth, str):
+            auth_stripped = auth.strip()
+            if auth_stripped.lower().startswith("bearer "):
+                token = auth_stripped[7:].strip()
+                if token:
+                    return token
+    except (TypeError, ValueError, UnicodeError):
+        return None
     return None
 
 

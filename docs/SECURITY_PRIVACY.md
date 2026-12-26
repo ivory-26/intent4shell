@@ -24,10 +24,7 @@ tests that prove them. Controls are P0 unless marked P1.
 - Pydantic (strict, `extra="forbid"` on mutating bodies): `text` 1–2000 chars; batch ≤500 items;
   `note` ≤500 chars with control chars stripped; labels validated against `label_map`.
 - Body middleware: 64 KiB default JSON cap; multipart/CSV cap 5 MiB; `MAX_BODY_BYTES` env-tunable.
-- Rate limits (in-process token buckets): per-IP and global on `/v1/route`, `/v1/compare`,
-  `/v1/route/batch`, `/v1/feedback`, `PUT /v1/policy`; `429` with `Retry-After`; benchmark
-  Compose sets `RATE_LIMIT_ENABLED=false`. Restart resets buckets (acceptable; global bucket
-  refills at rate).
+- Rate limits (in-process token buckets): anonymous/unauthenticated traffic uses per-IP (`10 rps / 20 burst`) + global (`50 rps / 100 burst`) on `/v1/route`, `/v1/compare`, `/v1/route/batch`, `/v1/feedback`, `PUT /v1/policy`; when `AUTH_ENABLED=true`, all auth-required routes use role-tiered per-client (`admin 25/50`, `member 10/20`, `viewer 5/10`) + global buckets (with non-consuming pre-auth IP peek). Emits `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` on limited-route responses and `Retry-After` on `429`; benchmark Compose sets `RATE_LIMIT_ENABLED=false`. Restart resets buckets (acceptable; global bucket refills at rate).
 - In-flight inference cap + bounded micro-batcher queue → `503 OVERLOADED` rather than unbounded
   memory growth.
 - 422 handler must not echo user input back; error envelope includes `code`, `message`,

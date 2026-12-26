@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -19,8 +20,14 @@ EXPECTED_TEST_COUNT = 3080
 def fetch_json_url(url: str, timeout_s: int = 30) -> dict[str, Any]:
     """Fetch a public JSON document over HTTPS with a bounded timeout."""
     req = urllib.request.Request(url, headers={"User-Agent": "intent4shell-data-audit/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8")
+        data = json.loads(raw)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError(f"Failed to fetch JSON from {url}: {exc}") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid JSON payload received from {url}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"Expected JSON object from {url}.")
     return data
@@ -81,15 +88,25 @@ def download_train_only_parquet(
     """Download only the pinned training parquet file; never fetch the sealed test file."""
     if "test" in train_file.lower():
         raise ValueError(f"Refusing to download non-training file: {train_file!r}.")
-    from huggingface_hub import hf_hub_download
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise ImportError(
+            "huggingface_hub is required to download dataset parquet files."
+        ) from exc
 
-    path_str = hf_hub_download(
-        repo_id=dataset_id,
-        repo_type="dataset",
-        filename=train_file,
-        revision=revision,
-        cache_dir=str(cache_dir),
-    )
+    try:
+        path_str = hf_hub_download(
+            repo_id=dataset_id,
+            repo_type="dataset",
+            filename=train_file,
+            revision=revision,
+            cache_dir=str(cache_dir),
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RuntimeError(
+            f"Failed to download {dataset_id}@{revision}/{train_file}: {exc}"
+        ) from exc
     return Path(path_str)
 
 
@@ -114,18 +131,28 @@ def _download_verified_model_file(
     filename: str,
     cache_dir: Path,
 ) -> tuple[Path, dict[str, Any]]:
-    from huggingface_hub import hf_hub_download
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise ImportError(
+            "huggingface_hub is required to download model/tokenizer assets."
+        ) from exc
 
-    local = Path(
-        hf_hub_download(
-            repo_id=repo_id,
-            repo_type="model",
-            filename=filename,
-            revision=revision,
-            cache_dir=str(cache_dir),
+    try:
+        local = Path(
+            hf_hub_download(
+                repo_id=repo_id,
+                repo_type="model",
+                filename=filename,
+                revision=revision,
+                cache_dir=str(cache_dir),
+            )
         )
-    )
-    return local, {"bytes": local.stat().st_size, "sha256": sha256_file(local)}
+        return local, {"bytes": local.stat().st_size, "sha256": sha256_file(local)}
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RuntimeError(
+            f"Failed to download/verify model file {repo_id}@{revision}/{filename}: {exc}"
+        ) from exc
 
 
 def verify_model_and_tokenizer_assets(

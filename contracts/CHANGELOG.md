@@ -15,7 +15,7 @@ and the schemas, mocks, and docs updated in the same `contract-change` PR.
 
 ## [1.2.0] - 2026-12-26
 
-**Backward-compatible additive addition — deterministic pre-inference guard & provenance headers.**
+**Backward-compatible additive addition — deterministic pre-inference guard, provenance headers, and #69/#73/#76 backend extensions.**
 
 ### Added
 
@@ -33,6 +33,9 @@ and the schemas, mocks, and docs updated in the same `contract-change` PR.
 - **Explicit batch scoping**: `POST /v1/route/batch` is documented in `contracts/openapi.yaml`,
   `docs/CONTRACTS.md`, and `docs/ARCHITECTURE.md` as an offline-evaluation endpoint that
   intentionally bypasses the single-turn pre-inference guard.
+- **#69 — HTTP conditional-GET caching**: `GET /v1/reports/{name}` emits per-encoding strong `ETag`, `Cache-Control: public, max-age=<REPORT_CACHE_MAX_AGE_SECONDS>`, `Vary: Accept-Encoding`, and returns empty `304 Not Modified` (omitting `Content-Encoding`) on matching `If-None-Match`; `GET /v1/policy` emits canonical-JSON `ETag`, `Cache-Control: no-cache`, and `304` on match; `/healthz` and `/readyz` emit `Cache-Control: no-store`; CORS exposes `ETag` and allows `If-None-Match`.
+- **#73 — RBAC `FORBIDDEN` error code**: added `FORBIDDEN` to `ErrorEnvelope.error.code` in `contracts/openapi.yaml` and `backend/app/schemas.py`; HTTP `403` RBAC denials now emit `code: "FORBIDDEN"` instead of the interim `"UNAUTHORIZED"`.
+- **#76 — Rate-limit quota headers & docs sync**: documented `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (and `Retry-After` on `429`), CORS exposure of all four headers, and synced `docs/SECURITY_PRIVACY.md` §2 with role-tiered per-client quotas (`admin 25/50`, `member 10/20`, `viewer 5/10`, anonymous `10/20`, global `50/100`).
 
 ### Changed
 
