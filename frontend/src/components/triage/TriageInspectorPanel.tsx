@@ -234,6 +234,35 @@ export function TriageInspectorPanel({
         />
       ) : null}
 
+      {selectedTurn?.status === "negated" ? (
+        <m.section
+          key={`${selectedTurn.id}-negated`}
+          aria-label="Pre-guard negated input"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16 }}
+          className="flex flex-col gap-2.5 rounded-[2px] border border-[var(--verdict-assist-border)] bg-[var(--bg-surface)] p-4"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-[2px] border border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-2 py-0.5 font-mono-code text-[11px] font-semibold text-[var(--verdict-assist-fg)]">
+              Pre-Guard Negated
+            </span>
+            <span className="rounded-[2px] border border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-1.5 py-0.5 font-mono-code text-[10px] font-medium text-[var(--verdict-assist-fg)]">
+              Handling Source: deterministic_negated
+            </span>
+          </div>
+          <h2 className="text-[22px] font-semibold leading-tight tracking-tight text-[var(--ink-primary)]">
+            Predicted Intent: None (Pre-Guard Negated)
+          </h2>
+          <p className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+            {`guard_reason: ${selectedTurn.guardReason ?? "blocked"} · inference: skipped (0 external calls)`}
+          </p>
+          <p className="text-sm leading-snug text-[var(--ink-secondary)]">
+            {selectedTurn.botReply ?? "Input was blocked deterministically before local ONNX/DistilBERT inference."}
+          </p>
+        </m.section>
+      ) : null}
+
       {selectedTurn?.status === "ready" && activeRoute ? (
         <m.div
           key={`${selectedTurn.id}-${activeRoute.request_id}-${runMode}`}
@@ -244,6 +273,8 @@ export function TriageInspectorPanel({
         >
           <TriageVerdictCard
             routeResult={activeRoute}
+            handlingSource={selectedTurn.handlingSource ?? "onnx_local"}
+            guardReason={selectedTurn.guardReason ?? "ok"}
             policy={policy}
             queueMap={queueMap}
             intentLabels={intentLabels}

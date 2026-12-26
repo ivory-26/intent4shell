@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, Loader2, Pencil, ShieldAlert } from "lucide-react";
 import { TelemetryNumber } from "@/components/TelemetryNumber";
 import { EditorialButton } from "@/components/console/EditorialButton";
-import type { TriageVerdictCardProps } from "@/components/triage/triageChat.types";
+import type { HandlingSource, TriageVerdictCardProps } from "@/components/triage/triageChat.types";
+
+// Static Tailwind v4 map keeps handling provenance badge colors safe from purge.
+const HANDLING_SOURCE_CLASS: Record<HandlingSource, string> = {
+  onnx_local: "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)]/45 text-[var(--verdict-auto-fg)]",
+  classic_menu: "border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+  deterministic_negated: "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]",
+};
 import {
   humanizeIntent,
   humanizeQueue,
@@ -46,6 +53,8 @@ const VERDICT_META: Record<
 
 export function TriageVerdictCard({
   routeResult,
+  handlingSource,
+  guardReason,
   policy,
   queueMap,
   intentLabels,
@@ -143,9 +152,22 @@ export function TriageVerdictCard({
         </div>
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-code text-[11px] text-[var(--ink-muted)]">
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-code text-[11px] text-[var(--ink-muted)]">
+        <span>{`Predicted Intent: ${routeResult.predicted_intent}`}</span>
+        <span
+          className={cn(
+            "rounded-[2px] border px-1.5 py-0.5 text-[10px] font-medium",
+            HANDLING_SOURCE_CLASS[handlingSource ?? "onnx_local"],
+          )}
+        >
+          {`Handling Source: ${handlingSource ?? "onnx_local"}`}
+        </span>
+        {guardReason && guardReason !== "ok" ? <span>{`guard_reason: ${guardReason}`}</span> : null}
         <span>{`review_recommendation: ${routeResult.review_recommendation}`}</span>
         <span>{`needs_review: ${routeResult.needs_review ? "yes" : "no"}`}</span>
+        {routeResult.reason_codes.length > 0 ? (
+          <span>{`reason: ${routeResult.reason_codes.join(", ")}`}</span>
+        ) : null}
       </div>
       <p className="mt-1.5 text-sm leading-snug text-[var(--ink-secondary)]">
         {synthesizeRationale(routeResult, policy, queueMap)}

@@ -11,6 +11,49 @@ const VALID_ACTIONS = new Set<RoutingAction>([
   "HUMAN_ESCALATE",
 ]);
 
+// Narrow classic pre-LLM menu triggers: matches bare greetings/help requests so
+// real banking issues always get full routing replies while greetings show the menu.
+const CLASSIC_MENU_RE =
+  /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|help|menu|start|options|what\s+can\s+you\s+do)[!.?,\s]*$/i;
+
+export const CLASSIC_MENU_REPLY =
+  "Welcome to Banking Support. I can connect you with the right team for: Cards & PINs, Transfers & Payments, Account Access & Security, Disputes & Fraud, ATM & Cash, or Fees & Statements. Please briefly describe your issue so I can direct your request.";
+
+const NEGATED_REASON_REPLIES: Record<string, string> = {
+  empty_or_whitespace:
+    "Please enter a brief banking question so I can connect you with the right support team.",
+  control_characters:
+    "Your message contained unsupported characters. Please resend your banking question as plain text.",
+  prompt_injection:
+    "I can only help with banking support questions. Please describe your account, card, transfer, or payment issue.",
+  gibberish_symbols:
+    "I could not read that message. Please describe your banking question using a few words.",
+  gibberish_repeated:
+    "I could not read that message. Please describe your banking issue briefly in plain words.",
+};
+
+/** Returns true for bare greetings/menu requests eligible for classic pre-LLM menu copy. */
+export function isClassicMenuGreeting(text: string | null | undefined): boolean {
+  if (typeof text !== "string") return false;
+  return CLASSIC_MENU_RE.test(text.trim());
+}
+
+/**
+ * Returns deterministic, customer-safe refusal copy when the offline pre-guard
+ * negates junk, control-char, or injection inputs prior to model inference.
+ */
+export function buildNegatedGuardReply(
+  guardReason?: string | null,
+  fallbackMessage?: string | null,
+): string {
+  if (guardReason && guardReason in NEGATED_REASON_REPLIES) {
+    return NEGATED_REASON_REPLIES[guardReason];
+  }
+  const cleanFallback = typeof fallbackMessage === "string" ? fallbackMessage.trim() : "";
+  if (cleanFallback) return cleanFallback;
+  return NEGATED_REASON_REPLIES.gibberish_symbols;
+}
+
 /**
  * Resolves a safe, human-readable queue name from the API response and frozen
  * `queue_map.json`. Never exposes raw snake_case IDs when a display name exists.
@@ -33,6 +76,7 @@ function resolveCustomerQueueName(
  * Builds a deterministic, customer-safe support reply from a live routing verdict.
  *
  * Security & trust invariants:
+ * - Zero external API or LLM calls.
  * - Derives strictly from decision action (`review_recommendation` / `action`),
  *   queue name, risk tier, `needs_review`, and gate boolean flags.
  * - Never fabricates account mutations (refunds, card locks, fee waivers) or ETAs.
@@ -42,7 +86,13 @@ function resolveCustomerQueueName(
 export function buildCustomerSupportReply(
   result: RouteResponse | null | undefined,
   queueMap?: QueueMap | null,
+  customerText?: string | null,
 ): string {
+  // Show classic pre-LLM menu copy for bare greetings while the Inspector still shows model telemetry.
+  if (isClassicMenuGreeting(customerText)) {
+    return CLASSIC_MENU_REPLY;
+  }
+
   // Guard malformed or partial payloads so the chat thread never crashes on unexpected shapes.
   if (!result || typeof result !== "object") {
     return FALLBACK_REPLY;

@@ -125,7 +125,7 @@ export function ChatWorkspace() {
                 </div>
               ) : null}
 
-              {turn.status === "ready" && turn.botReply ? (
+              {(turn.status === "ready" || turn.status === "negated") && turn.botReply ? (
                 <div className="mr-8 flex flex-col gap-1 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/65 p-3.5">
                   <span className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[var(--ink-muted)]">
                     Support Assistant
