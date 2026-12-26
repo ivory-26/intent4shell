@@ -265,6 +265,9 @@ def update_policy(body: PolicyOverlayRequest, request: Request) -> PolicyRespons
             code="VALIDATION_ERROR",
             message="Policy overlay failed validation.",
         )
+    response_cache = getattr(request.app.state, "response_cache", None)
+    if response_cache is not None:
+        response_cache.invalidate()
     log_event(request.app.state.logger, "policy.overlay_applied", model=body.model)
     return policy_manager.to_response(body.model)
 
@@ -291,5 +294,8 @@ def reset_policy(
         return err
     assert policy_manager is not None
     policy_manager.reset(model)
+    response_cache = getattr(request.app.state, "response_cache", None)
+    if response_cache is not None:
+        response_cache.invalidate()
     log_event(request.app.state.logger, "policy.overlay_reset", model=model)
     return Response(status_code=204)
