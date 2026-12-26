@@ -1,0 +1,41 @@
+# PyTorch FP32 adapter override for the #21 k6 benchmark `pytorch_fp32` mode.
+#
+# Third compose file, layered on the core stack and the bench image override:
+#   docker compose -f infra-eval/docker-compose.yml \
+#     -f infra-eval/docker-compose.bench.yml \
+#     -f infra-eval/k6/docker-compose.pytorch.yml up -d backend
+#
+# It keeps the production FastAPI app, router, policies, and contracts (ONNX
+# Runtime is never invoked) and replaces the backend inference runner with
+# infra-eval/k6/pytorch_bench_adapter.py, which loads the local training
+# checkpoints from artifacts/models/<name>/pytorch_ref/ and serves PyTorch FP32
+# logits. /healthz reports runtime_mode=auto and active_precision=pytorch;
+# /readyz waits until both model runners are warm.
+#
+# NEVER DEPLOY THIS OVERRIDE OR THE BENCH IMAGE. It exists only for local,
+# sequential benchmark runs (docs/EVALUATION.md §10) and requires the
+# local-only pytorch_ref checkpoints, which are never part of the published
+# Release bundle.
+#
+# Notes:
+# - Compose resolves relative paths in override files against the FIRST file's
+#   directory (infra-eval/), so ./k6/pytorch_bench_adapter.py below is
+#   infra-eval/k6/pytorch_bench_adapter.py.
+# - volumes merge with the core file (artifacts/, contracts/, sqlite_data).
+# - Torch model loading is slower than ONNX session creation, so start_period
+#   is extended; the healthcheck test command is inherited from the core file.
+# - RUNTIME_MODE stays auto because backend/app rejects RUNTIME_MODE=pytorch.
+services:
+  backend:
+    volumes:
+      - ./k6/pytorch_bench_adapter.py:/bench/pytorch_bench_adapter.py:ro
+    command: ["python", "/bench/pytorch_bench_adapter.py"]
+    environment:
+      RUNTIME_MODE: "auto"
+      MICRO_BATCH_ENABLED: "false"
+      PYTHONPATH: "/app"
+      BENCH_TORCH_CHECKPOINT_NAME: "${BENCH_TORCH_CHECKPOINT_NAME:-checkpoint_best.pt}"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    healthcheck:
+      start_period: 60s

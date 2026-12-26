@@ -168,3 +168,39 @@ jobs:
         run: |
           set -euo pipefail
           npm test
+
+  infra-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install pytest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pytest
+
+      - name: Test infra-eval k6 tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d infra-eval/k6/tests ]]; then
+            echo "infra-eval/k6/tests does not exist yet; skipping infra-eval tests."
+            exit 0
+          fi
+          python -m pytest infra-eval/k6/tests -q
+
+      - name: Check k6 summary contract mock
+        shell: bash
+        run: |
+          set -euo pipefail
+          python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json

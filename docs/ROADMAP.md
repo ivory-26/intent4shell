@@ -63,7 +63,7 @@ agent-agnostic commit guard (<600 lines, <20 files per commit).
       bench profile; `.dockerignore`; non-root.
 - [ ] Modal wrapper (per-model volumes, CORS, `max_containers=1`, `min_containers=0`),
       `upload_artifacts.sh` layout assertions, `fetch_artifacts.sh`.
-- [ ] k6 v2 `handleSummary` script + 3-mode sequential runner + merge to `k6_summary.json`.
+- [ ] k6 v2 `handleSummary` script + 3-mode sequential runner + merge to `k6_summary.json` (tooling in #21; measured run pending artifacts).
 - [ ] Vercel config + deploy with live `VITE_API_BASE_URL`; exact CORS origin.
 - [ ] CI: contracts, backend pytest, ML unit, frontend typecheck/build (<6 min); branch/main jobs.
 - [ ] Makefile targets, preflight, `docs-check`; Release asset + manifest; runbook verified.
