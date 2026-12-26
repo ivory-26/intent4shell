@@ -157,7 +157,7 @@ as an addendum. The tag is not moved and no re-tag happens.
   | Addendum | Assets | Contents | Status |
   |---|---|---|---|
   | P3 (deploy evidence) | `reports-addendum-p3.tar.gz`, `MANIFEST.addendum-p3.sha256` | `reports/k6_summary.json`, `reports/modal_sanity_summary.json` | Published (`6c266f9a...`, `a1275d74...`) |
-  | Test (sealed pass) | `reports-addendum-test.tar.gz`, `MANIFEST.addendum-test.sha256` | `reports/eval_summary.json`, probe report | After the Saturday sealed pass |
+  | Test (sealed pass) | `reports-addendum-test.tar.gz`, `MANIFEST.addendum-test.sha256` | `reports/eval_summary.json`, `reports/oos_probe_report.json`, `reports/near_oos_probe_companion.json`, `reports/stress_slice_eval.json`, `reports/probe_eval_routing_report.json`, `reports/val_runtime_parity.json` | Published 26 Dec (`7ca69d48...`, `740d9556...`); reservation `bd78d8c2...`, `test_eval_count: 1` |
 - `artifacts.tar.gz` and `MANIFEST.sha256` are never replaced or re-uploaded. Models, tokenizers
   and policies are unchanged.
 - The addendum notes cite the tag commit, the sha256 of the original `MANIFEST.sha256`, and for

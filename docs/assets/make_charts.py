@@ -4,7 +4,7 @@ Usage:
     python docs/assets/make_charts.py --reports <dir with reports/*.json> [--out docs/assets/charts]
 
 Inputs are the report files published on the `v1.0-freeze` GitHub Release
-(`artifacts.tar.gz` -> reports/, `reports-addendum-*.tar.gz` -> reports/).
+(`artifacts.tar.gz`, `reports-addendum-p3.tar.gz`, `reports-addendum-test.tar.gz`; all -> reports/).
 Every chart is stamped with its source file, split, provenance and git_sha.
 A chart is skipped when its source report is absent; nothing is filled in.
 Requires matplotlib (not a project dependency).
@@ -126,6 +126,61 @@ def confused_pairs(reports: Path, out: Path, top: int = 12) -> None:
     plt.close(fig)
 
 
+def reliability(reports: Path, out: Path) -> None:
+    ev = load(reports, "eval_summary.json")
+    if ev is None:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), sharey=True)
+    for ax, role in zip(axes, ("baseline", "tuned")):
+        cal = ev["models"][role]["calibration"]
+        bins = [b for b in cal["reliability_bins"] if b["count"] > 0]
+        conf = [b["mean_confidence"] for b in bins]
+        acc = [b["accuracy"] for b in bins]
+        ax.plot([0, 1], [0, 1], "--", color="#999999", label="perfect calibration")
+        ax.plot(conf, acc, marker="o", label="temperature-scaled (T fit on train_fit OOF)")
+        for c, a, b in zip(conf, acc, bins):
+            ax.annotate(str(b["count"]), (c, a), fontsize=6, xytext=(3, -8), textcoords="offset points")
+        ax.set_title(
+            f"{role}: ECE-15 raw {cal['ece15_raw']:.4f} -> calibrated {cal['ece15_calibrated']:.4f}"
+            f"\nT={cal['temperature']:.3f}",
+            fontsize=9,
+        )
+        ax.set_xlabel("mean confidence (bin)")
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("accuracy (bin); labels = rows per bin")
+    axes[1].legend(fontsize=7, loc="upper left")
+    fig.suptitle("Reliability on the sealed BANKING77 test split, single post-freeze pass (measured)")
+    stamp(fig, ev, "eval_summary.json (reports-addendum-test)", f"test_eval_count={ev.get('test_eval_count')}")
+    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
+    fig.savefig(out / "reliability_raw_vs_calibrated.png", dpi=110)
+    plt.close(fig)
+
+
+def risk_coverage(reports: Path, out: Path) -> None:
+    ev = load(reports, "eval_summary.json")
+    if ev is None:
+        return
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    for role in ("baseline", "tuned"):
+        rc = ev["models"][role]["risk_coverage"]
+        pts = rc["points"]
+        ax.plot(
+            [p["coverage"] for p in pts],
+            [1 - p["accuracy"] for p in pts],
+            marker="o",
+            label=f"{role} (AURC {rc['aurc']:.4f})",
+        )
+    ax.set_xlabel("coverage (fraction of test rows kept, per report points)")
+    ax.set_ylabel("selective risk (1 - top-1 accuracy)")
+    ax.set_title("Risk-coverage on the sealed test split (measured)\nthreshold points come from the report; none tuned on test", fontsize=10)
+    ax.grid(alpha=0.3)
+    ax.legend()
+    stamp(fig, ev, "eval_summary.json (reports-addendum-test)")
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(out / "risk_coverage_curve.png", dpi=110)
+    plt.close(fig)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reports", type=Path, required=True)
@@ -135,6 +190,8 @@ def main() -> None:
     loss_curves(args.reports, args.out)
     k6_chart(args.reports, args.out)
     confused_pairs(args.reports, args.out)
+    reliability(args.reports, args.out)
+    risk_coverage(args.reports, args.out)
 
 
 if __name__ == "__main__":
