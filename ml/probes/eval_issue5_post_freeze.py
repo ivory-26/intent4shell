@@ -20,6 +20,8 @@ import argparse
 import csv
 import hashlib
 import json
+import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
@@ -39,9 +41,13 @@ from backend.app.router import (  # noqa: E402
     compute_probabilities,
     evaluate_decision,
 )
+from ml.src.contracts_io import sha256_json  # noqa: E402
+from ml.src.oos_bakeoff import _validate_probe_eval_authorization  # noqa: E402
 from ml.src.oos_probe import load_oos_probe, split_oos_probe  # noqa: E402
 
 MODELS = ("baseline", "tuned")
+VAL_N = 1000
+VAL_ID_RE = re.compile(r"banking77:train:\d{5}")
 TRAIN_FILE = "data/train-00000-of-00001.parquet"
 DATASET_ID = "PolyAI/banking77"
 DATASET_REV = "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
@@ -134,10 +140,19 @@ def _val_parity(
     texts_all, _labels = read_train_parquet(
         download_train_only_parquet(DATASET_ID, DATASET_REV, TRAIN_FILE, cache)
     )
-    recs = json.loads(val_report.read_text(encoding="utf-8"))["records"]
-    texts = [texts_all[int(r["id"].rsplit(":", 1)[1])] for r in recs]
+    report = json.loads(val_report.read_text(encoding="utf-8"))
+    recs = [r for r in report["records"] if r.get("split") == "val"]
+    if len(recs) != VAL_N or len(recs) != len(report["records"]):
+        raise ValueError(f"Expected exactly {VAL_N} val-only records in {val_report.name}.")
+    ids = [r["id"] for r in recs]
+    if any(not VAL_ID_RE.fullmatch(i) for i in ids):
+        raise ValueError("val record IDs must match banking77:train:<5 digits>.")
+    if sha256_json(ids) != report["split"]["ids_sha256"]:
+        raise ValueError("val IDs SHA-256 does not match the report split.ids_sha256.")
+    texts = [texts_all[int(i.rsplit(":", 1)[1])] for i in ids]
     out: dict[str, Any] = {
         "split": "val",
+        "val_ids_sha256": report["split"]["ids_sha256"],
         "allowed_use": "int8_parity_gate (runtime parity only; no fitting or selection)",
         "n": len(recs),
         "note": "validation_logits.json text_sha256 values are ID placeholders; row alignment is "
@@ -162,9 +177,35 @@ def _rate(n: int, d: int) -> float | None:
     return None if d == 0 else n / d
 
 
-def _probe_eval(runtimes, contracts, policies, probe_csv: Path) -> tuple[dict, dict]:
-    rows = load_oos_probe(probe_csv)
-    _calib, eval_rows, _meta = split_oos_probe(rows, seed=42, calib_fraction=0.5)
+def authorize_probe_eval(
+    authorization: Any,
+    *,
+    freeze_sha256: str,
+    split_manifest_sha256: str,
+    oos_probe_csv_sha256: str,
+    policy_sha256: str,
+    probe_eval_ids_sha256: str,
+) -> dict[str, str]:
+    """Fail-closed post-freeze gate (same bindings as oos_bakeoff) plus the probe_eval ID hash."""
+    meta = _validate_probe_eval_authorization(
+        authorization,
+        expected_freeze_sha256=freeze_sha256,
+        expected_split_manifest_sha256=split_manifest_sha256,
+        expected_oos_probe_csv_sha256=oos_probe_csv_sha256,
+        expected_policy_sha256=policy_sha256,
+    )
+    if authorization.get("probe_eval_ids_sha256") != probe_eval_ids_sha256:
+        raise PermissionError("Denied: authorization probe_eval_ids_sha256 mismatch.")
+    return {**meta, "probe_eval_ids_sha256": probe_eval_ids_sha256}
+
+
+def probe_eval_rows(probe_csv: Path) -> list[dict[str, str]]:
+    _calib, eval_rows, _meta = split_oos_probe(load_oos_probe(probe_csv), seed=42,
+                                               calib_fraction=0.5)
+    return eval_rows
+
+
+def _probe_eval(runtimes, contracts, policies, eval_rows) -> tuple[dict, dict]:
     texts = [r["text"] for r in eval_rows]
     report: dict[str, Any] = {"split": "probe_eval", "n": len(eval_rows), "models": {}}
     companion: dict[str, Any] = {
@@ -302,16 +343,33 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, default=ROOT / "tmp" / "issue5")
     ap.add_argument("--hf-cache", type=Path, default=ROOT / "tmp" / "hf-cache")
     ap.add_argument("--skip-val-parity", action="store_true")
+    ap.add_argument(
+        "--authorization",
+        type=Path,
+        required=True,
+        help="JSON post-freeze authorization (status, purpose, release_captain, freeze_sha256, "
+        "split_manifest_sha256, oos_probe_csv_sha256, policy_sha256, probe_eval_ids_sha256)",
+    )
     args = ap.parse_args(argv)
 
     contracts = load_and_validate_contracts(ROOT / "contracts")
-    runtimes = {m: FrozenRuntime(args.artifacts / "models" / m) for m in MODELS}
     policies = {
         m: json.loads((args.artifacts / "policy" / f"routing_policy.{m}.json").read_text("utf-8"))
         for m in MODELS
     }
     probe_csv = ROOT / "ml/probes/oos_probe.csv"
     stress_csv = ROOT / "ml/probes/messages_stress.csv"
+    eval_rows = probe_eval_rows(probe_csv)
+    eval_ids_sha = sha256_json([r["id"] for r in eval_rows])
+    auth_meta = authorize_probe_eval(
+        json.loads(args.authorization.read_text(encoding="utf-8")),
+        freeze_sha256=_sha256_file(args.artifacts / "MANIFEST.sha256"),
+        split_manifest_sha256=policies["tuned"]["splits"]["split_manifest_sha256"],
+        oos_probe_csv_sha256=_sha256_file(probe_csv),
+        policy_sha256=_sha256_file(args.artifacts / "policy" / "routing_policy.tuned.json"),
+        probe_eval_ids_sha256=eval_ids_sha,
+    )
+    runtimes = {m: FrozenRuntime(args.artifacts / "models" / m) for m in MODELS}
     inputs = {
         "oos_probe_csv_sha256": _sha256_file(probe_csv),
         "messages_stress_csv_sha256": _sha256_file(stress_csv),
@@ -319,11 +377,24 @@ def main(argv: list[str] | None = None) -> int:
         **{f"{m}_policy_sha256": _sha256_file(args.artifacts / "policy" /
                                               f"routing_policy.{m}.json") for m in MODELS},
     }
+    try:
+        git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        git_sha = "unknown"
     meta = {
+        "schema_version": "1.1.0",
+        "contract_version": "1.1.0",
+        "report_kind": "issue5_post_freeze_evidence (ad-hoc; not a contracts/schemas report)",
+        "provenance": "measured",
+        "git_sha": git_sha,
+        "config_sha256": sha256_json({"inputs": inputs, "probe_split": {"seed": 42,
+                                                                         "calib_fraction": 0.5}}),
+        "seed": 42,
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "runtime": "onnx_fp32 (CPUExecutionProvider) + tokenizers",
         "decision_rules": "backend/app/router.py evaluate_decision (contracts v1.1.0)",
         "inputs": inputs,
+        "probe_eval_authorization": auth_meta,
         "test_split_read": False,
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -334,9 +405,11 @@ def main(argv: list[str] | None = None) -> int:
             **_val_parity(runtimes, args.artifacts / "reports/validation_logits.json",
                           args.hf_cache, contracts, policies),
         }
-    probe, companion = _probe_eval(runtimes, contracts, policies, probe_csv)
-    outputs["probe_eval_routing_report.json"] = {**meta, "provenance": "measured", **probe}
-    outputs["near_oos_probe_companion.json"] = {**meta, **companion}
+    probe, companion = _probe_eval(runtimes, contracts, policies, eval_rows)
+    outputs["probe_eval_routing_report.json"] = {**meta, **probe,
+                                                 "probe_eval_ids_sha256": eval_ids_sha}
+    outputs["near_oos_probe_companion.json"] = {**meta, **companion,
+                                                "probe_eval_ids_sha256": eval_ids_sha}
     outputs["stress_slice_eval.json"] = {**meta, **_stress_eval(runtimes, contracts, policies,
                                                                 stress_csv)}
     for fname, payload in outputs.items():
