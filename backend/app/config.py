@@ -76,12 +76,13 @@ class Settings(BaseModel):
     rate_limit_per_ip_burst: int = Field(default=20, ge=1, le=5000)
     rate_limit_global_rps: float = Field(default=50.0, gt=0.0, le=5000.0)
     rate_limit_global_burst: int = Field(default=100, ge=1, le=10000)
-    rate_limit_client_rps: float = Field(default=20.0, gt=0.0, le=5000.0)
-    rate_limit_client_burst: int = Field(default=40, ge=1, le=10000)
-    rate_limit_admin_rps: float = Field(default=60.0, gt=0.0, le=5000.0)
-    rate_limit_admin_burst: int = Field(default=120, ge=1, le=10000)
-    rate_limit_viewer_rps: float = Field(default=10.0, gt=0.0, le=5000.0)
-    rate_limit_viewer_burst: int = Field(default=20, ge=1, le=10000)
+    # Role-tiered authenticated quotas sized strictly below global (50 rps / 100 burst).
+    rate_limit_client_rps: float = Field(default=10.0, gt=0.0, le=5000.0)
+    rate_limit_client_burst: int = Field(default=20, ge=1, le=10000)
+    rate_limit_admin_rps: float = Field(default=25.0, gt=0.0, le=5000.0)
+    rate_limit_admin_burst: int = Field(default=50, ge=1, le=10000)
+    rate_limit_viewer_rps: float = Field(default=5.0, gt=0.0, le=5000.0)
+    rate_limit_viewer_burst: int = Field(default=10, ge=1, le=10000)
     max_in_flight_requests: int = Field(default=32, ge=1, le=512)
     trust_proxy_headers: bool = False
     otel_enabled: bool = False

@@ -456,6 +456,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             # For auth-required routes, peek IP/global before touching SQLite so
             # unauthenticated floods are blocked without double-charging valid clients.
+            # Identity is unknown pre-auth, so rejections emit role="anonymous".
             if auth_required:
                 peek_dec = rate_limiter.peek_ip_and_global(client_ip)
                 if not peek_dec.allowed:
@@ -583,6 +584,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     fail_dec = rate_limiter.check(client_ip)
                     if not fail_dec.allowed:
                         metrics.record_rate_limit_rejection(fail_dec.scope, None)
+                        response = _error_response(
+                            status_code=429,
+                            code="RATE_LIMITED",
+                            message="Rate limit exceeded. Retry later.",
+                            request_id=rid,
+                        )
+                        apply_rate_limit_headers(response, fail_dec)
+                        return _finalize_response(
+                            response,
+                            request=request,
+                            rid=rid,
+                            started=t_start,
+                            metrics=metrics,
+                            logger=logger,
+                        )
                     response = _error_response(
                         status_code=401,
                         code="UNAUTHORIZED",
@@ -647,7 +663,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         message="Insufficient permissions for this operation.",
                         request_id=rid,
                     )
-                    apply_rate_limit_headers(response, rl_decision)
+                    if rl_decision is not None:
+                        apply_rate_limit_headers(response, rl_decision)
                     return _finalize_response(
                         response,
                         request=request,

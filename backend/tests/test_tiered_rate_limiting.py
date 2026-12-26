@@ -64,26 +64,24 @@ def test_composite_rate_limiter_isolation_refunds_tiers_and_bounds() -> None:
     assert (g_rej.allowed, g_rej.scope) == (False, "global")
     # cli_y's client token and 10.0.0.2's IP token must have been refunded to full capacity (5).
     assert g_limiter._per_client["cli_y"].tokens == 5.0
-    assert g_limiter._per_ip["10.0.0.2"].tokens == 5.0
 
-    # Refund test: IP rejection refunds client token atomically.
+    # Refund test: global rejection refunds anonymous IP token atomically.
     ip_limiter = RateLimiter(
         enabled=True,
         per_ip_rps=0.001,
-        per_ip_burst=1,
+        per_ip_burst=5,
         global_rps=0.001,
-        global_burst=10,
-        client_rps=0.001,
-        client_burst=5,
+        global_burst=1,
     )
-    assert ip_limiter.check("10.0.0.9", client_id="cli_z1", role="member").allowed is True
-    ip_rej = ip_limiter.check("10.0.0.9", client_id="cli_z2", role="member")
-    assert (ip_rej.allowed, ip_rej.scope) == (False, "ip")
-    assert ip_limiter._per_client["cli_z2"].tokens == 5.0
+    assert ip_limiter.check("10.0.0.9").allowed is True
+    ip_rej = ip_limiter.check("10.0.0.10")
+    assert (ip_rej.allowed, ip_rej.scope) == (False, "global")
+    assert ip_limiter._per_ip["10.0.0.10"].tokens == 5.0
 
     # Bounded bucket maps evict oldest entries.
     bounded = RateLimiter(enabled=True, max_ips=64, max_clients=64)
     for i in range(100):
+        bounded.check(f"10.0.1.{i}")
         bounded.check(f"10.0.1.{i}", client_id=f"cli_{i}", role="member")
     assert len(bounded._per_ip) == 64
     assert len(bounded._per_client) == 64
@@ -208,3 +206,56 @@ def test_auth_disabled_rate_limit_headers_and_benchmark_disable(stub_settings: S
         r = client_bench.post("/v1/route", json={"text": "card lost"})
         assert r.status_code == 200
         assert "ratelimit-limit" not in r.headers
+
+
+def test_default_settings_role_tiers_bind_independently(
+    stub_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    """Verify shipped defaults enforce admin (50) > member (20) > viewer (10) independently."""
+    cfg = stub_settings.model_copy(
+        update={
+            "feedback_storage": "sqlite",
+            "sqlite_path": tmp_path / "rl_defaults.db",
+            "auth_enabled": True,
+            "api_key_pepper": PEPPER,
+            "rate_limit_enabled": True,
+        }
+    )
+    app = create_app(cfg)
+    with TestClient(app) as client:
+        cstore: ApiClientStore = app.state.client_store
+        _, key_viewer = cstore.create_client(name="V", role="viewer", pepper=PEPPER)
+        _, key_member_a = cstore.create_client(name="MA", role="member", pepper=PEPPER)
+        _, key_member_b = cstore.create_client(name="MB", role="member", pepper=PEPPER)
+        _, key_admin = cstore.create_client(name="A", role="admin", pepper=PEPPER)
+
+        rv = client.get("/v1/policy", headers={"X-API-Key": key_viewer})
+        assert rv.status_code == 200
+        assert rv.headers["ratelimit-limit"] == "10"
+
+        # Exhaust member A's full default burst (20) on the shared IP.
+        r_over = None
+        for _ in range(30):
+            r = client.post("/v1/route", json={"text": "card lost"}, headers={"X-API-Key": key_member_a})
+            if r.status_code == 429:
+                r_over = r
+                break
+            assert r.status_code == 200
+            assert r.headers["ratelimit-limit"] == "20"
+        assert r_over is not None
+        assert r_over.status_code == 429
+        assert r_over.headers["ratelimit-limit"] == "20"
+        assert r_over.headers["ratelimit-remaining"] == "0"
+
+        # Member B on the SAME shared IP still gets full default member quota (20).
+        rb = client.post("/v1/route", json={"text": "card lost"}, headers={"X-API-Key": key_member_b})
+        assert rb.status_code == 200
+        assert rb.headers["ratelimit-limit"] == "20"
+        assert int(rb.headers["ratelimit-remaining"]) >= 18
+
+        # Admin default quota (50) > member (20) > viewer (10).
+        ra = client.post("/v1/route", json={"text": "card lost"}, headers={"X-API-Key": key_admin})
+        assert ra.status_code == 200
+        assert ra.headers["ratelimit-limit"] == "50"
+        assert int(ra.headers["ratelimit-remaining"]) >= 48
