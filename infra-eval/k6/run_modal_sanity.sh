@@ -170,6 +170,7 @@ GIT_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
 rm -f "$RUN_DIR/k6_raw_summary.json" "$RUN_DIR/cold.json" "$RUN_DIR/meta.json" "$RUN_DIR/modal_sanity_summary.json"
 TMP_COLD_TSV="$RUN_DIR/.cold_samples.tsv"
 TMP_COLD_BODY="$RUN_DIR/.cold_response.json"
+# shellcheck disable=SC2329  # invoked via trap
 cleanup() { rm -f "$TMP_COLD_TSV" "$TMP_COLD_BODY"; }
 trap cleanup EXIT
 
@@ -243,8 +244,8 @@ if [ "$COLD_IDLE_S" -gt 0 ]; then
       COLD_RC=$?
     fi
     [ -n "$COLD_OUT" ] || COLD_OUT="000 0 0 0"
-    set -- $COLD_OUT
-    COLD_CODE="${1:-000}"; COLD_CONNECT="${2:-0}"; COLD_TTFB="${3:-0}"; COLD_TOTAL="${4:-0}"
+    read -r COLD_CODE COLD_CONNECT COLD_TTFB COLD_TOTAL _ <<< "$COLD_OUT"
+    COLD_CODE="${COLD_CODE:-000}"; COLD_CONNECT="${COLD_CONNECT:-0}"; COLD_TTFB="${COLD_TTFB:-0}"; COLD_TOTAL="${COLD_TOTAL:-0}"
     printf '%s\t%s\t%s\t%s\t%s\n' "$COLD_I" "$COLD_CODE" "$COLD_CONNECT" "$COLD_TTFB" "$COLD_TOTAL" >> "$TMP_COLD_TSV"
     echo "cold: sample $COLD_I http_code=$COLD_CODE ttfb_s=$COLD_TTFB total_s=$COLD_TOTAL (curl exit $COLD_RC)"
     if [ "$COLD_RC" -ne 0 ]; then
