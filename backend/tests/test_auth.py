@@ -337,3 +337,140 @@ def test_cli_client_lifecycle_and_log_redaction(
     assert logged["client_id"] == cid
     for forbidden in ("x-api-key", "api_key", "key_hash", "api_key_pepper", "authorization"):
         assert forbidden not in logged
+
+
+def test_rate_limit_precedes_auth_and_blocks_floods(
+    stub_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = _auth_settings(
+        stub_settings,
+        rate_limit_enabled=True,
+        rate_limit_per_ip_rps=0.001,
+        rate_limit_per_ip_burst=2,
+        rate_limit_global_rps=100.0,
+        rate_limit_global_burst=100,
+    )
+    app = create_app(cfg)
+    calls: list[str] = []
+    real_to_thread = __import__("asyncio").to_thread
+
+    async def _tracking_to_thread(func: object, *args: object, **kwargs: object) -> object:
+        calls.append(getattr(func, "__name__", str(func)))
+        return await real_to_thread(func, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("backend.app.main.asyncio.to_thread", _tracking_to_thread)
+
+    with TestClient(app) as client:
+        # First two bad-key requests hit auth (via threadpool) and count against limiter.
+        r1 = client.post(
+            "/v1/route",
+            json={"text": "card blocked", "model": "tuned"},
+            headers={"X-API-Key": "ifk_deadbeef0000_invalidsecret"},
+        )
+        assert r1.status_code == 401
+        r2 = client.get(
+            "/v1/feedback/stats",
+            headers={"X-API-Key": "ifk_deadbeef0000_invalidsecret"},
+        )
+        assert r2.status_code == 401
+        assert calls == ["verify_api_key", "verify_api_key"]
+
+        # Third request is rate-limited before touching SQLite or threadpool.
+        r3 = client.get(
+            "/v1/feedback/stats",
+            headers={"X-API-Key": "ifk_deadbeef0000_invalidsecret"},
+        )
+        assert r3.status_code == 429
+        assert "Retry-After" in r3.headers
+        assert ErrorEnvelope.model_validate(r3.json()).error.code == "RATE_LIMITED"
+        assert len(calls) == 2
+
+        # Missing header returns 401 immediately without invoking verify_api_key.
+        app2_cfg = _auth_settings(stub_settings, rate_limit_enabled=False)
+        calls.clear()
+        with TestClient(create_app(app2_cfg)) as client2:
+            r_missing = client2.get("/v1/feedback/stats")
+            assert r_missing.status_code == 401
+            assert r_missing.headers.get("WWW-Authenticate") == "Bearer"
+            assert calls == []
+
+
+def test_auth_storage_and_verify_errors_fail_closed_with_envelope(
+    stub_settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cfg = _auth_settings(stub_settings)
+    app = create_app(cfg)
+    probe_key = "ifk_0123456789ab_ProbeKeyValueThatMustNeverLeak123456"
+
+    with TestClient(app) as client:
+        cstore: ApiClientStore = app.state.client_store
+
+        def _raise_sqlite(*args: object, **kwargs: object) -> None:
+            raise sqlite3.OperationalError(f"database is locked near {probe_key}")
+
+        orig_verify = cstore.verify_api_key
+        cstore.verify_api_key = _raise_sqlite  # type: ignore[method-assign]
+        with caplog.at_level(logging.INFO, logger="intentfit.backend"):
+            r_db = client.get("/v1/feedback/stats", headers={"X-API-Key": probe_key})
+        assert r_db.status_code == 503
+        assert "X-Request-ID" in r_db.headers
+        assert r_db.headers.get("X-Content-Type-Options") == "nosniff"
+        env_db = ErrorEnvelope.model_validate(r_db.json())
+        assert env_db.error.code == "STORAGE_UNAVAILABLE"
+        assert probe_key not in r_db.text
+        assert probe_key not in caplog.text
+
+        def _raise_unexpected(*args: object, **kwargs: object) -> None:
+            raise RuntimeError(f"unexpected failure {probe_key}")
+
+        cstore.verify_api_key = _raise_unexpected  # type: ignore[method-assign]
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="intentfit.backend"):
+            r_err = client.get("/v1/feedback/stats", headers={"X-API-Key": probe_key})
+        assert r_err.status_code == 500
+        assert "X-Request-ID" in r_err.headers
+        assert r_err.headers.get("X-Content-Type-Options") == "nosniff"
+        env_err = ErrorEnvelope.model_validate(r_err.json())
+        assert env_err.error.code == "INTERNAL_ERROR"
+        assert probe_key not in r_err.text
+        assert probe_key not in caplog.text
+
+        cstore.verify_api_key = orig_verify  # type: ignore[method-assign]
+
+
+def test_cors_preflight_allows_x_api_key(stub_settings: Settings) -> None:
+    cfg = _auth_settings(stub_settings, cors_origins=("http://localhost:5173",))
+    with TestClient(create_app(cfg)) as client:
+        resp = client.options(
+            "/v1/route",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-API-Key",
+            },
+        )
+        assert resp.status_code == 200
+        allowed = resp.headers.get("Access-Control-Allow-Headers", "").lower()
+        assert "x-api-key" in allowed
+
+
+def test_revoke_client_triggers_after_write_only_once(tmp_path: Path) -> None:
+    store = PredictionStore(tmp_path / "revoke_hook.db")
+    store.initialize()
+    hook_calls: list[int] = []
+    store.register_after_write(lambda: hook_calls.append(1))
+    cstore = ApiClientStore(store)
+
+    rec, _ = cstore.create_client(name="Once", pepper=PEPPER)
+    hook_calls.clear()
+
+    first = cstore.revoke_client(rec.client_id)
+    assert first.revoked_at is not None
+    assert len(hook_calls) == 1
+
+    second = cstore.revoke_client(rec.client_id)
+    assert second.revoked_at == first.revoked_at
+    assert len(hook_calls) == 1
+    store.close()

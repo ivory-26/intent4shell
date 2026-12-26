@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -434,33 +435,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response: Response
 
         try:
-            if cfg.auth_enabled and not is_public_path(request.url.path, request.method):
-                cstore: ApiClientStore | None = application.state.client_store
-                raw_key = extract_api_key(request)
-                principal = (
-                    cstore.verify_api_key(raw_key, pepper=cfg.api_key_pepper or "")
-                    if cstore is not None
-                    else None
-                )
-                if principal is None:
-                    response = _error_response(
-                        status_code=401,
-                        code="UNAUTHORIZED",
-                        message="Valid API key required.",
-                        request_id=rid,
-                    )
-                    response.headers["WWW-Authenticate"] = "Bearer"
-                    return _finalize_response(
-                        response,
-                        request=request,
-                        rid=rid,
-                        started=t_start,
-                        metrics=metrics,
-                        logger=logger,
-                    )
-                request.state.principal = principal
-
-            if route_key in _RATE_LIMITED_PATHS:
+            auth_required = cfg.auth_enabled and not is_public_path(
+                request.url.path, request.method
+            )
+            if route_key in _RATE_LIMITED_PATHS or auth_required:
                 client_ip = extract_client_ip(request, trust_proxy=cfg.trust_proxy_headers)
                 allowed, retry_after = rate_limiter.allow(client_ip)
                 if not allowed:
@@ -479,6 +457,93 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         metrics=metrics,
                         logger=logger,
                     )
+
+            if auth_required:
+                cstore: ApiClientStore | None = application.state.client_store
+                if cstore is None:
+                    response = _error_response(
+                        status_code=503,
+                        code="STORAGE_UNAVAILABLE",
+                        message="Authentication store unavailable.",
+                        request_id=rid,
+                    )
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+                raw_key = extract_api_key(request)
+                if raw_key is None:
+                    principal = None
+                else:
+                    try:
+                        principal = await asyncio.to_thread(
+                            cstore.verify_api_key,
+                            raw_key,
+                            pepper=cfg.api_key_pepper or "",
+                        )
+                    except (sqlite3.Error, OSError) as exc:
+                        log_event(
+                            logger,
+                            "auth.storage_error",
+                            request_id=rid,
+                            exc_type=type(exc).__name__,
+                        )
+                        response = _error_response(
+                            status_code=503,
+                            code="STORAGE_UNAVAILABLE",
+                            message="Authentication store unavailable.",
+                            request_id=rid,
+                        )
+                        return _finalize_response(
+                            response,
+                            request=request,
+                            rid=rid,
+                            started=t_start,
+                            metrics=metrics,
+                            logger=logger,
+                        )
+                    except Exception as exc:
+                        log_event(
+                            logger,
+                            "auth.verify_error",
+                            request_id=rid,
+                            exc_type=type(exc).__name__,
+                        )
+                        response = _error_response(
+                            status_code=500,
+                            code="INTERNAL_ERROR",
+                            message="Authentication error.",
+                            request_id=rid,
+                        )
+                        return _finalize_response(
+                            response,
+                            request=request,
+                            rid=rid,
+                            started=t_start,
+                            metrics=metrics,
+                            logger=logger,
+                        )
+                if principal is None:
+                    response = _error_response(
+                        status_code=401,
+                        code="UNAUTHORIZED",
+                        message="Valid API key required.",
+                        request_id=rid,
+                    )
+                    response.headers["WWW-Authenticate"] = "Bearer"
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+                request.state.principal = principal
 
             if route_key in _INFERENCE_PATHS:
                 if not in_flight_limiter.acquire():
@@ -954,7 +1019,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=list(cfg.cors_origins),
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Request-ID", "Authorization", "X-Admin-Token"],
+        allow_headers=[
+            "Content-Type",
+            "X-Request-ID",
+            "Authorization",
+            "X-API-Key",
+            "X-Admin-Token",
+        ],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
 

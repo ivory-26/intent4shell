@@ -218,15 +218,18 @@ class ApiClientStore:
                 if row is None:
                     raise ClientNotFoundError(f"Unknown client_id: {client_id}")
                 effective_revoked = str(row[5]) if row[5] is not None else revoked_at
+                did_update = False
                 if row[5] is None:
                     conn.execute(
                         "UPDATE api_clients SET revoked_at = ? WHERE client_id = ?;",
                         (effective_revoked, client_id),
                     )
                     conn.commit()
+                    did_update = True
             finally:
                 conn.close()
-        self._store._trigger_after_write(immediate=True)
+        if did_update:
+            self._store._trigger_after_write(immediate=True)
         return ApiClientRecord(
             client_id=str(row[0]),
             name=str(row[1]),
