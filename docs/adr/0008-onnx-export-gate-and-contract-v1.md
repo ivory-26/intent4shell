@@ -22,6 +22,14 @@ explicit judged fields (`predicted_intent`, `confidence`, `review_recommendation
 `needs_review`), per-model policy files, canonical report names including `k6_summary`, and the
 reason-code enum.
 
+**Maintainer override (2026-12-25, ivory-26):** Per
+https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034,
+both `baseline` (R0 fold 0) and `tuned` (R3 fold 1) passed the INT8 v2 numerical parity gate on
+`val` (`n = 1,000`; `parity_gate.passed: true` remains recorded unchanged). The repository owner
+explicitly approved `selected_runtime: "onnx_fp32"` for both release roles. INT8 routing
+stability checks are diagnostic-only; INT8 remains an alternative candidate artifact; existing
+routing policies remain unchanged; and this confirmation is not automatic deployment approval.
+
 ## Alternatives considered
 - Unpinned latest packages — unresolvable/breaking; rejected after verification.
 - Export only tuned model — compare endpoints need baseline too; rejected.

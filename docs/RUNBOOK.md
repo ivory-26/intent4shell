@@ -55,8 +55,22 @@ python ml/src/train_fold.py --config ml/configs/rung3_classweight.yaml --selecte
 python ml/src/train_fold.py --config ml/configs/rung4_aug.yaml --selected-ls 0.05
 python ml/src/oof_soup.py       --folds 5 --soup uniform,greedy   # OOF for Rung 0 + winning rung; LOFO if soup
 python ml/src/calibrate_policy.py --oof artifacts/oof/ --val split --soup none   # T, energy quantile, CM-TO, Bayes diagnostic
-python ml/src/error_analysis.py --oof artifacts/oof/ --out artifacts/reports/error_taxonomy.json
-python ml/src/export_onnx.py --models baseline,tuned --gate-split val   # FP32 + dynamic INT8 + parity gate
+python -m ml.src.error_analysis --oof artifacts/oof/r3 --policy artifacts/policy/routing_policy.tuned.json --sidecar "$SIDECAR_JSON" --outer-actions "$OUTER_ACTIONS_NPZ" --text-hashes "$TEXT_HASHES_JSON" --texts-json "$TEXTS_JSON" --token-counts-json "$TOKEN_COUNTS_JSON" --max-token-length 128 --splits artifacts/splits.json --provenance measured --out artifacts/reports/error_taxonomy.json   # see ml/ROBUSTNESS.md
+# Export CLI (Issue #6) — export/verification only; does NOT authorize or trigger live deployment.
+# 1) Dry run (deps and evidence status only):
+python -m ml.src.export_cli --dry-run
+# 2) Tiny offline smoke (random 77-class DistilBERT FP32+INT8 head check):
+python -m ml.src.export_onnx --smoke --out-dir "$TMP_SMOKE_DIR"
+# 3) Non-activating candidate verification (pre-freeze):
+python -m ml.src.export_cli --verify-candidate --out-dir "$CAND_DIR" --descriptor "$DESC_JSON" --approval-record "$APPROVAL_JSON" --model-version "$MODEL_VER" --training-rung "$RUNG" --config-sha256 "$CONFIG_SHA256"
+# 4) Pre-freeze bundle verification (without and with optional --sealed-state receipt):
+python -m ml.src.export_cli --prefreeze-stage --out-dir "$PREFREEZE_DIR"
+python -m ml.src.export_cli --prefreeze-stage --out-dir "$PREFREEZE_DIR" --sealed-state "$SEALED_STATE_JSON"
+# 5) Authorized production export — FP32-only (stages & verifies bundle; does not deploy/activate):
+python -m ml.src.export_cli --production --out-dir "$OUT_DIR" --descriptor "$DESC_JSON" --approval-record "$APPROVAL_JSON" --freeze-record "$FREEZE_JSON" --policy-fp32 "$POLICY_FP32_JSON" --policy-fp32-runtime-record "$POLICY_FP32_RT_JSON" --val-replay-bundle "$VAL_REPLAY_JSON" --model-version "$MODEL_VER" --training-rung "$RUNG" --config-sha256 "$CONFIG_SHA256" --git-sha "$GIT_SHA"
+# 6) Authorized production export with optional INT8 candidate evidence (all 4 INT8 flags together)
+#    and maintainer-approved FP32 runtime override (RUNTIME_OVERRIDE_REASON cites Issue #6 comment #8073272034):
+python -m ml.src.export_cli --production --out-dir "$OUT_DIR" --descriptor "$DESC_JSON" --approval-record "$APPROVAL_JSON" --freeze-record "$FREEZE_JSON" --policy-fp32 "$POLICY_FP32_JSON" --policy-fp32-runtime-record "$POLICY_FP32_RT_JSON" --val-replay-bundle "$VAL_REPLAY_JSON" --model-version "$MODEL_VER" --training-rung "$RUNG" --config-sha256 "$CONFIG_SHA256" --git-sha "$GIT_SHA" --policy-int8 "$POLICY_INT8_JSON" --policy-int8-runtime-record "$POLICY_INT8_RT_JSON" --runtime-oof-provenance "$OOF_PROV_JSON" --supervised-labels-json "$SUPERVISED_LABELS_JSON" --runtime-override onnx_fp32 --runtime-override-reason "$RUNTIME_OVERRIDE_REASON"
 python ml/src/ingest_event.py --file <path> --labeled auto             # event-day inference only
 ```
 
