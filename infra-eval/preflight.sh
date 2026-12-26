@@ -292,8 +292,8 @@ def check_healthz(http: HttpClient, root: Path, target: str, allow_stub: bool, r
     prec, sha = data.get("active_precision"), data.get("artifact_sha256")
     p: list[str] = []
     need(p, data.get("status") == "ok", f"status={data.get('status')!r} (expected 'ok')")
-    need(p, data.get("contract_version") == "1.1.0",
-         f"contract_version={data.get('contract_version')!r} (expected '1.1.0')")
+    need(p, data.get("contract_version") == "1.2.0",
+         f"contract_version={data.get('contract_version')!r} (expected '1.2.0')")
     stub = mode == "stub" or prec == "stub"
     need(p, not stub or allow_stub, "stub runtime detected; pass --allow-stub only for local dev")
     note = ""

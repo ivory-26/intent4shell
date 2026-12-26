@@ -46,7 +46,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from contracts_checks.common import validate  # noqa: E402
 
 MERGE_VERSION = "merge-k6-1.0.0"
-SCHEMA_VERSION = CONTRACT_VERSION = "1.1.0"
+SCHEMA_VERSION = CONTRACT_VERSION = "1.2.0"
 DEFAULT_SCHEMA = REPO_ROOT / "contracts" / "schemas" / "k6_summary.schema.json"
 RUN_FORMAT, RAW_FORMAT = "intent4shell-k6-run/1", "intent4shell-k6-raw/1"
 ALLOWED_MODES = ("pytorch_fp32", "onnx_int8", "onnx_int8_microbatch")

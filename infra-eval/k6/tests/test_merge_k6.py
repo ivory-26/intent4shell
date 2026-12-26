@@ -65,7 +65,7 @@ def test_happy_path_schema_valid_and_exact_math(tmp_path, k6):
     res, out = merge_ok(run_dir)
     assert "pytorch_fp32" in res.stdout and "onnx_int8_microbatch" in res.stdout and "wrote" in res.stdout
     assert not list(run_dir.glob("*.tmp")) and not list(run_dir.glob(".*.tmp"))
-    assert out["schema_version"] == out["contract_version"] == "1.1.0"
+    assert out["schema_version"] == out["contract_version"] == "1.2.0"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", out["generated_at"])
     assert out["git_sha"] == k6.GIT_SHA and out["seed"] == 0 and out["provenance"] == "measured"
     assert out["split"]["name"] == "local_compose_benchmark"

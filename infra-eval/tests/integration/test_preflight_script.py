@@ -132,7 +132,7 @@ class _ReportsFakeHandler(BaseHTTPRequestHandler):
         if self.path == "/healthz":
             payload = {
                 "status": "ok",
-                "contract_version": "1.1.0",
+                "contract_version": "1.2.0",
                 "runtime_mode": "onnx_int8",
                 "active_precision": "onnx_fp32",
                 "artifact_sha256": "a" * 64,
@@ -179,7 +179,7 @@ def _fake_backend(reports: dict[str, bytes]) -> Iterator[str]:
         thread.join(timeout=5)
 
 
-REPORT = b'{"contract_version": "1.1.0"}'
+REPORT = b'{"contract_version": "1.2.0"}'
 
 
 def _reports_line(output: str) -> str:
