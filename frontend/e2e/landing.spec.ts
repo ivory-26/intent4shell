@@ -48,13 +48,13 @@ test.describe("Landing & Overview page", () => {
     await page.getByRole("button", { name: /switch to light mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Open Console -> #chat (clean customer view without operator footer/demo chrome)
+    // Open Console -> #chat (privacy notice present under composer; operator footer hidden)
     await page.getByRole("link", { name: /open console/i }).click();
     await expect(page).toHaveURL(/#chat$/);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: /primary views/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveCount(0);
-    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(0);
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(1);
 
     // Operator tab (#triage) restores privacy notice, Commit, and Artifact provenance
     await page.getByRole("tab", { name: "Triage" }).click();

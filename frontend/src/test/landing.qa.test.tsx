@@ -171,13 +171,13 @@ describe("LandingView & Overview routing QA", () => {
       screen.getByText(/Send every support message to the right place/i),
     ).toBeTruthy();
 
-    // Open Console -> #chat (clean customer chat, zero operator footer chrome)
+    // Open Console -> #chat (privacy notice present under composer; operator footer hidden)
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#chat");
     expect(screen.getByRole("heading", { level: 1, name: "Banking Support" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
-    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
 
     // Switching to Triage restores operator privacy notice, Commit/Artifact, and API badge
     fireEvent.click(screen.getByRole("tab", { name: "Triage" }));

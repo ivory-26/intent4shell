@@ -84,9 +84,9 @@ test.describe("Separate Chat and Triage tabs", () => {
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Banking Support" })).toBeVisible();
     await expect(page.getByText("IntentFit Triage Inspector")).toHaveCount(0);
-    await expect(page.getByText(/Mock mode \(illustrative data\)/i)).toHaveCount(0);
-    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(0);
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(1);
     await expect(page.getByText("Common questions")).toHaveCount(0);
+    await expect(page.getByText("Guided Scenarios")).toHaveCount(0);
 
     const composer = page.getByLabel("Your message");
     await composer.fill("I sent £200 yesterday and my sister still has not received it.");
@@ -101,6 +101,8 @@ test.describe("Separate Chat and Triage tabs", () => {
     await expect(page).toHaveURL(/#triage$/);
     await expect(page.getByTestId("triage-unread-badge")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "IntentFit Triage Inspector" })).toBeVisible();
+    await expect(page.getByText("Guided Scenarios")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /clear transfer delay/i })).toBeVisible();
     await expect(page.getByTestId("oos-early-exit-spur")).toBeVisible();
     await expect(page.getByLabel("Your message")).toHaveCount(0);
 
@@ -109,8 +111,8 @@ test.describe("Separate Chat and Triage tabs", () => {
     await page.getByRole("button", { name: /inspect contract & trace/i }).click();
     await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
 
-    await page.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }).click();
-    await expect(page.getByText("temperature-calibrated (Rung 0)")).toBeVisible();
+    await page.getByRole("radio", { name: /vanilla fine-tune/i }).click();
+    await expect(page.getByText("raw softmax (uncalibrated)")).toBeVisible();
     await expect(page.getByText("calibrated (T fit on OOF)")).toBeVisible();
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

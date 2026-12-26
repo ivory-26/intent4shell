@@ -45,14 +45,14 @@ describe("App shell", () => {
     expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
 
-    // Enter console via Open Console top-bar link -> defaults to #chat (zero mock/demo chrome)
+    // Enter console via Open Console top-bar link -> defaults to #chat (keeps privacy notice)
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#chat");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
     expect(screen.getByRole("tab", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Triage" })).toBeTruthy();
-    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
     expect(screen.queryByText("Commit")).toBeNull();
 
     // Operator tab (#triage) restores provenance footer and API status
@@ -162,21 +162,18 @@ describe("App shell", () => {
       screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
     ).toBeNull();
 
-    // Entering console (#chat) stays clean without mock banner or provenance footer
+    // Entering console (#chat) shows the mock ribbon and composer privacy notice per CONTRACTS.md
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#chat");
-    expect(
-      screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
-    ).toBeNull();
-    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
-
-    // Switching to operator tab (#triage) shows full mock banner, badge, provenance, and Demo only notice
-    fireEvent.click(screen.getByRole("tab", { name: "Triage" }));
     await waitFor(() => {
       expect(
         screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
       ).toBeTruthy();
     });
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
+
+    // Switching to operator tab (#triage) restores provenance footer as well
+    fireEvent.click(screen.getByRole("tab", { name: "Triage" }));
     expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
     expect(screen.getByText("Commit")).toBeTruthy();
     expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);

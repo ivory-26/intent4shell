@@ -336,18 +336,18 @@ describe("TriageWorkspace QA", () => {
 
     renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
-    fireEvent.click(screen.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /vanilla fine-tune/i }));
     fireEvent.click(screen.getByRole("button", { name: "tab-chat" }));
     sendPrompt(/general question/i);
     fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Safety Catch: Tuned IntentFit held a baseline Auto-Route via Gate 1/i),
+        screen.getByText(/Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1/i),
       ).toBeTruthy();
       expect(screen.getByText("Tuned (calibrated, T fit on OOF)")).toBeTruthy();
-      expect(screen.getByText("Baseline (Rung 0, temp-calibrated)")).toBeTruthy();
-      expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
+      expect(screen.getByText("Vanilla fine-tune (Rung 0, raw softmax)")).toBeTruthy();
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
   });
@@ -541,7 +541,7 @@ describe("TriageWorkspace QA", () => {
     sendPrompt(/unrecognized charge/i);
     fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() => {
-      expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
   });

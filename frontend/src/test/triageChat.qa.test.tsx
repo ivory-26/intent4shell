@@ -178,7 +178,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     expect(new Set(replies).size).toBe(4);
   });
 
-  it("renders clean full Chat without mock chrome, sample prompts, or demo notices", async () => {
+  it("shows privacy notice and mock ribbon on Chat, keeps sample prompts solely on Triage", async () => {
     vi.stubEnv("VITE_API_MODE", "mock");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
@@ -193,10 +193,12 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     renderApp("#chat");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Banking Support" })).toBeTruthy());
 
-    // Zero mock ribbons, sample prompt cards, demo/preview copy, or ML UI on #chat.
+    // Privacy notice and dev mock ribbon remain visible in mock builds per CONTRACTS.md & SECURITY_PRIVACY.md.
+    expect(screen.getByText("Demo only — do not paste real personal data.")).toBeTruthy();
+    expect(screen.getByText("Mock mode (illustrative data) — live API calls are disabled.")).toBeTruthy();
+
+    // Sample prompt cards and ML/inspector UI remain absent from #chat.
     for (const forbidden of [
-      "Mock mode (illustrative data) — live API calls are disabled.",
-      "Demo only — do not paste real personal data.",
       "IntentFit Triage Inspector",
       "3-Gate Precedence Trace",
       "Decision Signals",
@@ -204,11 +206,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
       "CUSTOMER VIEW",
       "Common questions",
       "Quick help",
-      "Transfer delay",
-      "Card kept by ATM",
-      "Account security",
-      "Unrecognized charge",
-      "General question",
+      "Guided Scenarios",
       "Auto-Route",
       "Tier Floor",
       "OOD Guardrail",
@@ -223,15 +221,24 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
       expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(1)");
     });
 
-    // Switching to Triage clears the unread badge and shows full inspector + operator mock chrome.
+    // Switching to Triage clears badge and exposes all 5 Guided Scenarios cleanly.
     fireEvent.click(screen.getByRole("tab", { name: /triage/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.queryByTestId("triage-unread-badge")).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "IntentFit Triage Inspector" })).toBeTruthy();
+    expect(screen.getByText("Guided Scenarios")).toBeTruthy();
+    for (const label of [
+      /clear transfer delay/i,
+      /typo \+ slang/i,
+      /cross-queue dual intent/i,
+      /high-risk, unsure/i,
+      /out of scope/i,
+    ]) {
+      expect(screen.getByRole("radio", { name: label })).toBeTruthy();
+    }
     expect(screen.queryByLabelText("Your message")).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
     expect(screen.getByText("Decision Signals")).toBeTruthy();
-    expect(screen.getByText(/Mock mode \(illustrative data\)/i)).toBeTruthy();
   });
 
   it("handles multi-turn sync, on-demand Compare Baseline, empty Triage CTA, and Chat error retry", async () => {
@@ -286,10 +293,10 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy(),
     );
-    fireEvent.click(screen.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /vanilla fine-tune/i }));
     await waitFor(() => {
-      expect(screen.getByText("Baseline (Rung 0, temp-calibrated)")).toBeTruthy();
-      expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
+      expect(screen.getByText("Vanilla fine-tune (Rung 0, raw softmax)")).toBeTruthy();
+      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
     });
   });
 });
