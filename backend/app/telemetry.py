@@ -41,6 +41,7 @@ _FORBIDDEN_LOG_KEYS = frozenset(
         "api_key",
         "key_hash",
         "api_key_pepper",
+        "response_cache_secret",
     }
 )
 
@@ -195,6 +196,17 @@ class MetricsRegistry:
         self.event_loop_lag_seconds = Gauge(
             "intentfit_event_loop_lag_seconds",
             "Observed asyncio event-loop scheduling lag in seconds.",
+            registry=self.registry,
+        )
+        self.response_cache_requests_total = Counter(
+            "intentfit_response_cache_requests_total",
+            "Response cache lookups by endpoint and result (hit, miss, bypass).",
+            labelnames=("endpoint", "result"),
+            registry=self.registry,
+        )
+        self.response_cache_evictions_total = Counter(
+            "intentfit_response_cache_evictions_total",
+            "Total LRU evictions performed by the response cache.",
             registry=self.registry,
         )
         self.service_ready.set(0)

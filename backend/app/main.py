@@ -25,12 +25,17 @@ from backend.app.batch import (
     run_batch,
 )
 from backend.app.clients_store import ApiClientStore
-from backend.app.config import Settings
+from backend.app.config import CONTRACT_VERSION, Settings
 from backend.app.http_cache import (
     if_none_match_matches,
     not_modified_response,
 )
 from backend.app.inference import InferenceEngine
+from backend.app.response_cache import (
+    ResponseCache,
+    resolve_cache_secret,
+    should_bypass_cache,
+)
 from backend.app.middleware import (
     InFlightLimiter,
     JsonBodyLimitMiddleware,
@@ -406,6 +411,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.rate_limiter = rate_limiter
     application.state.in_flight_limiter = in_flight_limiter
     application.state.report_store = ReportStore()
+    cache_secret, cache_secret_source = resolve_cache_secret(
+        response_cache_secret=cfg.response_cache_secret,
+        text_hash_salt=cfg.text_hash_salt,
+    )
+    response_cache = ResponseCache(
+        enabled=cfg.response_cache_enabled,
+        max_entries=cfg.response_cache_max_entries,
+        ttl_seconds=cfg.response_cache_ttl_seconds,
+        secret=cache_secret,
+        secret_source=cache_secret_source,
+    )
+    application.state.response_cache = response_cache
     application.state.settings = cfg
     application.state.logger = logger
     application.state.engine = engine
@@ -667,7 +684,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
         tags=["routing"],
     )
-    def route_single(body: RouteRequest, request: Request) -> RouteResponse | JSONResponse:
+    def route_single(
+        body: RouteRequest,
+        request: Request,
+        response: Response,
+    ) -> RouteResponse | JSONResponse:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
@@ -688,23 +709,74 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         snapshot = policy_manager.snapshot(body.model)
         assert engine.contracts is not None
         rid = get_request_id() or generate_request_id()
+        cache_ref: ResponseCache = application.state.response_cache
+        cache_key: str | None = None
+        cache_epoch: int | None = None
+        cache_result: str | None = None
+        resp: RouteResponse | None = None
 
-        t0 = time.perf_counter()
-        wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
-        inference_result = engine.predict_logits([body.text], model=body.model)
-        latency_ms = (time.perf_counter() - t0) * 1000.0
-        metrics.record_inference_call(body.model, batch_size=1, wait_s=wait_s)
+        if cache_ref.enabled:
+            if should_bypass_cache(request.headers.get("cache-control")):
+                cache_result = "bypass"
+                metrics.response_cache_requests_total.labels(
+                    endpoint="route", result="bypass"
+                ).inc()
+                response.headers["X-Cache"] = "BYPASS"
+            else:
+                runner = engine.models[body.model]
+                cache_epoch = cache_ref.epoch
+                cache_key = cache_ref.build_route_key(
+                    contract_version=CONTRACT_VERSION,
+                    model=body.model,
+                    model_version=runner.model_version,
+                    policy_version=snapshot.policy_version,
+                    runtime_mode=cfg.runtime_mode,
+                    text=body.text,
+                )
+                t_lookup = time.perf_counter()
+                cached_payload = cache_ref.get(cache_key)
+                if cached_payload is not None:
+                    hit_latency_ms = max(0.0, (time.perf_counter() - t_lookup) * 1000.0)
+                    cached_payload["request_id"] = rid
+                    cached_payload["latency_ms"] = hit_latency_ms
+                    resp = RouteResponse.model_validate(cached_payload)
+                    cache_result = "hit"
+                    metrics.response_cache_requests_total.labels(
+                        endpoint="route", result="hit"
+                    ).inc()
+                    response.headers["X-Cache"] = "HIT"
+                else:
+                    cache_result = "miss"
+                    metrics.response_cache_requests_total.labels(
+                        endpoint="route", result="miss"
+                    ).inc()
+                    response.headers["X-Cache"] = "MISS"
 
-        resp = route_logits(
-            inference_result.logits[0],
-            model=body.model,
-            request_id=rid,
-            latency_ms=latency_ms,
-            runtime_used=inference_result.runtime_used,
-            model_version=inference_result.model_version,
-            contracts=engine.contracts,
-            snapshot=snapshot,
-        )
+        if resp is None:
+            t0 = time.perf_counter()
+            wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
+            inference_result = engine.predict_logits([body.text], model=body.model)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            metrics.record_inference_call(body.model, batch_size=1, wait_s=wait_s)
+
+            resp = route_logits(
+                inference_result.logits[0],
+                model=body.model,
+                request_id=rid,
+                latency_ms=latency_ms,
+                runtime_used=inference_result.runtime_used,
+                model_version=inference_result.model_version,
+                contracts=engine.contracts,
+                snapshot=snapshot,
+            )
+            if cache_key is not None:
+                stored = resp.model_dump(mode="json")
+                stored.pop("request_id", None)
+                stored.pop("latency_ms", None)
+                evictions = cache_ref.set(cache_key, stored, expected_epoch=cache_epoch)
+                if evictions:
+                    metrics.response_cache_evictions_total.inc(evictions)
+
         principal = getattr(request.state, "principal", None)
         _record_prediction_safe(
             application,
@@ -717,15 +789,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         metrics.record_routing(body.model, resp)
         request.state.log_model = body.model
         request.state.log_action = resp.action
-        log_event(
-            logger,
-            "route.ok",
-            request_id=rid,
-            model=body.model,
-            action=resp.action,
-            risk_tier=resp.risk_tier,
-            latency_ms=round(resp.latency_ms, 3),
-        )
+        log_fields: dict[str, Any] = {
+            "model": body.model,
+            "action": resp.action,
+            "risk_tier": resp.risk_tier,
+            "latency_ms": round(resp.latency_ms, 3),
+        }
+        if cache_result is not None:
+            log_fields["cache_status"] = cache_result
+        log_event(logger, "route.ok", request_id=rid, **log_fields)
         return resp
 
     @application.post(
@@ -737,7 +809,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         },
         tags=["routing"],
     )
-    def compare_models(body: CompareRequest, request: Request) -> CompareResponse | JSONResponse:
+    def compare_models(
+        body: CompareRequest,
+        request: Request,
+        response: Response,
+    ) -> CompareResponse | JSONResponse:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
@@ -760,39 +836,105 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         baseline_rid = generate_request_id()
 
         base_snap = policy_manager.snapshot("baseline")
-        t0 = time.perf_counter()
-        base_wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
-        base_inf = engine.predict_logits([body.text], model="baseline")
-        base_ms = (time.perf_counter() - t0) * 1000.0
-        metrics.record_inference_call("baseline", batch_size=1, wait_s=base_wait_s)
-        baseline_resp = route_logits(
-            base_inf.logits[0],
-            model="baseline",
-            request_id=baseline_rid,
-            latency_ms=base_ms,
-            runtime_used=base_inf.runtime_used,
-            model_version=base_inf.model_version,
-            contracts=engine.contracts,
-            snapshot=base_snap,
-        )
-
         tuned_snap = policy_manager.snapshot("tuned")
-        t1 = time.perf_counter()
-        # Time before tuned inference begins (includes baseline call on this compare request).
-        tuned_wait_s = max(0.0, t1 - t0)
-        tuned_inf = engine.predict_logits([body.text], model="tuned")
-        tuned_ms = (time.perf_counter() - t1) * 1000.0
-        metrics.record_inference_call("tuned", batch_size=1, wait_s=tuned_wait_s)
-        tuned_resp = route_logits(
-            tuned_inf.logits[0],
-            model="tuned",
-            request_id=tuned_rid,
-            latency_ms=tuned_ms,
-            runtime_used=tuned_inf.runtime_used,
-            model_version=tuned_inf.model_version,
-            contracts=engine.contracts,
-            snapshot=tuned_snap,
-        )
+        cache_ref: ResponseCache = application.state.response_cache
+        cache_key: str | None = None
+        cache_epoch: int | None = None
+        cache_result: str | None = None
+        baseline_resp: RouteResponse | None = None
+        tuned_resp: RouteResponse | None = None
+
+        if cache_ref.enabled:
+            if should_bypass_cache(request.headers.get("cache-control")):
+                cache_result = "bypass"
+                metrics.response_cache_requests_total.labels(
+                    endpoint="compare", result="bypass"
+                ).inc()
+                response.headers["X-Cache"] = "BYPASS"
+            else:
+                base_runner = engine.models["baseline"]
+                tuned_runner = engine.models["tuned"]
+                cache_epoch = cache_ref.epoch
+                cache_key = cache_ref.build_compare_key(
+                    contract_version=CONTRACT_VERSION,
+                    baseline_model_version=base_runner.model_version,
+                    baseline_policy_version=base_snap.policy_version,
+                    tuned_model_version=tuned_runner.model_version,
+                    tuned_policy_version=tuned_snap.policy_version,
+                    runtime_mode=cfg.runtime_mode,
+                    text=body.text,
+                )
+                t_lookup = time.perf_counter()
+                cached_payload = cache_ref.get(cache_key)
+                if cached_payload is not None:
+                    lookup_ms = max(0.0, (time.perf_counter() - t_lookup) * 1000.0)
+                    base_data = dict(cached_payload["baseline"])
+                    base_data["request_id"] = baseline_rid
+                    base_data["latency_ms"] = lookup_ms
+                    tuned_data = dict(cached_payload["tuned"])
+                    tuned_data["request_id"] = tuned_rid
+                    tuned_data["latency_ms"] = lookup_ms
+                    baseline_resp = RouteResponse.model_validate(base_data)
+                    tuned_resp = RouteResponse.model_validate(tuned_data)
+                    cache_result = "hit"
+                    metrics.response_cache_requests_total.labels(
+                        endpoint="compare", result="hit"
+                    ).inc()
+                    response.headers["X-Cache"] = "HIT"
+                else:
+                    cache_result = "miss"
+                    metrics.response_cache_requests_total.labels(
+                        endpoint="compare", result="miss"
+                    ).inc()
+                    response.headers["X-Cache"] = "MISS"
+
+        if baseline_resp is None or tuned_resp is None:
+            t0 = time.perf_counter()
+            base_wait_s = max(0.0, t0 - getattr(request.state, "request_started", t0))
+            base_inf = engine.predict_logits([body.text], model="baseline")
+            base_ms = (time.perf_counter() - t0) * 1000.0
+            metrics.record_inference_call("baseline", batch_size=1, wait_s=base_wait_s)
+            baseline_resp = route_logits(
+                base_inf.logits[0],
+                model="baseline",
+                request_id=baseline_rid,
+                latency_ms=base_ms,
+                runtime_used=base_inf.runtime_used,
+                model_version=base_inf.model_version,
+                contracts=engine.contracts,
+                snapshot=base_snap,
+            )
+
+            t1 = time.perf_counter()
+            # Time before tuned inference begins (includes baseline call on this compare request).
+            tuned_wait_s = max(0.0, t1 - t0)
+            tuned_inf = engine.predict_logits([body.text], model="tuned")
+            tuned_ms = (time.perf_counter() - t1) * 1000.0
+            metrics.record_inference_call("tuned", batch_size=1, wait_s=tuned_wait_s)
+            tuned_resp = route_logits(
+                tuned_inf.logits[0],
+                model="tuned",
+                request_id=tuned_rid,
+                latency_ms=tuned_ms,
+                runtime_used=tuned_inf.runtime_used,
+                model_version=tuned_inf.model_version,
+                contracts=engine.contracts,
+                snapshot=tuned_snap,
+            )
+            if cache_key is not None:
+                base_stored = baseline_resp.model_dump(mode="json")
+                base_stored.pop("request_id", None)
+                base_stored.pop("latency_ms", None)
+                tuned_stored = tuned_resp.model_dump(mode="json")
+                tuned_stored.pop("request_id", None)
+                tuned_stored.pop("latency_ms", None)
+                evictions = cache_ref.set(
+                    cache_key,
+                    {"baseline": base_stored, "tuned": tuned_stored},
+                    expected_epoch=cache_epoch,
+                )
+                if evictions:
+                    metrics.response_cache_evictions_total.inc(evictions)
 
         # Per docs/CONTRACTS.md §3.2, persist only the tuned prediction for feedback.
         principal = getattr(request.state, "principal", None)
@@ -809,14 +951,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.state.log_model = "tuned"
         request.state.log_action = tuned_resp.action
         delta_flags = compute_delta_flags(baseline_resp, tuned_resp)
-        log_event(
-            logger,
-            "compare.ok",
-            request_id=tuned_rid,
-            delta_flags=delta_flags,
-            baseline_action=baseline_resp.action,
-            tuned_action=tuned_resp.action,
-        )
+        log_fields: dict[str, Any] = {
+            "delta_flags": delta_flags,
+            "baseline_action": baseline_resp.action,
+            "tuned_action": tuned_resp.action,
+        }
+        if cache_result is not None:
+            log_fields["cache_status"] = cache_result
+        log_event(logger, "compare.ok", request_id=tuned_rid, **log_fields)
         return CompareResponse(
             baseline=baseline_resp,
             tuned=tuned_resp,
@@ -1050,9 +1192,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Authorization",
             "X-API-Key",
             "X-Admin-Token",
+            "Cache-Control",
             "If-None-Match",
         ],
-        expose_headers=["X-Request-ID", "Retry-After", "ETag"],
+        expose_headers=["X-Request-ID", "Retry-After", "X-Cache", "ETag"],
     )
 
     return application
