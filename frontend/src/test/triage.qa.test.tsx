@@ -208,9 +208,9 @@ function renderWorkspace() {
 }
 
 function sendPrompt(label: RegExp) {
-  const quickHelp = screen.queryByRole("button", { name: "Quick help" });
-  if (quickHelp) fireEvent.click(quickHelp);
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  const input = screen.getByLabelText("Your message");
+  fireEvent.change(input, { target: { value: `Customer message: ${label.source}` } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
 }
 
 describe("TriageWorkspace QA", () => {

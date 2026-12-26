@@ -45,17 +45,22 @@ describe("App shell", () => {
     expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
 
-    // Enter console via Open Console top-bar link -> defaults to #chat
+    // Enter console via Open Console top-bar link -> defaults to #chat (zero mock/demo chrome)
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#chat");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
     expect(screen.getByRole("tab", { name: "Chat" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Triage" })).toBeTruthy();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+    expect(screen.queryByText("Commit")).toBeNull();
+
+    // Operator tab (#triage) restores provenance footer and API status
+    fireEvent.click(screen.getByRole("tab", { name: "Triage" }));
+    expect(window.location.hash).toBe("#triage");
     expect(screen.getByText("Commit")).toBeTruthy();
     expect(screen.getByText("Artifact")).toBeTruthy();
-    // Expect exact count: 1 directly below Chat composer + 1 in console footer
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
     });
@@ -157,8 +162,16 @@ describe("App shell", () => {
       screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
     ).toBeNull();
 
-    // Entering console shows full mock banner, badge, provenance, and Demo only notice
+    // Entering console (#chat) stays clean without mock banner or provenance footer
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
+    expect(window.location.hash).toBe("#chat");
+    expect(
+      screen.queryByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
+    ).toBeNull();
+    expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
+
+    // Switching to operator tab (#triage) shows full mock banner, badge, provenance, and Demo only notice
+    fireEvent.click(screen.getByRole("tab", { name: "Triage" }));
     await waitFor(() => {
       expect(
         screen.getByText(/Mock mode \(illustrative data\) — live API calls are disabled/i),
@@ -166,8 +179,7 @@ describe("App shell", () => {
     });
     expect(screen.getByText("Mock (Illustrative)")).toBeTruthy();
     expect(screen.getByText("Commit")).toBeTruthy();
-    // Expect exact count: 1 directly below Triage input + 1 in console footer
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
   });
 
   it("shows degraded badge when healthz reports degraded", async () => {

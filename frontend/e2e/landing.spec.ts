@@ -48,13 +48,17 @@ test.describe("Landing & Overview page", () => {
     await page.getByRole("button", { name: /switch to light mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Open Console -> #chat (console shell restores privacy notice, Commit/Artifact, API badge), then IntentFit -> #overview
+    // Open Console -> #chat (clean customer view without operator footer/demo chrome)
     await page.getByRole("link", { name: /open console/i }).click();
     await expect(page).toHaveURL(/#chat$/);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: /primary views/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveCount(0);
-    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(2);
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(0);
+
+    // Operator tab (#triage) restores privacy notice, Commit, and Artifact provenance
+    await page.getByRole("tab", { name: "Triage" }).click();
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(1);
     await expect(page.getByText("Commit")).toBeVisible();
     await expect(page.getByText("Artifact")).toBeVisible();
 

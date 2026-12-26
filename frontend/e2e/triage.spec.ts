@@ -84,12 +84,17 @@ test.describe("Separate Chat and Triage tabs", () => {
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Banking Support" })).toBeVisible();
     await expect(page.getByText("IntentFit Triage Inspector")).toHaveCount(0);
+    await expect(page.getByText(/Mock mode \(illustrative data\)/i)).toHaveCount(0);
+    await expect(page.getByText(/Demo only — do not paste real personal data/i)).toHaveCount(0);
+    await expect(page.getByText("Common questions")).toHaveCount(0);
 
-    await page.getByRole("button", { name: /transfer delay/i }).click();
+    const composer = page.getByLabel("Your message");
+    await composer.fill("I sent £200 yesterday and my sister still has not received it.");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("triage-unread-badge")).toHaveText("(1)");
 
-    await page.getByRole("button", { name: "Quick help" }).click();
-    await page.getByRole("button", { name: /general question/i }).click();
+    await composer.fill("Can you recommend a pizza place and the weather tomorrow?");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("triage-unread-badge")).toHaveText("(2)");
 
     await page.getByRole("tab", { name: /triage/i }).click();
@@ -127,7 +132,8 @@ test.describe("Separate Chat and Triage tabs", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect(page.locator("h1")).toHaveCount(1);
 
-    await page.getByRole("button", { name: /transfer delay/i }).click();
+    await page.getByLabel("Your message").fill("I sent £200 yesterday and it has not arrived.");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("triage-unread-badge")).toHaveText("(1)");
     await page.getByRole("tab", { name: /triage/i }).click();
     await expect(page.getByText("Decision Signals")).toBeVisible();
@@ -154,7 +160,8 @@ test.describe("Separate Chat and Triage tabs", () => {
     const chatOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(chatOverflow).toBe(false);
 
-    await page.getByRole("button", { name: /transfer delay/i }).click();
+    await page.getByLabel("Your message").fill("I sent £200 yesterday and it has not arrived.");
+    await page.getByRole("button", { name: "Send" }).click();
     await page.getByRole("tab", { name: /triage/i }).click();
     await expect(page.getByText("Decision Signals")).toBeVisible();
 

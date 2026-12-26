@@ -58,7 +58,11 @@ const QUEUE_MAP: QueueMap = {
   ],
   intent_to_queue: {
     transfer_not_received_by_recipient: "transfers_delays",
+    pending_transfer: "transfers_delays",
+    transfer_timing: "transfers_delays",
     card_swallowed: "atm_cash",
+    card_not_working: "atm_cash",
+    declined_card_payment: "atm_cash",
     lost_or_stolen_card: "fraud_card_security",
   },
 };
@@ -148,6 +152,12 @@ function renderApp(hash = "#chat") {
   );
 }
 
+function sendChatMessage(text: string) {
+  const composer = screen.getByLabelText("Your message");
+  fireEvent.change(composer, { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
 describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -155,7 +165,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     window.location.hash = "";
   });
 
-  it("keeps customer replies strictly free of ML and routing terminology", () => {
+  it("keeps customer replies strictly free of ML, routing, and preview jargon", () => {
     const replies = [
       buildCustomerSupportReply(AUTO_RESPONSE, QUEUE_MAP),
       buildCustomerSupportReply(ASSIST_RESPONSE, QUEUE_MAP),
@@ -163,33 +173,42 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
       buildCustomerSupportReply(null, QUEUE_MAP),
     ];
     for (const reply of replies) {
-      expect(reply).not.toMatch(/logit|energy|entropy|softmax|calibrated|temperature|triage|gate/i);
+      expect(reply).not.toMatch(/logit|energy|entropy|softmax|calibrated|temperature|triage|gate|preview|demo/i);
     }
     expect(new Set(replies).size).toBe(4);
   });
 
-  it("isolates Chat from ML/inspector UI, increments Triage unread badge, and clears on visit", async () => {
-    vi.stubEnv("VITE_API_MODE", "live");
+  it("renders clean full Chat without mock chrome, sample prompts, or demo notices", async () => {
+    vi.stubEnv("VITE_API_MODE", "mock");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.1.0" });
-      if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
+      if (url.includes("routing_policy.json")) return jsonResponse(POLICY_FIXTURE.policy);
       if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
-      if (url.includes("/v1/route")) return jsonResponse(AUTO_RESPONSE);
+      if (url.includes("route_response.sample.json")) return jsonResponse(AUTO_RESPONSE);
       return jsonResponse({});
     });
 
     renderApp("#chat");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Banking Support" })).toBeTruthy());
 
-    // Zero inspector / developer UI may appear on the standalone Chat tab.
+    // Zero mock ribbons, sample prompt cards, demo/preview copy, or ML UI on #chat.
     for (const forbidden of [
+      "Mock mode (illustrative data) — live API calls are disabled.",
+      "Demo only — do not paste real personal data.",
       "IntentFit Triage Inspector",
       "3-Gate Precedence Trace",
       "Decision Signals",
       "Compare Baseline",
       "CUSTOMER VIEW",
+      "Common questions",
+      "Quick help",
+      "Transfer delay",
+      "Card kept by ATM",
+      "Account security",
+      "Unrecognized charge",
+      "General question",
       "Auto-Route",
       "Tier Floor",
       "OOD Guardrail",
@@ -197,15 +216,14 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
       expect(screen.queryByText(forbidden)).toBeNull();
     }
 
-    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "My transfer is delayed" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    sendChatMessage("My transfer is delayed");
 
     await waitFor(() => {
       expect(screen.getByText(/routed your request directly to our Transfers & Delays team/i)).toBeTruthy();
       expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(1)");
     });
 
-    // Switching to Triage clears the unread badge and shows full inspector with zero chat composer.
+    // Switching to Triage clears the unread badge and shows full inspector + operator mock chrome.
     fireEvent.click(screen.getByRole("tab", { name: /triage/i }));
     expect(window.location.hash).toBe("#triage");
     expect(screen.queryByTestId("triage-unread-badge")).toBeNull();
@@ -213,6 +231,7 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     expect(screen.queryByLabelText("Your message")).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
     expect(screen.getByText("Decision Signals")).toBeTruthy();
+    expect(screen.getByText(/Mock mode \(illustrative data\)/i)).toBeTruthy();
   });
 
   it("handles multi-turn sync, on-demand Compare Baseline, empty Triage CTA, and Chat error retry", async () => {
@@ -244,12 +263,11 @@ describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to Chat" }));
     expect(window.location.hash).toBe("#chat");
 
-    // Send 2 quick-help prompts on Chat.
-    fireEvent.click(screen.getByRole("button", { name: /transfer delay/i }));
+    // Send 2 typed messages on Chat directly via composer.
+    sendChatMessage("My transfer to my sister still has not arrived");
     await waitFor(() => expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(1)"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Quick help" }));
-    fireEvent.click(screen.getByRole("button", { name: /card kept by atm/i }));
+    sendChatMessage("The ATM swallowed my debit card");
     await waitFor(() => expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(2)"));
 
     // Simulate a failed Turn 3 and retry cleanly.
