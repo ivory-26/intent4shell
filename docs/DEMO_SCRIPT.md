@@ -42,9 +42,10 @@ Presenter notes:
   Never compare the two under the same unqualified "confidence %".
 - **Preset 01 is `AGENT_ASSIST` live, not `AUTO_ROUTE`:** the preset chip's static lesson tag
   reads "Auto-Route", but on the live `v1.0-freeze` deployment (Modal, tag commit `f7dcaf94`) it
-  returns `AGENT_ASSIST` because calibrated entropy is ≈0.32, just above the MEDIUM tier
-  `auto_max_entropy` gate 0.30 (`policy/routing_policy.tuned.json`). Narrate it as an example of
-  the tier gate; do not claim `AUTO_ROUTE` and do not relabel the frozen UI.
+  returns `AGENT_ASSIST` because `signals.entropy_norm` is 0.316, just above the MEDIUM tier
+  `auto_max_entropy` gate 0.30 (`policy/routing_policy.tuned.json`); the preset 01 row in the
+  table above records the live-check request and response. Narrate it as an example of the tier
+  gate; do not claim `AUTO_ROUTE` and do not relabel the frozen UI.
 - Quote only measured signals. If a preset behaves differently, say what happened and why it is
   still a valid example of the mechanism (or switch to the verified alternate in `presets.ts`).
 - **Judge types their own message:** if it fails, respond "That's a miss — likely [failure
