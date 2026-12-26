@@ -19,7 +19,7 @@ or invalid raw summary skips a mode (reason in environment_notes); "thresholds_f
 are kept and noted; zero usable modes -> exit 1. Gates per mode: healthz feedback_storage ==
 "disabled" and otel_enabled == false, else exit 1; runtime = active_precision. Stage fields:
 p50/p90/p95/p99_ms rounded 2 dp; rps = requests/duration_s rounded 3 dp; error_rate and
-http_req_failed (raw http_req_failed_rate) clamped to [0,1] and rounded 6 dp; status_counts ints;
+http_req_failed (raw http_req_failed_rate) rounded 6 dp, values above 1 rejected as corrupted; status_counts ints;
 peak_rss_mb = max(vmrss_kb)/1024 rounded 1 dp over samples with k6_start_epoch_ms +
 start_offset_s*1000 <= epoch_ms <= k6_start_epoch_ms + (start_offset_s + duration_s + gap_s)*1000.
 Missing, null or negative stats exit 1. --allow-missing-rss writes 0 for an empty window, forces

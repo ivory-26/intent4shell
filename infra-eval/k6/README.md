@@ -228,7 +228,7 @@ python infra-eval/k6/merge_k6.py --check FILE [--schema PATH]
   modes exits 1. All kept modes must share the same k6 plan and script version.
 - `rps = requests / duration_s` per stage, rounded to 3 decimals. Percentiles are rounded to
   2 decimals; `error_rate` and `http_req_failed` (from the raw `http_req_failed_rate`) are
-  clamped to `[0, 1]` and rounded to 6 decimals. Missing or non-numeric required stats exit
+  rounded to 6 decimals; a rate above 1 is rejected as a corrupted raw summary. Missing or non-numeric required stats exit
   1; values are never invented.
 - `peak_rss_mb` is the maximum `vmrss_kb` divided by 1024 (rounded to 1 decimal) over samples
   inside the stage window: `k6_start_epoch_ms + start_offset_s*1000 <= epoch_ms <=
@@ -297,7 +297,7 @@ Procedure:
 4. Outputs in the run directory: `healthz.json`, `cold.json` (only when the cold phase
    ran), `k6_raw_summary.json`, `meta.json` (format `intent4shell-modal-sanity-run/1`), and
    `modal_sanity_summary.json` (format `intent4shell-modal-sanity/1`, provenance
-   `measured` with target `modal`; `illustrative` with target `local_mock` for `--allow-http`,
+   `measured` with target `modal`; `illustrative` with target `local_mock` for an `http://` URL with `--allow-http`,
    or when the warm phase failed).
 
 Rules:
@@ -338,7 +338,10 @@ Rules:
 - `status_counts` lists observed codes and omits zero entries except `200`, which is always
   present. A `429` or `503` means the backend shed load. Rate limiting is off in the bench
   override (`RATE_LIMIT_ENABLED=false`), but the in-flight limit (`MAX_IN_FLIGHT_REQUESTS`,
-  default 32) still applies.
+  default 32) still applies. At 50x (100 VUs) most requests can exceed it and return `503`,
+  so that stage then measures load shedding as much as inference; read its RPS and
+  percentiles together with `status_counts`. Whether to raise the limit for benchmarks is an
+  open decision (issue #25).
 - `peak_rss_mb` is the maximum VmRSS of container PID 1 (uvicorn) sampled about once per
   second inside the stage window. It is not cgroup memory and excludes page cache.
 - `hardware` describes the host. The container is bounded by the Docker Desktop VM and the
@@ -360,6 +363,10 @@ Rules:
   image (never deployed). `/healthz` reports `runtime_mode` `auto` and `active_precision`
   `pytorch`. Treat it as a parity and speed reference on the same host, not a production
   runtime.
+- The release runtime selected in issue #6 is ONNX FP32, but the frozen `k6_summary` schema
+  only has the `pytorch_fp32`, `onnx_int8` and `onnx_int8_microbatch` modes. None of them is
+  the shipped runtime, so a measured file does not by itself report the shipped runtime's
+  latency. This is an open decision (issue #25).
 - Capacity projections use measured RPS with the EVALUATION §10 formulas and stay labelled
   projected. The merge writes no `capacity` block because the escalation rate must come
   from `eval_summary.json`.
