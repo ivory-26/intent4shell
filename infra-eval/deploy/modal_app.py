@@ -41,7 +41,14 @@ from urllib.parse import urlsplit
 
 import modal
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+def resolve_repo_root(module_file: str | Path) -> Path:
+    """Repo root two levels above ``infra-eval/deploy/``; inside the container the module
+    sits at ``/root/modal_app.py`` (too shallow), where local paths are unused anyway."""
+    here = Path(module_file).resolve()
+    return here.parents[2] if len(here.parents) > 2 else here.parent
+
+
+REPO_ROOT = resolve_repo_root(__file__)
 
 APP_NAME = (os.environ.get("MODAL_APP_NAME") or "").strip() or "intentfit"
 

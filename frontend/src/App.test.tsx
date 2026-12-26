@@ -78,18 +78,27 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Evidence & Scale" }));
     expect(window.location.hash).toBe("#evidence");
-    expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole("heading", { level: 1, name: "Evidence & Scale" }),
+        ).toBeTruthy();
+      },
+      { timeout: 10000 },
+    );
 
     // Non-tab hashes (such as the skip link #main-content) must preserve active tab.
     act(() => {
       window.location.hash = "#main-content";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(screen.getByText("Scheduled for Issue #18")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Evidence & Scale" }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("tab", { name: "Evidence & Scale" }).getAttribute("aria-selected"),
     ).toBe("true");
-  });
+  }, 15_000);
 
   it("supports arrow-key, Home, and End tab navigation with roving tabIndex", async () => {
     window.location.hash = "#triage";

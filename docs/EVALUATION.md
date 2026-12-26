@@ -1,8 +1,13 @@
 # Evaluation Protocol
 
-Status: protocol locked 2026-12-24. **All result cells are PENDING** until the pipeline emits
-`artifacts/reports/*.json`; copy numbers from those files only. Formulas and conventions below
-are the single source of truth for `ml/`, `backend/app/router.py`,
+Status: protocol locked 2026-12-24. Pre-freeze measured diagnostics from the `v1.0-freeze`
+Release (selection-only `val` and `train_fit` OOF) are filled where a report JSON exists
+(`reports/*.json`, `models/*/active_model.json`, `policy/routing_policy.*.json`). **Test-split
+results stay PENDING** — pending the single sealed test pass (post-freeze addendum,
+`eval_summary.json`). k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages,
+`onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32
+latency and the full 3-mode run are not measured. Copy numbers from those files only. Formulas
+and conventions below are the single source of truth for `ml/`, `backend/app/router.py`,
 `frontend/src/lib/policyMath.ts`, and the docs.
 
 ## 1. Splits (from BANKING77 train only; test sealed)
@@ -241,13 +246,19 @@ Tooling and commands: [`infra-eval/k6/README.md`](../infra-eval/k6/README.md).
 
 | Target | Criterion | Result |
 |---|---|---|
-| Calibration | tuned calibrated ECE < 0.5 × tuned raw ECE (CI evidence) | PENDING |
-| Expected cost | tuned policy reduces expected cost vs Rung 0 with 95% CI lower bound > 0 | PENDING |
-| HIGH-tier safety | HIGH-tier auto-route precision ≥ 99% at reported coverage (or state coverage needed) | PENDING |
-| Macro-F1 | tuned − baseline CI reported; claim gain only if CI excludes 0 or McNemar significant | PENDING |
-| INT8 parity | ΔMacro-F1 ≤ 0.005 and ΔECE ≤ 0.015 on val; otherwise FP32 fallback | PENDING |
-| Latency | p95 ≤ 250 ms warm at target local load on demo hardware | PENDING |
-| OOS | AUROC/FPR@95%TPR reported on synthetic probe, honestly labelled directional | PENDING |
+| Calibration | tuned calibrated ECE < 0.5 × tuned raw ECE (CI evidence) | PENDING — pending the single sealed test pass (post-freeze addendum) |
+| Expected cost | tuned policy reduces expected cost vs Rung 0 with 95% CI lower bound > 0 | PENDING — pending the single sealed test pass (post-freeze addendum) |
+| HIGH-tier safety | HIGH-tier auto-route precision ≥ 99% at reported coverage (or state coverage needed) | PENDING — pending the single sealed test pass (post-freeze addendum) |
+| Macro-F1 | tuned − baseline CI reported; claim gain only if CI excludes 0 or McNemar significant | PENDING — pending the single sealed test pass (post-freeze addendum) |
+| INT8 parity | ΔMacro-F1 ≤ 0.005 and ΔECE ≤ 0.015 on val; otherwise FP32 fallback | **PASS on `val` (measured)** — baseline: ΔMacro-F1 −0.0035, ΔECE +0.0065; tuned: ΔMacro-F1 +0.0037, ΔECE −0.0051 (`models/*/active_model.json`, `gate_split: val`, n=1,000; ΔMacro-F1 = FP32 − INT8, ΔECE = INT8 − FP32). `parity_gate.passed: true` for both; `selected_runtime` stays `onnx_fp32` for both per the [Issue #6 maintainer decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034) (INT8 not served). |
+| Latency | p95 ≤ 250 ms warm at target local load on demo hardware | **PENDING** — only a preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured. Issue #66 is closed with these scope limits; this is not the full 3-mode 30/60/60 run originally planned. Probe results (`k6_summary.json`, `git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), p95 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. |
+| OOS | AUROC/FPR@95%TPR reported on synthetic probe, honestly labelled directional | PENDING — pending post-freeze `probe_eval` scoring (`eval_summary.json` addendum; not in the `v1.0-freeze` Release) |
+
+Pre-freeze diagnostic note (not a pass/fail substitute): on `train_fit` OOF
+(`policy/routing_policy.tuned.json`, measured), tuned predicted-HIGH auto-route precision is
+0.9689 at 0.8915 coverage (baseline: 0.9034 at 0.7147; `policy/routing_policy.baseline.json`) —
+below the 99% target in this OOF diagnostic. The pre-registered pass/fail result remains
+PENDING — pending the single sealed test pass (post-freeze addendum).
 
 Report pass/fail/near-miss honestly in `eval_summary.json` and [MODEL_CARD.md](MODEL_CARD.md).
 

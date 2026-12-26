@@ -26,6 +26,10 @@ from backend.app.batch import (
 )
 from backend.app.clients_store import ApiClientStore
 from backend.app.config import Settings
+from backend.app.http_cache import (
+    if_none_match_matches,
+    not_modified_response,
+)
 from backend.app.inference import InferenceEngine
 from backend.app.rbac import has_permission, resolve_route_permission
 from backend.app.router import PolicyManager, compute_delta_flags, route_logits, verify_admin_token
@@ -666,7 +670,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @application.get("/healthz", response_model=HealthResponse, tags=["health"])
-    def healthz() -> HealthResponse:
+    def healthz(response: Response) -> HealthResponse:
+        response.headers["Cache-Control"] = "no-store"
         return HealthResponse.model_validate(engine.health_metadata())
 
     @application.get(
@@ -675,17 +680,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={503: {"model": ErrorEnvelope}},
         tags=["health"],
     )
-    def readyz() -> ReadyResponse | JSONResponse:
+    def readyz(response: Response) -> ReadyResponse | JSONResponse:
         reasons: list[str] = list(application.state.readiness_reasons)
         if not application.state.ready or not engine.warm:
             if not reasons:
                 reasons = ["models_not_warm"]
-            return _error_response(
+            err_resp = _error_response(
                 status_code=503,
                 code="NOT_READY",
                 message="Service is not ready.",
                 details={"reasons": reasons},
             )
+            err_resp.headers["Cache-Control"] = "no-store"
+            return err_resp
         checks = {
             "contracts": engine.contracts is not None,
             "models_warm": engine.warm,
@@ -694,6 +701,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "feedback_storage": cfg.feedback_storage,
             "storage_ready": bool(application.state.storage_ready),
         }
+        response.headers["Cache-Control"] = "no-store"
         return ReadyResponse(status="ready", checks=checks)
 
     @application.post(
@@ -1024,7 +1032,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.get(
         "/v1/reports/{name}",
-        responses={404: {"model": ErrorEnvelope}},
+        responses={
+            304: {"description": "Not Modified"},
+            404: {"model": ErrorEnvelope},
+        },
         tags=["reports"],
     )
     def get_report(name: str, request: Request) -> Response:
@@ -1036,20 +1047,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 code="NOT_FOUND",
                 message="Report not found.",
             )
-        accept_encoding = request.headers.get("accept-encoding", "")
-        if _accepts_gzip(accept_encoding):
+        cache_control = f"public, max-age={cfg.report_cache_max_age_seconds}"
+        use_gzip = _accepts_gzip(request.headers.get("accept-encoding", ""))
+        etag = cached.gzip_etag if use_gzip else cached.raw_etag
+        if if_none_match_matches(request.headers.get("if-none-match"), etag):
+            return not_modified_response(
+                etag=etag,
+                cache_control=cache_control,
+                vary="Accept-Encoding",
+            )
+        if use_gzip:
             return Response(
                 content=cached.gzip_bytes,
                 media_type="application/json",
                 headers={
                     "Content-Encoding": "gzip",
                     "Vary": "Accept-Encoding",
+                    "ETag": etag,
+                    "Cache-Control": cache_control,
                 },
             )
         return Response(
             content=cached.raw_bytes,
             media_type="application/json",
-            headers={"Vary": "Accept-Encoding"},
+            headers={
+                "Vary": "Accept-Encoding",
+                "ETag": etag,
+                "Cache-Control": cache_control,
+            },
         )
 
     @application.get("/metrics", tags=["observability"])
@@ -1071,8 +1096,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Authorization",
             "X-API-Key",
             "X-Admin-Token",
+            "If-None-Match",
         ],
-        expose_headers=["X-Request-ID", "Retry-After"],
+        expose_headers=["X-Request-ID", "Retry-After", "ETag"],
     )
 
     return application

@@ -8,10 +8,10 @@ Git LFS pointer rejection, and optional layout / strict-completeness checks.
 
 Importable interface::
 
-    verify(root, manifest=None, *, layout=False, strict=False) -> list[str]
+    verify(root, manifest=None, *, layout=False, strict=False, require_postfreeze=False)
 
 CLI: ``python infra-eval/deploy/verify_artifacts.py [--root DIR] [--manifest PATH]
-[--layout] [--strict] [--quiet]``. Exit codes: 0 ok, 1 verification failure,
+[--layout] [--strict] [--require-postfreeze] [--quiet]``. Exit codes: 0 ok, 1 verification failure,
 2 usage error or missing manifest.
 """
 
@@ -38,15 +38,16 @@ TOKENIZER_FILES = (
     "tokenizer_config.json",
     "special_tokens_map.json",
 )
-# Copied (not imported) from ml/src/bundle_manifest.py POSTFREEZE_REQUIRED_REPORTS,
-# the required inventory for the release MANIFEST.sha256; docs/CONTRACTS.md section 6
-# lists the same reports plus optional ones.
+# Reports required in the base v1.0-freeze release (#25 decision, issue comment
+# 8085973026). Derived from ml/src/bundle_manifest.py POSTFREEZE_REQUIRED_REPORTS minus
+# eval_summary.json: that report (like k6_summary.json) only exists after the tag and
+# ships in the reports-addendum asset, so it is required only with --require-postfreeze.
 REQUIRED_REPORTS = (
     "reports/ablation_table.json",
-    "reports/eval_summary.json",
     "reports/validation_logits.json",
     "reports/validation_logits.json.gz",
 )
+POSTFREEZE_REPORTS = ("reports/eval_summary.json",)
 LAYOUT_FILES = (
     *(
         rel
@@ -170,13 +171,14 @@ def _parse_manifest(manifest_path: Path) -> list[tuple[str, str]]:
     return entries
 
 
-def _check_layout(root: Path, verified: list[str]) -> None:
+def _check_layout(root: Path, verified: list[str], *, require_postfreeze: bool = False) -> None:
     for name in LAYOUT_DIRS:
         directory = root / name
         if directory.is_symlink() or not directory.is_dir():
             raise ArtifactVerificationError(f"Layout requires directory: {name}/")
     verified_set = set(verified)
-    for rel in LAYOUT_FILES:
+    required = (*LAYOUT_FILES, *POSTFREEZE_REPORTS) if require_postfreeze else LAYOUT_FILES
+    for rel in required:
         if rel not in verified_set:
             raise ArtifactVerificationError(f"Layout requires manifest entry: {rel}")
         _safe_rel_file(root, rel)
@@ -224,6 +226,7 @@ def verify(
     *,
     layout: bool = False,
     strict: bool = False,
+    require_postfreeze: bool = False,
 ) -> list[str]:
     """Verify ``root`` against ``manifest`` and return verified relative POSIX paths.
 
@@ -232,6 +235,8 @@ def verify(
         manifest: manifest path; defaults to ``<root>/MANIFEST.sha256``.
         layout: also require the documented deployable layout and its manifest entries.
         strict: also fail on any regular file under root not listed in the manifest.
+        require_postfreeze: with ``layout``, also require the post-tag reports
+            (``reports/eval_summary.json``) that ship in the reports addendum.
 
     Raises:
         ManifestNotFoundError: the manifest does not exist.
@@ -257,8 +262,10 @@ def verify(
             )
         verified.append(rel)
 
+    if require_postfreeze and not layout:
+        raise ArtifactVerificationError("--require-postfreeze needs --layout")
     if layout:
-        _check_layout(root_resolved, verified)
+        _check_layout(root_resolved, verified, require_postfreeze=require_postfreeze)
     if strict:
         _check_strict(root_resolved, verified)
     return verified
@@ -283,12 +290,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "--layout",
         action="store_true",
         help="Require the documented deployable layout (models, tokenizer files, policies, "
-        "required reports) and its manifest entries.",
+        "base release reports) and its manifest entries.",
     )
     parser.add_argument(
         "--strict",
         action="store_true",
         help="Fail if any regular file under --root is not listed in the manifest.",
+    )
+    parser.add_argument(
+        "--require-postfreeze",
+        action="store_true",
+        help="With --layout, also require post-tag reports (reports/eval_summary.json) "
+        "that ship in the reports addendum.",
     )
     parser.add_argument("--quiet", action="store_true", help="Suppress the success message.")
     return parser
@@ -303,6 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             manifest,
             layout=args.layout,
             strict=args.strict,
+            require_postfreeze=args.require_postfreeze,
         )
     except ManifestNotFoundError as exc:
         print(f"verify_artifacts: FAIL: {exc}", file=sys.stderr)
