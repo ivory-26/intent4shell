@@ -171,7 +171,7 @@ jobs:
 
   infra-eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -183,11 +183,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install pytest
+      - name: Cache pip
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-infra-${{ hashFiles('backend/requirements*.txt', 'infra-eval/deploy/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-infra-
+
+      # Backend deps let the integration tests start a local stub backend;
+      # the pinned Modal SDK (no credentials) lets the wrapper unit tests import it.
+      - name: Install test dependencies
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check \
+            -r backend/requirements.prod.txt -r backend/requirements.dev.txt \
+            -r infra-eval/deploy/requirements.txt
 
       - name: Test infra-eval k6 tools
         shell: bash
@@ -198,6 +210,22 @@ jobs:
             exit 0
           fi
           python -m pytest infra-eval/k6/tests -q
+
+      - name: Test deploy, preflight and smoke tooling
+        env:
+          PYTHON: python
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest infra-eval/tests -q
+
+      - name: Shellcheck infra-eval scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          shellcheck -s bash infra-eval/preflight.sh infra-eval/restart_persistence.sh \
+            infra-eval/deploy/upload_artifacts.sh infra-eval/deploy/fetch_artifacts.sh \
+            infra-eval/deploy/package_artifacts.sh
 
       - name: Check k6 summary contract mock
         shell: bash
