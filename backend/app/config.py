@@ -83,6 +83,10 @@ class Settings(BaseModel):
     admin_token: str | None = None
     auth_enabled: bool = False
     api_key_pepper: str | None = None
+    response_cache_enabled: bool = False
+    response_cache_max_entries: int = Field(default=1024, ge=1, le=100_000)
+    response_cache_ttl_seconds: float = Field(default=300.0, gt=0.0, le=86400.0)
+    response_cache_secret: str | None = None
     commit_sha: str = "dev"
     base_model: str = "distilbert/distilbert-base-uncased"
     dataset: str = "PolyAI/banking77"
@@ -101,7 +105,13 @@ class Settings(BaseModel):
             return value.strip().upper()
         raise ValueError("SQLITE_JOURNAL_MODE must be 'DELETE' or 'WAL'")
 
-    @field_validator("admin_token", "text_hash_salt", "api_key_pepper", mode="before")
+    @field_validator(
+        "admin_token",
+        "text_hash_salt",
+        "api_key_pepper",
+        "response_cache_secret",
+        mode="before",
+    )
     @classmethod
     def _normalize_optional_secret(cls, value: object) -> str | None:
         if value is None:
@@ -129,6 +139,7 @@ class Settings(BaseModel):
             ("RATE_LIMIT_ENABLED", "rate_limit_enabled"),
             ("TRUST_PROXY_HEADERS", "trust_proxy_headers"),
             ("AUTH_ENABLED", "auth_enabled"),
+            ("RESPONSE_CACHE_ENABLED", "response_cache_enabled"),
             ("OTEL_ENABLED", "otel_enabled"),
             ("DOCS_ENABLED", "docs_enabled"),
         )
@@ -143,6 +154,7 @@ class Settings(BaseModel):
             ("CORS_ORIGINS", "cors_origins"),
             ("ADMIN_TOKEN", "admin_token"),
             ("API_KEY_PEPPER", "api_key_pepper"),
+            ("RESPONSE_CACHE_SECRET", "response_cache_secret"),
             ("TEXT_HASH_SALT", "text_hash_salt"),
             ("COMMIT_SHA", "commit_sha"),
             ("BASE_MODEL_ID", "base_model"),
@@ -173,6 +185,7 @@ class Settings(BaseModel):
             ("RATE_LIMIT_PER_IP_BURST", "rate_limit_per_ip_burst"),
             ("RATE_LIMIT_GLOBAL_BURST", "rate_limit_global_burst"),
             ("MAX_IN_FLIGHT_REQUESTS", "max_in_flight_requests"),
+            ("RESPONSE_CACHE_MAX_ENTRIES", "response_cache_max_entries"),
         )
         for env_key, field_name in int_fields:
             if env_key in src and src[env_key].strip() != "":
@@ -184,6 +197,7 @@ class Settings(BaseModel):
         float_fields = (
             ("RATE_LIMIT_PER_IP_RPS", "rate_limit_per_ip_rps"),
             ("RATE_LIMIT_GLOBAL_RPS", "rate_limit_global_rps"),
+            ("RESPONSE_CACHE_TTL_SECONDS", "response_cache_ttl_seconds"),
         )
         for env_key, field_name in float_fields:
             if env_key in src and src[env_key].strip() != "":
