@@ -22,6 +22,7 @@ measured, projected or illustrative. Times are IST. Cells that need a human are 
 | GO / NO-GO at 09:15 | Not recorded. The freeze tag was cut at 12:23, after the planned 09:15 check |
 | Modal flipped back to `min_containers=0` at (IST) | Never flipped to 1; deployed with `MODAL_MIN_CONTAINERS=0` (#20, #25 comment 8087364484) |
 | Local stack stopped at (IST) | Stop time not recorded. `docker compose ps` empty at 14:05; at 14:47 `curl` to `:8000` and `:3000` refused (exit 7) and the Docker daemon was not running |
+| Modal zero active containers confirmed at (IST) | 14:56:10 (`modal container list --json` = `[]`); last live request 14:49:32, `shutdown.complete` 14:55:20; `min_containers=0` deployment v3 (12:44 IST) was not redeployed |
 
 ## 2. What was demoed
 
@@ -41,9 +42,10 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 | Time (IST) | Symptom | Action taken | Minutes affected | Resolved (yes/no) | Follow-up issue |
 |---|---|---|---|---|---|
 | 26 Dec, before 12:43 | Modal container crash loop on deploy | Wrapper fix in `infra-eval/deploy/modal_app.py` (#80, merged as `bc41f59`); backend, contracts and artifacts stay the tag's | Not measured | yes | #80 |
-| 26 Dec | Preset 01 "Clear transfer delay" badged Auto-Route; live model returns AGENT_ASSIST (entropy 0.32 > 0.30) | Code frozen; docs and demo script describe the live behaviour | n/a | Documented, not changed | #25 tracker (P3 finding) |
+| 26 Dec | Preset 01 "Clear transfer delay" badged Auto-Route; live model returns AGENT_ASSIST (entropy 0.32 > 0.30) | Code frozen; docs and demo script describe the live behaviour (documented, not changed) | n/a | yes | #25 tracker (P3 finding) |
 | 26 Dec, 14:17-14:27 | Vercel project linked to GitHub after the freeze; `main` auto-deployed to production (`4a6acf3`, then `6dd63fc` with post-freeze frontend PR #79, bundle `index-D3mpbem8.js`) | With owner approval: promoted the frozen-tag deployment `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` (from `f7dcaf9`) back to production and removed the GitHub link from the Vercel project. Verified bundle `index-W8bZjhLH.js`, `verify-deploy.sh --expect-live` 44/44 PASS, `check_live_sha.py` PASS at 14:26. Modal not redeployed | ~10 (not measured precisely) | yes | #25 tracker |
-| 26 Dec, 14:36 onward | The user asked a separate thread to deploy the new UI; it ran `vercel --prod` from `main@82b0405` (post-freeze frontend PR #79, new Chat/Triage UI) as `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp` at 14:36:53 | The orchestrator first re-promoted the tag build (14:49), then restored the user-requested deployment (about 14:52) once the request was found. Final state: the Vercel frontend is `main@82b0405` (bundle `index-we8Dwwcc.js`); the Modal API, models, policies, contracts and artifacts stay at the tag `f7dcaf9`. The tag build `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` stays available for rollback | n/a (intended by the user) | Deviation kept by the user | #25 tracker |
+| 26 Dec, 14:36 onward | The user asked a separate thread to deploy the new UI; it ran `vercel --prod` from `main@82b0405` (post-freeze frontend PR #79, new Chat/Triage UI) as `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp` at 14:36:53 | The orchestrator first re-promoted the tag build (14:49), then restored the user-requested deployment (about 14:52) once the request was found. Final state: the Vercel frontend is `main@82b0405` (bundle `index-we8Dwwcc.js`); the Modal API, models, policies, contracts and artifacts stay at the tag `f7dcaf9`. The tag build `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` stays available for rollback. Deviation kept by the user (intended) | n/a (intended) | yes | #25 tracker |
+| 26 Dec, 14:50-14:56 | Modal container `ta-01MARRDYRGQ10K79EDYXMEPFHR` (started 14:15:48) was still active just after the 14:50 shutdown time | Live API traffic continued until 14:49:32 IST (reports/policy/compare requests), so the 300 s scaledown window started then. No redeploy; `min_containers` stayed 0. `shutdown.complete` 14:55:20; `modal container list --json` = `[]` at 14:56:10 IST | ~6 | yes | #25 tracker |
 | 26 Dec | `ml/src/ingest_event.py` (`make ingest-event`) not on `main` | Run sheet falls back to the Batch tab | n/a | Open gap | #25 tracker (P1 gap) |
 
 ## 5. What worked / what didn't
@@ -64,6 +66,7 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 - k6 covered `onnx_int8` only with shortened stages; the served `onnx_fp32` runtime is not
   measured under k6.
 - The Vercel phone check was not done; the owner waived it on 26 Dec.
+- The Modal container stayed warm past the 14:50 shutdown time because live API traffic continued until 14:49:32 IST; it scaled down at 14:55:20 and zero containers were confirmed at 14:56:10 IST.
 - A post-freeze GitHub link on the Vercel project made `main` merges deploy to production for about
   10 minutes. Later the user deployed `main` on purpose from a separate thread, and two threads
   promoted different deployments within minutes. After a freeze, one owner should hold Vercel deploy
@@ -84,8 +87,8 @@ stats were not exported.
 | Modal sanity | 479/479 HTTP 200 at 8 req/s, p95 748 ms end-to-end | `modal_sanity_summary.json`, same addendum | measured | India to us-east, includes network; cold start unmeasured |
 | Selected rung on `val` | Top-1 0.855, Macro-F1 0.8399 (Rung 0: 0.779 / 0.7193) | `ablation_table.json`, `v1.0-freeze` Release | measured | `val` is selection-only, not a headline result |
 | Tuned, sealed `test` (n=3,080) | Top-1 0.7870, Macro-F1 0.7743, calibrated ECE 0.0306, expected cost/message 0.2420 | `eval_summary.json`, `reports-addendum-test.tar.gz` | measured | Single pass, `test_eval_count` 1 |
-| Tuned minus Rung 0 on `test` | Top-1 +0.1328, Macro-F1 +0.1744 (95% CI 0.1618-0.1869), expected cost -0.0578 | same | measured | McNemar exact p reported as 0.0 |
-| Pre-registered targets | Calibration, expected cost, Macro-F1, INT8 parity, OOS: pass. HIGH-tier safety: fail (precision 0.9688 at coverage 0.8729, target 0.99) | `eval_summary.pre_registered_targets` | measured | Policy frozen; not retuned |
+| Tuned minus Rung 0 on `test` | Top-1 +0.1328 (95% CI 0.1192-0.1461), Macro-F1 +0.1744 (95% CI 0.1618-0.1869), calibrated ECE -0.0085 (95% CI -0.0240 to 0.0061; includes 0), expected cost -0.0578 (95% CI -0.0815 to -0.0323) | same (`deltas.metrics`, `cost.expected_cost_per_message`) | measured | Paired bootstrap 10,000 shared resamples, seed 42; McNemar exact p reported as 0.0 (`deltas.mcnemar`) |
+| Pre-registered targets (test-split targets in `eval_summary`) | Calibration (ECE 0.0306 calibrated vs 0.4599 raw), expected cost (CI upper bound for tuned-minus-baseline -0.0323 < 0), Macro-F1, INT8 parity, OOS: pass. HIGH-tier safety: fail (precision 0.9688 at coverage 0.8729, target 0.99). Latency is not in `eval_summary.pre_registered_targets` and remains not evaluated as specified (scoped k6 probe only, `onnx_int8`) | `eval_summary.pre_registered_targets`; `docs/EVALUATION.md` §11 | measured | Policy frozen; not retuned |
 | OOS `probe_eval` (n=110), tuned energy | AUROC 0.9883, FPR@95%TPR 0.0367 | `oos_probe_report.json`, same addendum | measured (synthetic probe, directional) | Not field evidence |
 
 ## 7. Privacy check

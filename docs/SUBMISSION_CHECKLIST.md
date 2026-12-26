@@ -236,7 +236,7 @@ Run sheet: `docs/SATURDAY_RUN_SHEET.md` (mirrors the steps below; follow it on t
 | F2 | Modal `min_containers=1`; warm `/healthz` + `/v1/route`; CORS from Vercel; event-day sample; `preflight_sat.txt` | ____ | ____ | Not run: Modal stayed at `min_containers=0` all day |
 | F3 | Evaluation; Triage single-message primary; organiser data saved, ingested, never tuned on | ____ | ____ | ____ |
 | F4 | Judge questions/answers logged in scratch note for retro | ____ | ____ | No judge Q&A log exists (see [RETRO.md](RETRO.md)) |
-| F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | ____ |
+| F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | Modal stayed `min_containers=0` (deployment v3, 12:44 IST; no redeploy); last live API request 14:49:32 IST, `shutdown.complete` 14:55:20, `modal container list --json` = `[]` at 14:56:10 IST; Docker daemon not running and `curl` to `:8000`/`:3000` refused (exit 7) at 14:47 IST; no local write URL open |
 | F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | ____ |
 
 Section signed off by ____ at ____ IST.
