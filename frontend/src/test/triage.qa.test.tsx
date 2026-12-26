@@ -215,10 +215,11 @@ describe("TriageWorkspace QA", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { level: 1, name: "Support Intent Triage" }),
+        screen.getByRole("heading", { level: 1, name: "Customer Support Chat" }),
       ).toBeTruthy(),
     );
     expect(document.querySelectorAll("h1").length).toBe(1);
+    expect(screen.getByText("IntentFit Triage Inspector")).toBeTruthy();
     expect(screen.getByText("Live Pipeline Preview")).toBeTruthy();
     expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
   });
@@ -287,6 +288,7 @@ describe("TriageWorkspace QA", () => {
       expect(screen.getByText("<= -6.00", { exact: false })).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
     fireEvent.click(screen.getByRole("radio", { name: /cross-queue dual intent/i }));
     await waitFor(() => {
       expect(screen.getByTestId("conflict-early-exit-spur")).toBeTruthy();
@@ -305,16 +307,16 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /vanilla fine-tune/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }));
     fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1/i),
+        screen.getByText(/Safety Catch: Tuned IntentFit held a baseline Auto-Route via Gate 1/i),
       ).toBeTruthy();
       expect(screen.getByText("Tuned (calibrated, T fit on OOF)")).toBeTruthy();
-      expect(screen.getByText("Vanilla fine-tune (Rung 0, raw softmax)")).toBeTruthy();
-      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
+      expect(screen.getByText("Baseline (Rung 0, temp-calibrated)")).toBeTruthy();
+      expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
   });
@@ -419,6 +421,7 @@ describe("TriageWorkspace QA", () => {
 
     renderWorkspace();
     fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
     fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
 
     await waitFor(() =>
@@ -501,9 +504,10 @@ describe("TriageWorkspace QA", () => {
 
     const tunedRadio = screen.getByRole("radio", { name: /tuned \(calibrated/i });
     fireEvent.keyDown(tunedRadio, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
     fireEvent.click(screen.getByRole("radio", { name: /high-risk, unsure/i }));
     await waitFor(() => {
-      expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
+      expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
     });
   });

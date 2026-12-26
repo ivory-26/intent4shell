@@ -174,7 +174,7 @@ describe("LandingView & Overview routing QA", () => {
     // Open Console -> #triage (console shell restores privacy notice, Commit/Artifact, API badge)
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
     expect(window.location.hash).toBe("#triage");
-    expect(screen.getByRole("heading", { level: 1, name: "Support Intent Triage" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Customer Support Chat" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
     expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);

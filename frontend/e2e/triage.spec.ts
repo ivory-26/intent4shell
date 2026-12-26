@@ -109,19 +109,28 @@ test.describe("Triage Hero tab", () => {
     await page.goto("/#triage");
 
     await expect(page.locator("h1")).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Support Intent Triage" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Customer Support Chat" })).toBeVisible();
+    await expect(page.getByText("IntentFit Triage Inspector")).toBeVisible();
     await expect(page.getByText("Live Pipeline Preview")).toBeVisible();
 
     await page.getByRole("radio", { name: /clear transfer delay/i }).click();
     await expect(page.getByText("Decision Signals")).toBeVisible();
+    await expect(page.getByText(/Banking Support/i).first()).toBeVisible();
     await page.getByRole("button", { name: /inspect contract & trace/i }).click();
     await expect(page.getByText("AUTO_ROUTE_GATES_PASSED")).toBeVisible();
 
+    await page.getByRole("button", { name: "Scenarios" }).click();
     await page.getByRole("radio", { name: /out of scope/i }).click();
     await expect(page.getByTestId("oos-early-exit-spur")).toBeVisible();
 
-    await page.getByRole("radio", { name: /vanilla fine-tune/i }).click();
-    await expect(page.getByText("raw softmax (uncalibrated)")).toBeVisible();
+    // Multi-turn switch back to Turn #1 inspects its verdict and trace cleanly.
+    await page.getByRole("button", { name: /Turn #1/i }).click();
+    await expect(page.getByText("Decision Signals")).toBeVisible();
+    await page.getByRole("button", { name: /Turn #2/i }).click();
+    await expect(page.getByTestId("oos-early-exit-spur")).toBeVisible();
+
+    await page.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }).click();
+    await expect(page.getByText("temperature-calibrated (Rung 0)")).toBeVisible();
     await expect(page.getByText("calibrated (T fit on OOF)")).toBeVisible();
 
     expect(errors).toEqual([]);
