@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from backend.app.config import Settings
-from backend.app.rbac import has_permission
+from backend.app.rbac import has_permission, resolve_route_permission
 from backend.app.router import PolicyManager, PolicyValidationError, verify_admin_token
 from backend.app.schemas import (
     ErrorBody,
@@ -86,16 +86,15 @@ def _check_admin_auth(request: Request, cfg: Settings) -> JSONResponse | None:
             principal.get("role"), "policy:write"
         ):
             return None
-        if cfg.admin_token and verify_admin_token(_extract_admin_token(request), cfg.admin_token):
-            return None
+        # Defense-in-depth if called directly outside middleware; use bounded route label.
+        _, route_label = resolve_route_permission(request.method, request.url.path)
         if isinstance(principal, dict):
-            role = principal.get("role")
-            request.app.state.metrics.record_authz_denial(role, request.url.path)
+            request.app.state.metrics.record_authz_denial(principal.get("role"), route_label)
             log_event(
                 request.app.state.logger,
                 "authz.denied",
                 permission="policy:write",
-                route=request.url.path,
+                route=route_label,
                 method=request.method,
                 **_principal_audit_fields(request),
             )
@@ -164,7 +163,11 @@ def submit_feedback(body: FeedbackRequest, request: Request) -> FeedbackResponse
         )
 
     principal = getattr(request.state, "principal", None)
-    if cfg.auth_enabled and isinstance(principal, dict) and principal.get("role") != "admin":
+    if (
+        cfg.auth_enabled
+        and isinstance(principal, dict)
+        and not has_permission(principal.get("role"), "feedback:write:any")
+    ):
         try:
             exists, owner_id = store.get_prediction_owner(body.request_id)
         except Exception as exc:
@@ -190,16 +193,17 @@ def submit_feedback(body: FeedbackRequest, request: Request) -> FeedbackResponse
                 logger,
                 "authz.denied",
                 request_id=body.request_id,
-                permission="feedback:write",
+                permission="feedback:write:any",
                 reason="ownership_mismatch",
                 route="/v1/feedback",
                 method=request.method,
                 **_principal_audit_fields(request),
             )
+            # Return 404 (matching nonexistent IDs) to avoid an existence oracle.
             return _error_response(
-                status_code=403,
-                code="UNAUTHORIZED",
-                message="Not permitted to submit feedback for this request_id.",
+                status_code=404,
+                code="NOT_FOUND",
+                message="Prediction not found for request_id.",
             )
 
     try:

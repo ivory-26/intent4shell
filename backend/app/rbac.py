@@ -21,6 +21,7 @@ ROLE_PERMISSIONS: Final[dict[str, frozenset[str]]] = {
         {
             "route:invoke",
             "feedback:write",
+            "feedback:write:any",
             "feedback:read",
             "policy:read",
             "policy:write",
@@ -88,9 +89,10 @@ def resolve_route_permission(method: str, path: str) -> tuple[str | None, str]:
     Unmapped routes return ``(None, 'unmatched')`` so callers deny by default.
     """
     upper_method = method.upper()
-    key = (upper_method, path)
+    norm_path = path.rstrip("/") or "/"
+    key = (upper_method, norm_path)
     if key in _EXACT_ROUTE_PERMISSIONS:
-        return _EXACT_ROUTE_PERMISSIONS[key], path
-    if upper_method == "GET" and path.startswith("/v1/reports/"):
+        return _EXACT_ROUTE_PERMISSIONS[key], norm_path
+    if upper_method == "GET" and norm_path.startswith("/v1/reports/"):
         return "report:read", "/v1/reports/{name}"
     return None, "unmatched"

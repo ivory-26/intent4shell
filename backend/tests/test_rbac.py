@@ -85,6 +85,10 @@ def test_rbac_unit_matrix_and_route_resolution() -> None:
         "/v1/reports/{name}",
     )
     assert resolve_route_permission("GET", "/metrics") == ("metrics:read", "/metrics")
+    assert "feedback:write:any" in permissions_for_role("admin")
+    assert "feedback:write:any" not in permissions_for_role("member")
+    assert resolve_route_permission("POST", "/v1/route/") == ("route:invoke", "/v1/route")
+    assert resolve_route_permission("GET", "/v1/policy/") == ("policy:read", "/v1/policy")
     assert resolve_route_permission("GET", "/v1/unknown") == (None, "unmatched")
 
 
@@ -211,14 +215,20 @@ def test_feedback_ownership_and_admin_token_fallback(
         assert r_a.status_code == 200
         rid_a = r_a.json()["request_id"]
 
-        # Member B cannot submit feedback on Member A's prediction -> 403.
+        # Member B cannot submit feedback on Member A's prediction.
+        # Returns 404 (matching nonexistent IDs) to avoid an existence oracle,
+        # while still recording the authz denial metric.
         r_b_fb = client.post(
             "/v1/feedback",
             json={"request_id": rid_a, "feedback_type": "confirm"},
             headers={"X-API-Key": member_b_key},
         )
-        assert r_b_fb.status_code == 403
-        assert ErrorEnvelope.model_validate(r_b_fb.json()).error.request_id == r_b_fb.headers["x-request-id"]
+        assert r_b_fb.status_code == 404
+        env_b = ErrorEnvelope.model_validate(r_b_fb.json())
+        assert env_b.error.code == "NOT_FOUND"
+        assert env_b.error.request_id == r_b_fb.headers["x-request-id"]
+        metrics_after_b = client.get("/metrics", headers={"X-API-Key": admin_key}).text
+        assert 'intentfit_authz_denials_total{role="member",route="/v1/feedback"} 1.0' in metrics_after_b
 
         # Member A submitting feedback on nonexistent request_id gets 404 (no existence leak).
         r_missing = client.post(
