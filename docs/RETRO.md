@@ -14,14 +14,14 @@ measured, projected or illustrative. Times are IST. Cells that need a human are 
 | Frozen tag / commit sha | v1.0-freeze / `f7dcaf94017660fff54b3f20b3d004b767f5a805` (tag object `1d1aa42ae178f586a23c367577dda88808c145a7`) |
 | Modal URL used | https://karpesahil2007--intentfit-api.us-east.modal.run (app `intentfit`) |
 | Vercel URL used | https://intent4shell.vercel.app |
-| Local stack URL used | Not used during the window; Compose was not running at closeout |
+| Local stack URL used | Local Compose was used for the scoped k6 probe only (before 12:40, #25 comment 8087318350), not for the live demo; not running at the 14:05 closeout check |
 | Quick Tunnel used (yes/no; URL) | No record of a tunnel |
 | `preflight_local_sat.txt` result / SHA-256 | Not produced. Earlier local preflight PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 |
 | `preflight_sat.txt` result / SHA-256 | Not produced: the `min_containers=1` flip was not run |
 | Operator(s) and roles | ivory-26 (release captain), @CyberCodezilla (ML owner, #6) |
 | GO / NO-GO at 09:15 | Not recorded. The freeze tag was cut at 12:23, after the planned 09:15 check |
 | Modal flipped back to `min_containers=0` at (IST) | Never flipped to 1; deployed with `MODAL_MIN_CONTAINERS=0` (#20, #25 comment 8087364484) |
-| Local stack stopped at (IST) | See section 4, closeout ops |
+| Local stack stopped at (IST) | human: ____ (stop time not recorded; `docker compose ps` empty at 14:05) |
 
 ## 2. What was demoed
 
@@ -57,8 +57,8 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 
 ### Didn't work or was awkward
 
-- The freeze slipped from Fri 21:15 to Sat 12:23, which pushed deploys, k6 and the sealed pass
-  into the Saturday window. The Saturday warm flip and `preflight_sat.txt` were skipped.
+- The freeze slipped from Fri 21:15 to Sat 12:23, which pushed deploys and k6 into the Saturday
+  window; the sealed pass was still pending at the end of the window. The Saturday warm flip and `preflight_sat.txt` were skipped.
 - k6 covered `onnx_int8` only with shortened stages; the served `onnx_fp32` runtime is not
   measured under k6.
 - The Vercel phone check was not done; the owner waived it on 26 Dec.
@@ -96,7 +96,7 @@ Human attestation is required for each line; none is ticked here.
 
 | Item | Location after event | SHA-256 | Status / owner |
 |---|---|---|---|
-| Final reports (`artifacts/reports/*.json`) | `artifacts.tar.gz` on the `v1.0-freeze` Release | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` | Published |
+| Final reports (`artifacts/reports/*.json`) | `artifacts.tar.gz` on the `v1.0-freeze` Release | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (tarball, not individual reports) | Published |
 | `artifacts/MANIFEST.sha256` | Release asset `MANIFEST.sha256` | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` | Published |
 | `k6_summary.json` | `reports-addendum-p3.tar.gz` (Release asset) | `40c4a9e6a5f1515dd84f845bc1fbf97b220fdf8dcd0ddcc60c7a4787a040fc8a` (file); `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03` (tarball) | Published |
 | Test addendum (`eval_summary.json`, probe report) | `reports-addendum-test.tar.gz` (Release asset) | pending | #6 |
@@ -109,7 +109,7 @@ Human attestation is required for each line; none is ticked here.
 
 | # | Title | Owner | Priority | Issue link | Notes |
 |---|---|---|---|---|---|
-| 1 | Add `ml/src/ingest_event.py` for `make ingest-event` | human: ____ | P2 | not filed | Gap noted on #25 |
+| 1 | Add `ml/src/ingest_event.py` for `make ingest-event` | human: ____ | P2 | not filed | Noted under P1 (ML closeout) on #25; P2 after the event because no organiser file arrived |
 | 2 | Preset 01 badge vs live AGENT_ASSIST | human: ____ | P2 | not filed | Needs a post-freeze frontend change |
 | 3 | k6 on served `onnx_fp32`, full 3-mode stages | human: ____ | P2 | not filed | Scope limit from #21 / #66 |
 

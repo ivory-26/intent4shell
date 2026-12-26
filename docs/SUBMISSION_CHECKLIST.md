@@ -33,35 +33,36 @@ Record the observed values; leave every cell `____` until then.
 
 | Field | Value | Recorded by (initials) | Time (IST) |
 |---|---|---|---|
-| Main commit sha (tagged) | `f7dcaf94017660fff54b3f20b3d004b767f5a805` (#44 merge) | unsigned (#25) | 12:23 |
-| README `Freeze commit:` line added (docs-only commit sha) | `f1d8d04d8e5836ae4adf088750c547a7b07318d5`, merged via #81 as `9c1a102` | unsigned (#25) | 13:21 |
-| Tag name (expected: `v1.0-freeze`) | `v1.0-freeze` (annotated, tagger ivory-26) | unsigned (#25) | 12:23 |
-| Tag object sha (annotated) | `1d1aa42ae178f586a23c367577dda88808c145a7` | unsigned (#25) | 12:23 |
-| CI run URL (green) | https://github.com/ivory-26/intent4shell/actions/runs/51911640855 (push, `f7dcaf9`, success) | unsigned (#25) | 12:22 |
-| Release URL (title `v1.0-freeze-artifacts`) | https://github.com/ivory-26/intent4shell/releases/tag/v1.0-freeze | unsigned (#25) | 12:23 |
-| `artifacts.tar.gz` sha256 | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (743,003,491 B) | unsigned (#25) | 12:23 |
-| `MANIFEST.sha256` sha256 | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` | unsigned (#25) | 12:23 |
-| P3 addendum (`reports-addendum-p3.tar.gz`) sha256 | `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03`; `MANIFEST.addendum-p3.sha256` `a1275d7423ebe4ea7c224deb07f86f225f37be0387b8768ba376f36e93a9df8b` | unsigned (#25) | 12:56 |
+| Main commit sha (tagged) | `f7dcaf94017660fff54b3f20b3d004b767f5a805` (#44 merge) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| README `Freeze commit:` line added (docs-only commit sha) | `f1d8d04d8e5836ae4adf088750c547a7b07318d5`, merged via #81 as `9c1a102` (#25 evidence posted 13:21 IST; unsigned) | ____ | ____ |
+| Tag name (expected: `v1.0-freeze`) | `v1.0-freeze` (annotated, tagger ivory-26) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| Tag object sha (annotated) | `1d1aa42ae178f586a23c367577dda88808c145a7` (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| CI run URL (green) | https://github.com/ivory-26/intent4shell/actions/runs/51911640855 (push, `f7dcaf9`, success) (#25 evidence posted 12:22 IST; unsigned) | ____ | ____ |
+| Release URL (title `v1.0-freeze-artifacts`) | https://github.com/ivory-26/intent4shell/releases/tag/v1.0-freeze (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| `artifacts.tar.gz` sha256 | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (743,003,491 B) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| `MANIFEST.sha256` sha256 | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
+| P3 addendum (`reports-addendum-p3.tar.gz`) sha256 | `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03`; `MANIFEST.addendum-p3.sha256` `a1275d7423ebe4ea7c224deb07f86f225f37be0387b8768ba376f36e93a9df8b` (#25 evidence posted 12:56 IST; unsigned) | ____ | ____ |
 | Test addendum (`reports-addendum-test.tar.gz`) sha256 | ____ (pending the sealed pass, #6) | ____ | ____ |
-| `active_model.json` sha256, baseline (runtime `onnx_fp32`) | `d46d3fae4bbf30e295164d9044bc5805e4959982ea5c97ef956f19f4425ef6db` | unsigned (#25) | 11:41 |
-| `active_model.json` sha256, tuned (runtime `onnx_fp32`) | `f9cfc180b28ccf2fc18db71fe723c019923abb40b01b5acdfce01dc75c0d2ce9` | unsigned (#25) | 11:41 |
-| Policy sha256, baseline (`routing_policy.baseline.json`) | `08213d8d6ffd8bd890f3000f2123ecb430f68ef9939355ef1cac9d3155f5fd68` | unsigned (#25) | 11:41 |
-| Policy sha256, tuned (`routing_policy.tuned.json`) | `d55a3fece6bebc85e3c1984fdd64135274d5b57d5ba833b71a52f1e1e9687e5c` | unsigned (#25) | 11:41 |
-| Split manifest hash | `7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081` | unsigned (#25) | 11:41 |
-| `test_eval_count` before sealed pass | 0 (both policy files) | unsigned (#25) | 12:23 |
+| `active_model.json` sha256, baseline (runtime `onnx_fp32`) | `d46d3fae4bbf30e295164d9044bc5805e4959982ea5c97ef956f19f4425ef6db` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
+| `active_model.json` sha256, tuned (runtime `onnx_fp32`) | `f9cfc180b28ccf2fc18db71fe723c019923abb40b01b5acdfce01dc75c0d2ce9` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
+| Policy sha256, baseline (`routing_policy.baseline.json`) | `08213d8d6ffd8bd890f3000f2123ecb430f68ef9939355ef1cac9d3155f5fd68` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
+| Policy sha256, tuned (`routing_policy.tuned.json`) | `d55a3fece6bebc85e3c1984fdd64135274d5b57d5ba833b71a52f1e1e9687e5c` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
+| Split manifest hash | `7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
+| `test_eval_count` before sealed pass | 0 (both policy files) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
 | `test_eval_count` after sealed pass | ____ (pending, #6) | ____ | ____ |
 | Sealed-test reservation id | ____ (pending, `refs/tags/sealed-test/v1.0-freeze/*`) | ____ | ____ |
-| Modal API URL | https://karpesahil2007--intentfit-api.us-east.modal.run | unsigned (#25) | 12:43 |
-| Modal app name | `intentfit` | unsigned (#25) | 12:43 |
-| Vercel URL | https://intent4shell.vercel.app | unsigned (#25) | 12:43 |
-| `/healthz` `commit_sha` seen live | `f7dcaf94017660fff54b3f20b3d004b767f5a805` | unsigned (#25) | 13:22 |
-| Header sha seen on Vercel | `f7dcaf9401` | unsigned (#25) | 13:22 |
-| Preflight report path (local) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 | unsigned (#25) | 13:01 |
-| Preflight report path (Modal) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 | unsigned (#25) | 13:01 |
+| Modal API URL | https://karpesahil2007--intentfit-api.us-east.modal.run (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
+| Modal app name | `intentfit` (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
+| Vercel URL | https://intent4shell.vercel.app (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
+| `/healthz` `commit_sha` seen live | `f7dcaf94017660fff54b3f20b3d004b767f5a805` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
+| Header sha seen on Vercel | `f7dcaf9401` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
+| Preflight report path (local) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
+| Preflight report path (Modal) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
 | Preflight report path (`preflight_sat.txt`) | Not produced: the Saturday `min_containers=1` flip was not run (Modal stayed at 0) | ____ | ____ |
 
-"Recorded by" reads `unsigned (#25)` where the value was copied from issue #25 evidence by the
-closeout pass; the time is when that evidence was posted. No human initials are recorded there; the release captain signs below.
+Values marked `(#25 evidence posted HH:MM IST; unsigned)` were copied from issue #25 by the closeout
+pass; the time is when that evidence was posted. The `Recorded by` and `Time` cells stay blank
+until the release captain records them.
 
 ## A. Repository and hygiene (throughout)
 
