@@ -395,3 +395,26 @@ def test_output_collisions_fail_before_download(tmp_path: Path, case: str) -> No
     with pytest.raises(ValueError, match=r"distinct files|cannot overwrite|cannot replace"):
         run_audit(BANKING77_CFG_PATH, metadata_fetcher=unexpected_fetch, **args)
     assert output.read_text(encoding="utf-8") == "preserved"
+
+
+def test_split_manifest_version_pinned_to_tracked_contract(
+    full_and_compact: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Keep split manifests pinned at 1.1.0 so ADR-0018 split_manifest_sha256 stays valid."""
+    full_manifest, compact_manifest = full_and_compact
+    tracked = load_json(REPO_ROOT / "contracts" / "splits.json")
+    assert tracked["schema_version"] == tracked["contract_version"] == "1.1.0"
+    assert full_manifest["schema_version"] == full_manifest["contract_version"] == "1.1.0"
+    assert compact_manifest["schema_version"] == compact_manifest["contract_version"] == "1.1.0"
+    validate_splits_manifest(
+        full_manifest,
+        schema_path=SPLITS_SCHEMA_PATH,
+        manifest_form="complete",
+        require_complete=True,
+    )
+    validate_splits_manifest(
+        tracked,
+        schema_path=SPLITS_SCHEMA_PATH,
+        manifest_form="compact",
+        require_complete=True,
+    )

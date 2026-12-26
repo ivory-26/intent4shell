@@ -27,9 +27,9 @@ and the schemas, mocks, and docs updated in the same `contract-change` PR.
 - **Provenance response headers** declared in `contracts/openapi.yaml` for `200` and `422`
   responses on `POST /v1/route` and `POST /v1/compare`:
   - `X-IntentFit-Handling-Mode` (`"model_routed"` | `"deterministic_negated"`)
-  - `X-IntentFit-Guard-Reason` (exact guard/validation reason, e.g. `none`,
+  - `X-IntentFit-Guard-Reason` (exact guard/validation reason: `ok`,
     `empty_or_whitespace`, `control_characters`, `prompt_injection`, `gibberish_symbols`,
-    `gibberish_repeated`, `limit_exceeded`, `validation_error`)
+    `gibberish_repeated`, `invalid_type`, `limit_exceeded`, or `validation_error`)
 - **Explicit batch scoping**: `POST /v1/route/batch` is documented in `contracts/openapi.yaml`,
   `docs/CONTRACTS.md`, and `docs/ARCHITECTURE.md` as an offline-evaluation endpoint that
   intentionally bypasses the single-turn pre-inference guard.
@@ -47,10 +47,12 @@ and the schemas, mocks, and docs updated in the same `contract-change` PR.
   constants and fixtures. `backend/app/schemas.py` retains read compatibility for
   `1.1.0` and `1.2.0` on `RoutingPolicy` and `ActiveModelManifest` so deployments serving the
   existing `v1.0-freeze` Release artifacts continue booting without interruption.
-- **Note on `contracts/splits.json`**: `split_manifest_sha256` remains the `v1.1.0`-generated
-  digest (`7b3aaa22...`) because full split IDs and role/fold digests are unchanged and
-  `artifacts/splits.json` is not regenerated in this PR. Regenerate via
-  `ml/src/data_audit.py` when cutting a `v1.2.0` Release asset bundle.
+- **`contracts/splits.json` & `contracts/splits.schema.json` pinned at `1.1.0`**:
+  `compute_semantic_manifest_digest` hashes `schema_version` and `contract_version`, so the
+  immutable ADR-0018 split manifest (`split_manifest_sha256: 7b3aaa22...`) and
+  `ml/src/splits.py` (`SPLIT_MANIFEST_VERSION = "1.1.0"`) remain pinned at `1.1.0`. Regenerating
+  `artifacts/splits.json` via `ml/src/data_audit.py --verify-contract contracts/splits.json`
+  therefore continues to match the tracked expected digest verbatim.
 - **Docs updated**: `contracts/README.md`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`,
   `docs/API_EXAMPLES.md`, `docs/PROJECT_OVERVIEW.md`, `docs/RUNBOOK.md`,
   `docs/SATURDAY_RUN_SHEET.md`, `docs/assets/README.md`, `AGENTS.md`, and `Makefile`.

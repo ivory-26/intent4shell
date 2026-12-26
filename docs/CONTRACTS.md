@@ -149,7 +149,10 @@ Values above are **illustrative only**. Invariants:
   - Both `200` and `422` responses emit `X-IntentFit-Handling-Mode` (`model_routed` |
     `deterministic_negated`) and `X-IntentFit-Guard-Reason` (`ok` | `empty_or_whitespace` |
     `control_characters` | `prompt_injection` | `gibberish_symbols` | `gibberish_repeated` |
-    `invalid_type` | `limit_exceeded`), exposed via CORS.
+    `invalid_type` | `limit_exceeded` | `validation_error`), exposed via CORS. Non-guard
+    `LIMIT_EXCEEDED` and Pydantic `validation_error` rejections also emit
+    `X-IntentFit-Handling-Mode: deterministic_negated`; consumers distinguishing guard blocks
+    from request-limit or schema rejections should inspect `X-IntentFit-Guard-Reason`.
   - Guard-blocked turns return HTTP `422` `ErrorEnvelope` (`code: "VALIDATION_ERROR"`,
     `details: {handling_mode: "deterministic_negated", guard_reason: "..."}`) without
     echoing user text or invoking inference.
