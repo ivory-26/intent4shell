@@ -159,8 +159,10 @@ if ! MAIN_OUT="$("$GIT" ls-remote origin refs/heads/main 2>&1)"; then
 fi
 MAIN_SHA="${MAIN_OUT%%[[:space:]]*}"
 [ -n "$MAIN_SHA" ] || fail_check "main" "origin/main not found on origin"
-# ls-remote does not download objects; fetch main and the tag so merge-base can see them.
-"$GIT" fetch --quiet origin main "+refs/tags/${TAG}:refs/tags/${TAG}" >/dev/null 2>&1 || true
+# ls-remote does not download objects; fetch them into a private namespace (no local tag or branch is changed).
+"$GIT" fetch --quiet --no-tags origin "+refs/heads/main:refs/intentfit-verify/main" "+refs/tags/${TAG}:refs/intentfit-verify/tag" >/dev/null 2>&1 || true
+"$GIT" update-ref -d refs/intentfit-verify/main >/dev/null 2>&1 || true
+"$GIT" update-ref -d refs/intentfit-verify/tag >/dev/null 2>&1 || true
 if ! "$GIT" merge-base --is-ancestor "$PEELED" "$MAIN_SHA" 2>/dev/null; then
   fail_check "main" "tag commit ${PEELED} is not on origin/main (${MAIN_SHA})"
 fi
