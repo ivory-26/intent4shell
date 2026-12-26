@@ -160,7 +160,7 @@ def tag_annotated(work: Path, tag: str = TAG) -> str:
 def published_release(draft: bool = False) -> dict:
     return {
         "isDraft": draft,
-        "title": TITLE,
+        "name": TITLE,
         "assets": [{"name": name} for name in ASSETS],
     }
 

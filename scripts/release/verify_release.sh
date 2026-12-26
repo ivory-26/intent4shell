@@ -179,7 +179,7 @@ if [ -n "$EXPECT_COMMIT" ]; then
 fi
 
 # 3. Release is published (not draft) with the expected title and both assets.
-if ! "$GH" release view "$TAG" --repo "$REPO" --json isDraft,title,assets > "$TMP_DIR/release.json" 2> "$TMP_DIR/gh.err"; then
+if ! "$GH" release view "$TAG" --repo "$REPO" --json isDraft,name,assets > "$TMP_DIR/release.json" 2> "$TMP_DIR/gh.err"; then
   fail_check "release" "gh release view failed: $(tr '\n' ' ' < "$TMP_DIR/gh.err")"
 fi
 if ! RELEASE_PROBLEM="$("$PYTHON_BIN" - "$TMP_DIR/release.json" "$TITLE" <<'PY'
@@ -195,8 +195,8 @@ title = sys.argv[2]
 problems = []
 if data.get("isDraft") is not False:
     problems.append("release is still a draft" if data.get("isDraft") is True else "isDraft is not false")
-if data.get("title") != title:
-    problems.append(f"title {data.get('title')!r} != {title!r}")
+if data.get("name") != title:
+    problems.append(f"name {data.get('name')!r} != {title!r}")
 names = {a.get("name") for a in (data.get("assets") or []) if isinstance(a, dict)}
 for asset in ("artifacts.tar.gz", "MANIFEST.sha256"):
     if asset not in names:

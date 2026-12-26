@@ -114,13 +114,13 @@ def test_execute_creates_annotated_tag_and_release(git_repo: dict, release_asset
         assert sha256_file(release_assets / asset) in notes
     state = json.loads(fake_gh["state"].read_text(encoding="utf-8"))
     assert state["release"]["isDraft"] is False
-    assert state["release"]["title"] == TITLE
+    assert state["release"]["name"] == TITLE
     assert {asset["name"] for asset in state["release"]["assets"]} == set(ASSETS)
 
 
 def test_execute_draft_uploads_and_publishes(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
     work, head = git_repo["work"], git_repo["head"]
-    set_state(fake_gh, api=_api(head), release={"isDraft": True, "title": "draft", "assets": []})
+    set_state(fake_gh, api=_api(head), release={"isDraft": True, "name": "draft", "assets": []})
     result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"PASS release state: draft release {TAG} exists" in result.stdout
@@ -134,13 +134,13 @@ def test_execute_draft_uploads_and_publishes(git_repo: dict, release_assets: Pat
     assert [Path(arg).name for arg in upload[3:5]] == list(ASSETS)
     assert "--draft=false" in edit and "--verify-tag" in edit and edit[edit.index("--title") + 1] == TITLE
     state = json.loads(fake_gh["state"].read_text(encoding="utf-8"))
-    assert state["release"]["isDraft"] is False and state["release"]["title"] == TITLE
+    assert state["release"]["isDraft"] is False and state["release"]["name"] == TITLE
     assert git(work, "ls-remote", "--tags", "origin", f"refs/tags/{TAG}^{{}}")
 
 
 def _draft_with(release_assets: Path, tgz_digest: str | None = None, files: bool = False) -> dict:
     tgz, manifest = release_assets / "artifacts.tar.gz", release_assets / "MANIFEST.sha256"
-    release = {"isDraft": True, "title": "v1.0-freeze-artifacts", "assets": [
+    release = {"isDraft": True, "name": "v1.0-freeze-artifacts", "assets": [
         {"name": "artifacts.tar.gz", "digest": "sha256:" + (tgz_digest or sha256_file(tgz))},
         {"name": "MANIFEST.sha256", "digest": "sha256:" + sha256_file(manifest)},
     ]}
@@ -179,7 +179,7 @@ def test_draft_with_different_assets_fails(git_repo: dict, release_assets: Path,
 
 def test_published_release_is_never_modified(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
     work, head = git_repo["work"], git_repo["head"]
-    set_state(fake_gh, api=_api(head), release={"isDraft": False, "title": TITLE, "assets": []})
+    set_state(fake_gh, api=_api(head), release={"isDraft": False, "name": TITLE, "assets": []})
     result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
     assert result.returncode == 1
     assert "already published" in result.stderr + result.stdout
@@ -189,7 +189,7 @@ def test_published_release_is_never_modified(git_repo: dict, release_assets: Pat
 def test_already_tagged_is_reused(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
     work, head = git_repo["work"], git_repo["head"]
     assert tag_annotated(work) == head
-    set_state(fake_gh, api=_api(head), release={"isDraft": True, "title": "draft", "assets": []})
+    set_state(fake_gh, api=_api(head), release={"isDraft": True, "name": "draft", "assets": []})
     result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"PASS tag {TAG} already-tagged (annotated at {head})" in result.stdout
