@@ -106,7 +106,7 @@ def _check_admin_auth(request: Request, cfg: Settings) -> JSONResponse | None:
             )
             return _error_response(
                 status_code=403,
-                code="UNAUTHORIZED",
+                code="FORBIDDEN",
                 message="Insufficient permissions for this operation.",
             )
         return _error_response(
