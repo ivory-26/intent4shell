@@ -80,6 +80,7 @@ def test_report_etag_304_raw_and_gzip_variants_and_cache_control(
             )
             assert r_304.status_code == 304
             assert r_304.content == b""
+            assert r_304.headers.get("content-length") in (None, "0")
             assert r_304.headers["etag"] == raw_etag
             assert r_304.headers["cache-control"] == "public, max-age=300"
             assert "accept-encoding" in r_304.headers.get("vary", "").lower()
@@ -93,6 +94,7 @@ def test_report_etag_304_raw_and_gzip_variants_and_cache_control(
         )
         assert r_gz_304.status_code == 304
         assert r_gz_304.content == b""
+        assert r_gz_304.headers.get("content-length") in (None, "0")
         assert r_gz_304.headers["etag"] == gz_etag
         assert r_gz_304.headers.get("content-encoding") is None
 
@@ -147,6 +149,7 @@ def test_policy_etag_rotates_on_overlay_and_reset(stub_settings: Settings) -> No
         r_304 = client.get("/v1/policy?model=tuned", headers={"If-None-Match": base_etag})
         assert r_304.status_code == 304
         assert r_304.content == b""
+        assert r_304.headers.get("content-length") in (None, "0")
         assert r_304.headers["etag"] == base_etag
         assert r_304.headers["cache-control"] == "no-cache"
         assert "x-request-id" in r_304.headers

@@ -246,6 +246,7 @@ def get_policy(
         policy_resp.model_dump(mode="json"),
         sort_keys=True,
         separators=(",", ":"),
+        allow_nan=False,
     ).encode("utf-8")
     etag = compute_etag(payload)
     cache_control = "no-cache"
