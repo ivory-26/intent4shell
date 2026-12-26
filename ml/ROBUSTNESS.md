@@ -40,10 +40,23 @@ No raw customer text or private row IDs appear in this document.
   fitting enforces a strict `ALLOWED_THRESHOLD_FIT_SPLITS` allowlist (`train_fit`, `oof`) so
   `val`, `test`, `probe_calib`, `event_day_input`, and arbitrary strings are rejected; the legacy
   `allow_heldout_eval` parameter is deprecated and ignored.
-- **Post-freeze limitation:** **`probe_eval` bake-off numbers are `NOT_YET_MEASURED`.**
-  Scoring runs once after model and policy freeze; no OOS metrics are fabricated here. Existing
-  pre-freeze OOS development evidence lives in the Issue #3 LS × OOS probe diagnostic (separate from
-  reserved `probe_eval`).
+- **Post-freeze measured OOS-side results (`probe_eval`, `n=110`: `55` near / `55` far, measured
+  2026-12-26 with ONNX FP32 on CPU onnxruntime; script `ml/probes/eval_issue5_post_freeze.py`,
+  report `probe_eval_routing_report.json`, SHA-256 `f4f18501...14e4`):** energy guard recall at
+  the frozen `train_fit` OOF operating threshold (strict `>`):
+
+| Model | Energy threshold | Near-OOS recall | Far-OOS recall | Near-OOS rows auto-routed | Far-OOS rows auto-routed |
+|---|---:|---:|---:|---:|---:|
+| `tuned` | `-4.0665` | `53/55` (`0.964`) | `54/55` (`0.982`) | `1` | `1` |
+| `baseline` | `-4.1504` | `38/55` (`0.691`) | `48/55` (`0.873`) | `2` | `4` |
+
+  The five-signal detector bake-off with the ID side (AUROC, FPR@95%TPR, TPR@1%FPR, ID flag
+  rate) is computed by the Issue #6 sealed pass via `run_authorized_probe_eval_bakeoff` and is the
+  canonical source for `eval_summary.oos`; it is not duplicated here.
+- **Runtime parity check on `val`** (allowed use: runtime/INT8 parity only): the scorer reproduced
+  all `1,000` committed `validation_logits.json` rows for both models with max absolute logit
+  difference `0.0`, argmax agreement `1.0`, and routing-action agreement `1.0`
+  (`val_runtime_parity.json`, SHA-256 `b9e8d65f...9623`).
 
 ## 3. OOF Error Taxonomy (`ml/src/error_analysis.py`)
 
@@ -129,6 +142,36 @@ No raw customer text or private row IDs appear in this document.
   Post-freeze companion procedure: once `oos_bakeoff.py` scores sealed `probe_eval`, emit near-OOS
   misses in a separate synthetic companion artifact (`eval_summary.oos` + companion list, zero
   mixing into `train_fit` OOF records).
+- **Measured near-OOS companion (post-freeze, synthetic, separate artifact):**
+  `near_oos_probe_companion.json` (SHA-256 `8530c10e...7a4f`) lists `probe_eval` near-OOS rows the
+  energy guard did not flag, by probe ID, subtype, and text SHA-256 only (`text_preview=null`).
+  `tuned`: **`2`** misses of `55` (`near_branch` `1`, `near_loans` `1`; `1` auto-routed).
+  `baseline`: **`17`** misses of `55` (`2` auto-routed). Nothing from this artifact is added to
+  `error_taxonomy.json` or any `train_fit` OOF record, and it is never used for fitting.
+
+## 4a. Synthetic Stress-Slice Evaluation (post-freeze, measured)
+
+`stress_slice_eval.json` (SHA-256 `eb2238fe...dc4d3f`) scores all `300` rows of
+`ml/probes/messages_stress.csv` with both ONNX FP32 models and the frozen policies. These are
+**synthetic, evaluation-only** results. They are not field evidence and not in-distribution
+headline metrics. Accuracy covers the `225` rows that carry one canonical label; `dual_intent_ambiguous`,
+`near_oos`, and `far_oos` rows are unlabelled.
+
+| Category (`n`) | `tuned` top-1 acc | `tuned` OOS flag rate | `tuned` wrong auto-routes | `baseline` top-1 acc | `baseline` OOS flag rate |
+|---|---:|---:|---:|---:|---:|
+| `typo_slang` (`50`) | `0.28` | `0.66` | `6` | `0.22` | `0.50` |
+| `short_underspecified` (`50`) | `0.66` | `0.16` | `9` | `0.34` | `0.18` |
+| `polarity_contrast` (`50`) | `0.48` | `0.24` | `10` | `0.40` | `0.24` |
+| `long_complex` (`50`) | `0.58` | `0.56` | `1` | `0.58` | `0.44` |
+| `high_risk` (`25`) | `0.52` | `0.20` | `6` | `0.40` | `0.04` |
+| `dual_intent_ambiguous` (`25`) | n/a | `0.24` | `10` auto-routed | n/a | `0.08` |
+| `near_oos` (`25`) | n/a | `0.92` | `0` auto-routed | n/a | `0.56` |
+| `far_oos` (`25`) | n/a | `1.00` | `0` auto-routed | n/a | `0.80` |
+| **Labelled overall (`225`)** | **`0.502`** | | | **`0.387`** | |
+
+By source tag (`tuned`): `synthetic_draft_base` (`60`) accuracy `0.600`, `synthetic_draft_variant`
+(`240`) accuracy `0.478`. The low typo and polarity accuracy and the `10` auto-routed dual-intent rows
+are synthetic-slice weaknesses to watch. They are not estimates of production error rates.
 
 ## 5. Exploratory Virtual-Card Top-3 Review Rule (`REJECTED`)
 
@@ -152,9 +195,17 @@ positions 2–3 (ground truth used exclusively for scoring):
 - **Automated tests:** `ml/tests/test_issue5_robustness.py`,
   `ml/tests/test_issue5_error_fixes.py`, `ml/tests/test_taxonomy_folds.py`,
   `ml/tests/test_oos_bakeoff_hardening.py`, and `ml/tests/test_error_analysis_cli.py`.
-- **Remaining post-freeze:** run `ml/src/oos_bakeoff.py` on sealed `probe_eval`, run stress-slice
-  inference evaluation, emit final `eval_summary.oos`, and record near-OOS misses as a separate
-  synthetic companion artifact. Owner scope confirmation recorded on PR #54
+- **Post-freeze items (cleared 2026-12-26 after tag `v1.0-freeze`):** stress-slice inference
+  evaluation (§4a), measured near-OOS companion artifact (§4), and OOS-side `probe_eval` routing
+  results (§2) are done. Reproduce with
+  `python ml/probes/eval_issue5_post_freeze.py --artifacts artifacts --out-dir tmp/issue5` after
+  `infra-eval/deploy/verify_artifacts.py --layout --strict` passes. Output JSON files contain zero raw
+  text and are not committed; they are shared as release evidence with the SHA-256 values above.
+  The canonical five-signal bake-off and final `eval_summary.oos` come from the Issue #6 sealed
+  pass. `build_eval_summary_oos_block` now validates `probe_info` and `threshold_sweep` against the
+  `eval_summary` schema and fails closed (PR #84). The sealed BANKING77 `test` split was not read
+  by any of this work.
+- **Earlier scope record:** Owner scope confirmation recorded on PR #54
   (`https://github.com/ivory-26/intent4shell/pull/54#issuecomment-8074020735`): uniform
   `synthetic_authored_draft` tag accepted, OOF-only taxonomy with `near_oos_probe_companion` at
   `n=0` accepted, and pre-freeze merge timing accepted (`probe_eval` and `test` stay sealed).
