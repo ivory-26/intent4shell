@@ -130,7 +130,7 @@ PY
 # --- Defaults and state ------------------------------------------------------
 QUICK=0 STUB=0 EXTERNAL=0 SKIP_BUILD=0 KEEP_UP=0 NO_MERGE=0 PUBLISH=0 DRY_RUN=0
 MODES_RAW="" MODES_SET=0
-OUT_DIR="" BASE_URL="" ENDPOINT="route" BATCH_SIZE=""
+OUT_DIR="" OUT_DIR_SET=0 BASE_URL="" ENDPOINT="route" BATCH_SIZE=""
 BACKEND_PORT="${BACKEND_PORT:-8000}" BENCH_MEM_LIMIT="${BENCH_MEM_LIMIT:-2g}"
 READY_TIMEOUT_S="${READY_TIMEOUT_S:-240}" K6_BIN="${K6:-k6}" PYTHON_ENV="${PYTHON:-}"
 ACTIVE_STARTED=0 SAMPLER_PID="" SAMPLER_STOP=""
@@ -238,7 +238,7 @@ while [[ $# -gt 0 ]]; do
       fi
       case "$opt" in
         --modes) MODES_RAW="$val" MODES_SET=1 ;; --base-url) BASE_URL="$val" ;; --endpoint) ENDPOINT="$val" ;;
-        --batch-size) BATCH_SIZE="$val" ;; --out-dir) OUT_DIR="$val" ;;
+        --batch-size) BATCH_SIZE="$val" ;; --out-dir) OUT_DIR="$val" OUT_DIR_SET=1 ;;
       esac ;;
     --) shift; [[ $# -eq 0 ]] || die_usage "unexpected positional argument: $1" ;;
     -*) die_usage "unknown option: $opt" ;;
@@ -280,16 +280,18 @@ fi
 if [[ "$STUB" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot be combined with --stub"; fi
 if [[ "$EXTERNAL" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot be combined with --external"; fi
 if [[ "$PUBLISH" == "1" && "$NO_MERGE" == "1" ]]; then die_usage "--publish cannot be combined with --no-merge"; fi
+if [[ "$QUICK" == "1" && "$PUBLISH" == "1" ]]; then die_usage "--publish cannot be combined with --quick (quick runs are smoke only)"; fi
 if [[ "$QUICK" != "1" && "$STUB" != "1" && "$EXTERNAL" != "1" ]]; then PUBLISH=1; fi
-if [[ -n "$OUT_DIR" ]]; then
-  while [[ "$OUT_DIR" == */ && "$OUT_DIR" != "/" ]]; do OUT_DIR="${OUT_DIR%/}"; done
+if [[ "$OUT_DIR_SET" == "1" ]]; then
   [[ -n "$OUT_DIR" ]] || die_usage "--out-dir must not be empty"
+  while [[ "$OUT_DIR" == */ && "$OUT_DIR" != "/" ]]; do OUT_DIR="${OUT_DIR%/}"; done
+  [[ "$OUT_DIR" != "/" ]] || die_usage "--out-dir must not be the filesystem root"
 fi
 if [[ ! "$BACKEND_PORT" =~ ^[1-9][0-9]*$ ]] || (( BACKEND_PORT > 65535 )); then die_usage "BACKEND_PORT must be an integer 1..65535 (got '$BACKEND_PORT')"; fi
 [[ "$READY_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || die_usage "READY_TIMEOUT_S must be a positive integer (got '$READY_TIMEOUT_S')"
 [[ -n "$BENCH_MEM_LIMIT" ]] || die_usage "BENCH_MEM_LIMIT must not be empty"
 QUICK_FLAG="0"; if [[ "$QUICK" == "1" ]]; then QUICK_FLAG="1"; fi
-PROVENANCE="measured"; if [[ "$STUB" == "1" || "$EXTERNAL" == "1" ]]; then PROVENANCE="illustrative"; fi
+PROVENANCE="measured"; if [[ "$STUB" == "1" || "$EXTERNAL" == "1" || "$QUICK" == "1" ]]; then PROVENANCE="illustrative"; fi
 TARGET_URL="http://127.0.0.1:${BACKEND_PORT}"; if [[ "$EXTERNAL" == "1" ]]; then TARGET_URL="$BASE_URL"; fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"

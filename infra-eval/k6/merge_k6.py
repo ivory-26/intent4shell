@@ -25,7 +25,7 @@ start_offset_s*1000 <= epoch_ms <= k6_start_epoch_ms + (start_offset_s + duratio
 Missing, null or negative stats exit 1. --allow-missing-rss writes 0 for an empty window, forces
 provenance "illustrative" and says so in the notes.
 
-Provenance: run_meta["provenance"]; stub/external/--allow-missing-rss zero-fills force
+Provenance: run_meta["provenance"]; quick/stub/external/--allow-missing-rss zero-fills force
 "illustrative". split.name = local_compose_benchmark | local_stub_smoke (stub) | external_target
 (external); role "benchmark"; n = stage results; seed 0. config_sha256 = sha256 of canonical JSON
 (sort_keys, separators (",", ":")) of {"plan", "endpoint", "batch_size", "modes_env",
@@ -151,7 +151,10 @@ def _fmt_nano_cpus(value):
 def _fmt_env_value(value): return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
 
 
-def _clamp_rate(value, where): return _round_out(min(_num(value, where), 1.0), 6)
+def _clamp_rate(value, where):
+    num = _num(value, where)
+    _need(num <= 1.0, f"{where}: rate {value!r} is above 1; the raw summary looks corrupted")
+    return _round_out(num, 6)
 
 
 # --- input validation / readers -----------------------------------------------
@@ -463,6 +466,7 @@ def _merge_run_dir(run_dir, allow_missing_rss):
         raise MergeError(f"no usable modes in {run_dir}: " + ("; ".join(f"{m}: {_one_line(r)}" for m, r in skipped) or "no modes listed"))
     stub, external = rm["stub"], rm["external"]
     forced_reasons = (["stub run (INFERENCE_STUB)"] if stub else []) + (["external target run"] if external else []) \
+        + (["quick smoke schedule (--quick)"] if rm["quick"] else []) \
         + (["--allow-missing-rss was used for a stage window with no RSS samples"] if used_missing_rss else [])
     provenance = "illustrative" if forced_reasons else rm["provenance_raw"]
     if stub:

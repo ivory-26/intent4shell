@@ -266,19 +266,19 @@ def test_bad_stage_stats_exit_1(tmp_path, k6, case, needle):
     assert not (run_dir / "k6_summary.json").exists()
 
 
-def test_error_rates_clamped_to_one(tmp_path, k6):
+def test_error_rate_above_one_is_rejected(tmp_path, k6):
     run_dir = k6.build_run_dir(tmp_path)
+    k6.edit_json(run_dir / "onnx_int8" / "k6_raw_summary.json",
+                 lambda raw: raw["stages"]["1x"].__setitem__("http_req_failed_rate", 1.25))
+    res = run_merge("--run-dir", str(run_dir))
+    assert res.returncode == 1 and "above 1" in res.stderr
 
-    def mutate(raw):
-        raw["stages"]["1x"]["error_rate"] = 1.25
-        raw["stages"]["1x"]["http_req_failed_rate"] = 2.0
 
-    k6.edit_json(run_dir / "onnx_int8" / "k6_raw_summary.json", mutate)
+def test_quick_run_forces_illustrative(tmp_path, k6):
+    run_dir = k6.build_run_dir(tmp_path, provenance="measured", quick=True)
     _, out = merge_ok(run_dir)
-    st = stage_of(out, "onnx_int8", "1x")
-    assert st["error_rate"] == 1 and st["http_req_failed"] == 1
-    assert stage_of(out, "onnx_int8", "10x")["error_rate"] == 0
-
+    assert out["provenance"] == "illustrative"
+    assert "quick smoke schedule (--quick)" in out["environment_notes"]
 
 def test_stub_run_provenance_split_and_notes(tmp_path, k6):
     run_dir = k6.build_run_dir(tmp_path / "a", stub=True)
