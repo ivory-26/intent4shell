@@ -3,7 +3,7 @@
 **Status:** Frozen at `contract_version` **1.2.0** — freeze date **2026-12-26**. Supersedes
 `1.0.0` with the additive split-manifest delivery metadata; see
 [CHANGELOG.md](CHANGELOG.md), [ADR-0018](../docs/adr/0018-split-manifest-deterministic-regeneration.md),
-and [Split manifest delivery](#split-manifest-delivery-v120).
+and [Split manifest delivery](#split-manifest-delivery-v110-pinned).
 
 This directory is the machine-readable interface between the ML, backend, frontend, and
 infra lanes. The readable semantics — formulas, decision precedence, reason codes, cost
@@ -36,7 +36,7 @@ Paths are relative to `contracts/`.
 | `mocks/ablation_table.mock.json`, `mocks/eval_summary.mock.json`, `mocks/validation_logits.mock.json`, `mocks/error_taxonomy.mock.json`, `mocks/noisy_train_audit.mock.json`, `mocks/k6_summary.mock.json`, `mocks/training_log.mock.json`, `mocks/augmentation_report.mock.json`, `mocks/event_input_summary.mock.json`, `mocks/active_model.mock.json` | Illustrative report/manifest mocks validating against their schemas. All mocks are illustrative — not measured. |
 | `mocks/precedence_cases.json` | Golden routing-decision fixture shared by Python `pytest` and TypeScript `vitest`. Illustrative inputs with expected actions and reason codes. |
 
-## Split manifest delivery (v1.2.0)
+## Split manifest delivery (v1.1.0, pinned)
 
 The complete split manifest contains all 13,083 role IDs plus 9,003 fold memberships
 (roughly 22,000 lines and ~750 KB based on the local data-audit run; estimate, not committed),

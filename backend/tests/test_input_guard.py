@@ -140,6 +140,14 @@ def test_limit_exceeded_emits_consistent_provenance_headers(tmp_path: Path) -> N
         assert resp.headers[GUARD_REASON_HEADER] == "limit_exceeded"
         assert ErrorEnvelope.model_validate(resp.json()).error.code == "LIMIT_EXCEEDED"
 
+        # Over-length all-symbol junk must hit LIMIT_EXCEEDED before guard screening on both endpoints.
+        for path in ("/v1/route", "/v1/compare"):
+            resp_sym = client.post(path, json={"text": "!" * 1025})
+            assert resp_sym.status_code == 422
+            assert resp_sym.headers[HANDLING_MODE_HEADER] == "deterministic_negated"
+            assert resp_sym.headers[GUARD_REASON_HEADER] == "limit_exceeded"
+            assert ErrorEnvelope.model_validate(resp_sym.json()).error.code == "LIMIT_EXCEEDED"
+
         resp_pyd = client.post("/v1/route", json={"text": "a" * 2001})
         assert resp_pyd.status_code == 422
         assert resp_pyd.headers[HANDLING_MODE_HEADER] == "deterministic_negated"

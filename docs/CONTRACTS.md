@@ -63,7 +63,7 @@ The generator verifies every regenerated hash against the tracked expected hashe
 fast on any mismatch before training, selection, or calibration proceeds. The additive
 `delivery` object in `splits.schema.json` records the mode, generated path, command, inputs,
 and verification fields (ADR-0018). Canonical split hash rules are defined in
-[`contracts/README.md`](../contracts/README.md#split-manifest-delivery-v120): lowercase
+[`contracts/README.md`](../contracts/README.md#split-manifest-delivery-v110-pinned): lowercase
 SHA-256 over canonical JSON (sorted keys, separators `(",", ":")`, `ensure_ascii=false`);
 role/fold `ids_sha256` over the ordered `ids` array; `fold_assignment_sha256` over
 `{"0": ids0, ..., "4": ids4}`; `split_manifest_sha256` over the complete generated manifest

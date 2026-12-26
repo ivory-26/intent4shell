@@ -842,15 +842,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        guard = evaluate_input_guard(body.text)
-        if guard.blocked:
-            return _error_response(
-                status_code=422,
-                code="VALIDATION_ERROR",
-                message=guard.message,
-                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
-                extra_headers=guard_headers(guard),
-            )
+        # Enforce length cap before guard regexes so over-length junk returns LIMIT_EXCEEDED.
         if len(body.text) > cfg.max_text_len:
             return _error_response(
                 status_code=422,
@@ -860,6 +852,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     HANDLING_MODE_HEADER: "deterministic_negated",
                     GUARD_REASON_HEADER: "limit_exceeded",
                 },
+            )
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
+            return _error_response(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
             )
         response.headers.update(guard_headers(guard))
 
@@ -975,15 +976,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        guard = evaluate_input_guard(body.text)
-        if guard.blocked:
-            return _error_response(
-                status_code=422,
-                code="VALIDATION_ERROR",
-                message=guard.message,
-                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
-                extra_headers=guard_headers(guard),
-            )
+        # Enforce length cap before guard regexes so over-length junk returns LIMIT_EXCEEDED.
         if len(body.text) > cfg.max_text_len:
             return _error_response(
                 status_code=422,
@@ -993,6 +986,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     HANDLING_MODE_HEADER: "deterministic_negated",
                     GUARD_REASON_HEADER: "limit_exceeded",
                 },
+            )
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
+            return _error_response(
+                status_code=422,
+                code="VALIDATION_ERROR",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
             )
         response.headers.update(guard_headers(guard))
 
