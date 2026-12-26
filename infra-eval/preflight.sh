@@ -14,17 +14,21 @@ fi
 
 usage() {
   echo "usage: infra-eval/preflight.sh [--target local|modal] [--base-url URL] [--origin ORIGIN]"
-  echo "                                 [--skip-artifacts] [--allow-stub] [--out FILE] [-h]"
+  echo "                                 [--skip-artifacts] [--allow-stub] [--allow-missing-k6]"
+  echo "                                 [--out FILE] [-h]"
   echo "  --target local|modal  local default; modal requires --base-url/MODAL_URL and"
-  echo "                        --origin/VERCEL_ORIGIN for the CORS check"
+  echo "                        --origin/VERCEL_ORIGIN (usage error exit 2 when missing)"
   echo "  --skip-artifacts      skip the local artifact manifest check"
   echo "  --allow-stub          accept a stub-runtime backend (local development only)"
+  echo "  --allow-missing-k6    modal: downgrade a missing k6_summary report from FAIL to SKIP"
+  echo "                        (use before k6 benchmarks are published); local always SKIPs"
+  echo "                        an absent k6_summary"
   echo "  --out FILE            also write the full report to FILE"
   echo "  env overrides: PYTHON, CURL (curl), CURL_TIMEOUT (20), PREFLIGHT_WARMUP_RETRIES (6)"
 }
 die_usage() { echo "preflight: $1" >&2; usage >&2; exit 2; }
 
-TARGET="local" BASE_URL="" ORIGIN="" SKIP_ARTIFACTS=0 ALLOW_STUB=0 OUT_FILE=""
+TARGET="local" BASE_URL="" ORIGIN="" SKIP_ARTIFACTS=0 ALLOW_STUB=0 ALLOW_MISSING_K6=0 OUT_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) [ $# -ge 2 ] || die_usage "--target requires a value"; TARGET="$2"; shift 2 ;;
@@ -35,6 +39,7 @@ while [ $# -gt 0 ]; do
     --origin=*) ORIGIN="${1#*=}"; shift ;;
     --skip-artifacts) SKIP_ARTIFACTS=1; shift ;;
     --allow-stub) ALLOW_STUB=1; shift ;;
+    --allow-missing-k6) ALLOW_MISSING_K6=1; shift ;;
     --out) [ $# -ge 2 ] || die_usage "--out requires a value"; OUT_FILE="$2"; shift 2 ;;
     --out=*) OUT_FILE="${1#*=}"; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -47,6 +52,7 @@ if [ "$TARGET" = "modal" ]; then
   BASE_URL="${BASE_URL:-${MODAL_URL:-}}"
   [ -n "$BASE_URL" ] || die_usage "--target modal requires --base-url or MODAL_URL"
   ORIGIN="${ORIGIN:-${VERCEL_ORIGIN:-}}"
+  [ -n "$ORIGIN" ] || die_usage "--target modal requires --origin or VERCEL_ORIGIN (exact frontend origin for the CORS check)"
 else
   BASE_URL="${BASE_URL:-http://127.0.0.1:8000}"
   ORIGIN="${ORIGIN:-http://localhost:3000}"
@@ -70,7 +76,7 @@ if ! "$PYTHON" -c 'import sys' >/dev/null 2>&1; then
 fi
 
 exec "$PYTHON" - "$REPO_ROOT" "$TARGET" "$BASE_URL" "$ORIGIN" "$SKIP_ARTIFACTS" \
-  "$ALLOW_STUB" "$OUT_FILE" "$CURL_BIN" "$CURL_TIMEOUT" "$WARMUP_RETRIES" <<'PY'
+  "$ALLOW_STUB" "$ALLOW_MISSING_K6" "$OUT_FILE" "$CURL_BIN" "$CURL_TIMEOUT" "$WARMUP_RETRIES" <<'PY'
 """Preflight checks for IntentFit / intent4shell (Issue #20), driven by preflight.sh."""
 from __future__ import annotations
 import ast, json, re, subprocess, sys, time
@@ -454,7 +460,8 @@ def fetch_report(http: HttpClient, name: str) -> tuple[str, str]:
         return "error", f"{name}: {err or 'report JSON is not an object'} (request_id={http.rid})"
     return "ok", f"json keys={len(data)}"
 
-def check_reports(http: HttpClient, allow_stub: bool) -> None:
+def check_reports(http: HttpClient, target: str, allow_stub: bool,
+                  allow_missing_k6: bool) -> None:
     if not request_ok(http, "reports", "GET", "/v1/reports/nope", expected="404"): return
     if not request_ok(http, "reports", "GET", "/v1/reports/..%2F..%2Fetc%2Fpasswd", expected="404"): return
     eval_state, eval_detail = fetch_report(http, "eval_summary")
@@ -468,7 +475,15 @@ def check_reports(http: HttpClient, allow_stub: bool) -> None:
     elif eval_state == "missing":
         record("reports", "SKIP", f"eval_summary absent (allowed with --allow-stub); k6_summary {k6_detail}")
     elif k6_state == "missing":
-        record("reports", "SKIP", f"k6_summary absent (not yet benchmarked); eval_summary {eval_detail}")
+        if target == "modal" and not allow_missing_k6:
+            fail("reports", "k6_summary missing status=404 (required for --target modal; "
+                            "publish benchmarks or pass --allow-missing-k6)", http)
+        elif target == "modal":
+            record("reports", "SKIP", f"k6_summary absent (allowed by --allow-missing-k6); "
+                                      f"eval_summary {eval_detail}")
+        else:
+            record("reports", "SKIP", f"k6_summary absent (not required for --target local); "
+                                      f"eval_summary {eval_detail}")
     else:
         record("reports", "PASS", f"eval_summary {eval_detail}; k6_summary {k6_detail}")
 
@@ -543,7 +558,7 @@ def check_error_envelope(http: HttpClient, canary: str) -> None:
 
 def main(argv: list[str]) -> int:
     global OUT_HANDLE
-    root_arg, target, base_url, origin, skip_arg, stub_arg, out_file, curl_bin, curl_timeout, warmup = argv
+    root_arg, target, base_url, origin, skip_arg, stub_arg, missing_k6_arg, out_file, curl_bin, curl_timeout, warmup = argv
     root = Path(root_arg)
     if out_file:
         try:
@@ -568,7 +583,7 @@ def main(argv: list[str]) -> int:
     check_batch(http, "labeled", ["r1", "r2"], csv_unlabeled, csv_labeled, batch_json)
     check_feedback(http, target, fb_storage, route_json)
     check_policy(http)
-    check_reports(http, stub_arg == "1")
+    check_reports(http, target, stub_arg == "1", missing_k6_arg == "1")
     check_metrics(http)
     check_docs(http)
     check_cors(http, origin)
