@@ -232,3 +232,12 @@ jobs:
         run: |
           set -euo pipefail
           python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json
+
+      # Release tooling (issue #25): temp git repos, fake gh, no network or secrets.
+      - name: Test release tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+          python -m pytest scripts/release/tests -q
