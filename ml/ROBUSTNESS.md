@@ -42,7 +42,7 @@ No raw customer text or private row IDs appear in this document.
   `allow_heldout_eval` parameter is deprecated and ignored.
 - **Post-freeze measured OOS-side results (`probe_eval`, `n=110`: `55` near / `55` far, measured
   2026-12-26 with ONNX FP32 on CPU onnxruntime; script `ml/probes/eval_issue5_post_freeze.py`,
-  report `probe_eval_routing_report.json`, SHA-256 `f4f18501...14e4`):** energy guard recall at
+  report `probe_eval_routing_report.json`, SHA-256 `17376a69...299c`):** energy guard recall at
   the frozen `train_fit` OOF operating threshold (strict `>`):
 
 | Model | Energy threshold | Near-OOS recall | Far-OOS recall | Near-OOS rows auto-routed | Far-OOS rows auto-routed |
@@ -51,12 +51,13 @@ No raw customer text or private row IDs appear in this document.
 | `baseline` | `-4.1504` | `38/55` (`0.691`) | `48/55` (`0.873`) | `2` | `4` |
 
   The five-signal detector bake-off with the ID side (AUROC, FPR@95%TPR, TPR@1%FPR, ID flag
-  rate) is computed by the Issue #6 sealed pass via `run_authorized_probe_eval_bakeoff` and is the
-  canonical source for `eval_summary.oos`; it is not duplicated here.
+  rate) is computed by the Issue #6 sealed pass via `run_authorized_probe_eval_bakeoff` and is
+  published as `reports/oos_probe_report.json` and `reports/eval_summary.json` (`oos`) in the
+  `reports-addendum-test.tar.gz` Release asset; it is not duplicated here.
 - **Runtime parity check on `val`** (allowed use: runtime/INT8 parity only): the scorer reproduced
-  all `1,000` committed `validation_logits.json` rows for both models with max absolute logit
+  all `1,000` `validation_logits.json` rows (Release asset, not committed) for both models with max absolute logit
   difference `0.0`, argmax agreement `1.0`, and routing-action agreement `1.0`
-  (`val_runtime_parity.json`, SHA-256 `b9e8d65f...9623`).
+  (`val_runtime_parity.json`, SHA-256 `852da685...a7da`).
 
 ## 3. OOF Error Taxonomy (`ml/src/error_analysis.py`)
 
@@ -143,7 +144,7 @@ No raw customer text or private row IDs appear in this document.
   misses in a separate synthetic companion artifact (`eval_summary.oos` + companion list, zero
   mixing into `train_fit` OOF records).
 - **Measured near-OOS companion (post-freeze, synthetic, separate artifact):**
-  `near_oos_probe_companion.json` (SHA-256 `8530c10e...7a4f`) lists `probe_eval` near-OOS rows the
+  `near_oos_probe_companion.json` (SHA-256 `8ebbef6a...2390`) lists `probe_eval` near-OOS rows the
   energy guard did not flag, by probe ID, subtype, and text SHA-256 only (`text_preview=null`).
   `tuned`: **`2`** misses of `55` (`near_branch` `1`, `near_loans` `1`; `1` auto-routed).
   `baseline`: **`17`** misses of `55` (`2` auto-routed). Nothing from this artifact is added to
@@ -151,7 +152,7 @@ No raw customer text or private row IDs appear in this document.
 
 ## 4a. Synthetic Stress-Slice Evaluation (post-freeze, measured)
 
-`stress_slice_eval.json` (SHA-256 `eb2238fe...dc4d3f`) scores all `300` rows of
+`stress_slice_eval.json` (SHA-256 `37fcccc2...2db1`) scores all `300` rows of
 `ml/probes/messages_stress.csv` with both ONNX FP32 models and the frozen policies. These are
 **synthetic, evaluation-only** results. They are not field evidence and not in-distribution
 headline metrics. Accuracy covers the `225` rows that carry one canonical label; `dual_intent_ambiguous`,
@@ -198,11 +199,18 @@ positions 2–3 (ground truth used exclusively for scoring):
 - **Post-freeze items (cleared 2026-12-26 after tag `v1.0-freeze`):** stress-slice inference
   evaluation (§4a), measured near-OOS companion artifact (§4), and OOS-side `probe_eval` routing
   results (§2) are done. Reproduce with
-  `python ml/probes/eval_issue5_post_freeze.py --artifacts artifacts --out-dir tmp/issue5` after
-  `infra-eval/deploy/verify_artifacts.py --layout --strict` passes. Output JSON files contain zero raw
-  text and are not committed; they are shared as release evidence with the SHA-256 values above.
-  The canonical five-signal bake-off and final `eval_summary.oos` come from the Issue #6 sealed
-  pass. `build_eval_summary_oos_block` now validates `probe_info` and `threshold_sweep` against the
+  `python ml/probes/eval_issue5_post_freeze.py --artifacts artifacts --out-dir tmp/issue5
+  --authorization <auth.json>` after `infra-eval/deploy/verify_artifacts.py --layout --strict`
+  passes. The script refuses to score `probe_eval` unless the authorization JSON is
+  `status=authorized`, `purpose=post_freeze_oos_probe_eval`, names a `release_captain`, and binds
+  the `MANIFEST.sha256` digest, split manifest, probe CSV, tuned policy, and `probe_eval` ID
+  SHA-256 (`444a3358...9c32`). It reads only `split == "val"` rows from `validation_logits.json`
+  (exactly `1,000`, ID hash checked). Output JSON files contain zero raw text and are not
+  committed. They are published under `reports/` in the `v1.0-freeze` Release asset
+  `reports-addendum-test.tar.gz` (standalone manifest `MANIFEST.addendum-test.sha256`) with the
+  SHA-256 values above. The canonical five-signal bake-off is published in that same addendum as
+  `reports/oos_probe_report.json` and `reports/eval_summary.json` (`oos` block) by the Issue #6
+  sealed pass. `build_eval_summary_oos_block` now validates `probe_info` and `threshold_sweep` against the
   `eval_summary` schema and fails closed (PR #84). The sealed BANKING77 `test` split was not read
   by any of this work.
 - **Earlier scope record:** Owner scope confirmation recorded on PR #54
