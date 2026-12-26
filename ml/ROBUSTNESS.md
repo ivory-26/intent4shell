@@ -232,9 +232,14 @@ positions 2–3 (ground truth used exclusively for scoring):
   `probe_eval_routing_report.json` `17376a6903c87e8787d745a3730bc643dbf030299d24f8f8afdf819ee0bb299c`,
   `stress_slice_eval.json` `37fcccc2cadd679138140775f96bdc2272cf80fc3d1abe33eef4f3edcc012db1`,
   `val_runtime_parity.json` `852da685a75d883f71c4b2c5a7233d3d406e2c99e6ae0ca303ee92f41910a7da`.
-  These files carry `generated_at=2026-12-26T09:03:13Z` and `git_sha=ce9abc60...d563`; a rerun
-  reproduces the metric content, and reproduces the bytes only when run at that commit with
-  `--generated-at 2026-12-26T09:03:13Z`. The script imports the backend contract loader and
+  These files carry `generated_at=2026-12-26T09:03:13Z` and `git_sha=ce9abc60...d563`. That
+  `git_sha` is the checked-out `HEAD` at run time. The scorer itself ran from an uncommitted working
+  tree whose `ml/probes/eval_issue5_post_freeze.py` was then committed as `14fef03`, with at most a
+  `ruff --fix` lint change and no behavior change. The `git_sha` field therefore does not identify the script revision. Because `git_sha` and `generated_at` are
+  embedded, a rerun cannot reproduce the archived bytes. Running the script at `14fef03` or later
+  reproduces every metric field; verify with a JSON comparison that ignores `generated_at`,
+  `git_sha`, `config_sha256` and `inputs`. The published digests above identify the archived files.
+  The scorer now appends `-dirty` to `git_sha` when the working tree has uncommitted changes. The script imports the backend contract loader and
   decision rules, so it needs `pydantic` (pinned in `ml/requirements-test.txt`) plus
   `onnxruntime`, `tokenizers`, `pyarrow` and `huggingface_hub`. The canonical five-signal bake-off is published in that same addendum as
   `reports/oos_probe_report.json` and `reports/eval_summary.json` (`oos` block) by the Issue #6

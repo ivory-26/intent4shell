@@ -385,6 +385,11 @@ def main(argv: list[str] | None = None) -> int:
     }
     try:
         git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True
+        ).strip()
+        if dirty:
+            git_sha += "-dirty"
     except (OSError, subprocess.CalledProcessError):
         git_sha = "unknown"
     meta = {
