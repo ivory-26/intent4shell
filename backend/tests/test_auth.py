@@ -122,7 +122,7 @@ def test_auth_enabled_allowlist_401_headers_and_client_id_tracking(
 
         # Provision client via store (shares the live DB).
         cstore: ApiClientStore = client.app.state.client_store  # type: ignore[attr-defined]
-        rec, api_key = cstore.create_client(name="Partner One", role="client", pepper=PEPPER)
+        rec, api_key = cstore.create_client(name="Partner One", role="admin", pepper=PEPPER)
         secret_part = api_key.split("_", 2)[2]
 
         # Malformed/wrong key returns 401 and never echoes key material.
@@ -293,7 +293,7 @@ def test_cli_client_lifecycle_and_log_redaction(
     db_path = tmp_path / "cli_clients.db"
     monkeypatch.setenv("API_KEY_PEPPER", PEPPER)
 
-    assert cli_main(["--db", str(db_path), "create", "--name", "CI Bot", "--role", "reader"]) == 0
+    assert cli_main(["--db", str(db_path), "create", "--name", "CI Bot", "--role", "viewer"]) == 0
     created = json.loads(capsys.readouterr().out)
     assert created["api_key"].startswith("ifk_")
     cid = created["client_id"]

@@ -15,6 +15,7 @@ from backend.app.http_cache import (
     if_none_match_matches,
     not_modified_response,
 )
+from backend.app.rbac import has_permission, resolve_route_permission
 from backend.app.router import PolicyManager, PolicyValidationError, verify_admin_token
 from backend.app.schemas import (
     ErrorBody,
@@ -72,7 +73,47 @@ def _extract_admin_token(request: Request) -> str | None:
     return None
 
 
+def _principal_audit_fields(request: Request) -> dict[str, str]:
+    principal = getattr(request.state, "principal", None)
+    if not isinstance(principal, dict):
+        return {}
+    fields: dict[str, str] = {}
+    for key in ("client_id", "key_prefix", "role"):
+        val = principal.get(key)
+        if isinstance(val, str) and val:
+            fields[key] = val
+    return fields
+
+
 def _check_admin_auth(request: Request, cfg: Settings) -> JSONResponse | None:
+    if cfg.auth_enabled:
+        principal = getattr(request.state, "principal", None)
+        if isinstance(principal, dict) and has_permission(
+            principal.get("role"), "policy:write"
+        ):
+            return None
+        # Defense-in-depth if called directly outside middleware; use bounded route label.
+        _, route_label = resolve_route_permission(request.method, request.url.path)
+        if isinstance(principal, dict):
+            request.app.state.metrics.record_authz_denial(principal.get("role"), route_label)
+            log_event(
+                request.app.state.logger,
+                "authz.denied",
+                permission="policy:write",
+                route=route_label,
+                method=request.method,
+                **_principal_audit_fields(request),
+            )
+            return _error_response(
+                status_code=403,
+                code="UNAUTHORIZED",
+                message="Insufficient permissions for this operation.",
+            )
+        return _error_response(
+            status_code=401,
+            code="UNAUTHORIZED",
+            message="Valid admin credential required for this operation.",
+        )
     if not verify_admin_token(_extract_admin_token(request), cfg.admin_token):
         return _error_response(
             status_code=401,
@@ -126,6 +167,50 @@ def submit_feedback(body: FeedbackRequest, request: Request) -> FeedbackResponse
             code="STORAGE_UNAVAILABLE",
             message="Feedback storage is currently unavailable.",
         )
+
+    principal = getattr(request.state, "principal", None)
+    if (
+        cfg.auth_enabled
+        and isinstance(principal, dict)
+        and not has_permission(principal.get("role"), "feedback:write:any")
+    ):
+        try:
+            exists, owner_id = store.get_prediction_owner(body.request_id)
+        except Exception as exc:
+            request.app.state.metrics.store_errors_total.labels(
+                operation="get_prediction_owner"
+            ).inc()
+            log_event(
+                logger,
+                "feedback.storage_error",
+                request_id=body.request_id,
+                exc_type=type(exc).__name__,
+            )
+            return _error_response(
+                status_code=503,
+                code="STORAGE_UNAVAILABLE",
+                message="Feedback storage is currently unavailable.",
+            )
+        if exists and owner_id != principal.get("client_id"):
+            request.app.state.metrics.record_authz_denial(
+                principal.get("role"), "/v1/feedback"
+            )
+            log_event(
+                logger,
+                "authz.denied",
+                request_id=body.request_id,
+                permission="feedback:write:any",
+                reason="ownership_mismatch",
+                route="/v1/feedback",
+                method=request.method,
+                **_principal_audit_fields(request),
+            )
+            # Return 404 (matching nonexistent IDs) to avoid an existence oracle.
+            return _error_response(
+                status_code=404,
+                code="NOT_FOUND",
+                message="Prediction not found for request_id.",
+            )
 
     try:
         saved = store.record_feedback(
@@ -292,7 +377,12 @@ def update_policy(body: PolicyOverlayRequest, request: Request) -> PolicyRespons
     response_cache = getattr(request.app.state, "response_cache", None)
     if response_cache is not None:
         response_cache.invalidate()
-    log_event(request.app.state.logger, "policy.overlay_applied", model=body.model)
+    log_event(
+        request.app.state.logger,
+        "policy.overlay_applied",
+        model=body.model,
+        **_principal_audit_fields(request),
+    )
     return policy_manager.to_response(body.model)
 
 
@@ -321,5 +411,10 @@ def reset_policy(
     response_cache = getattr(request.app.state, "response_cache", None)
     if response_cache is not None:
         response_cache.invalidate()
-    log_event(request.app.state.logger, "policy.overlay_reset", model=model)
+    log_event(
+        request.app.state.logger,
+        "policy.overlay_reset",
+        model=model,
+        **_principal_audit_fields(request),
+    )
     return Response(status_code=204)

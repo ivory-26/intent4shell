@@ -198,6 +198,12 @@ class MetricsRegistry:
             "Observed asyncio event-loop scheduling lag in seconds.",
             registry=self.registry,
         )
+        self.authz_denials_total = Counter(
+            "intentfit_authz_denials_total",
+            "Total RBAC authorization denials by normalized role and route template.",
+            labelnames=("role", "route"),
+            registry=self.registry,
+        )
         self.response_cache_requests_total = Counter(
             "intentfit_response_cache_requests_total",
             "Response cache lookups by endpoint and result (hit, miss, bypass).",
@@ -228,6 +234,14 @@ class MetricsRegistry:
     def record_inference_call(self, model: str, *, batch_size: int, wait_s: float) -> None:
         self.inference_batch_size.labels(model=model).observe(batch_size)
         self.inference_queue_wait_seconds.labels(model=model).observe(max(0.0, wait_s))
+
+    def record_authz_denial(self, role: str | None, route: str) -> None:
+        from backend.app.rbac import normalize_metric_role
+
+        self.authz_denials_total.labels(
+            role=normalize_metric_role(role),
+            route=route,
+        ).inc()
 
     def render(self) -> tuple[bytes, str]:
         return generate_latest(self.registry), CONTENT_TYPE_LATEST

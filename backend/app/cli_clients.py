@@ -23,7 +23,9 @@ from backend.app.clients_store import (
     ClientNotFoundError,
     ClientRevokedError,
 )
+from backend.app.rbac import VALID_ROLES
 from backend.app.store import PredictionStore
+from backend.app.telemetry import configure_logging, log_event
 
 
 def _require_pepper() -> str:
@@ -48,7 +50,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p_create = sub.add_parser("create", help="Create a new API client and emit its key once.")
     p_create.add_argument("--name", required=True, help="Human-readable client name.")
-    p_create.add_argument("--role", default="client", help="Client role string (default: client).")
+    p_create.add_argument(
+        "--role",
+        default="member",
+        choices=sorted(VALID_ROLES),
+        help="RBAC client role (default: member).",
+    )
 
     sub.add_parser("list", help="List API clients without hashes or plaintext keys.")
 
@@ -59,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     p_revoke.add_argument("--client-id", required=True, help="Target client_id.")
 
     args = parser.parse_args(argv)
+    logger = configure_logging()
     store = PredictionStore(args.db)
     store.initialize()
     client_store = ApiClientStore(store)
@@ -67,6 +75,13 @@ def main(argv: list[str] | None = None) -> int:
             pepper = _require_pepper()
             record, full_key = client_store.create_client(
                 name=args.name, role=args.role, pepper=pepper
+            )
+            log_event(
+                logger,
+                "client.created",
+                client_id=record.client_id,
+                key_prefix=record.key_prefix,
+                role=record.role,
             )
             payload = record.to_dict()
             payload["api_key"] = full_key
@@ -82,6 +97,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "rotate":
             pepper = _require_pepper()
             record, full_key = client_store.rotate_client_key(args.client_id, pepper=pepper)
+            log_event(
+                logger,
+                "client.rotated",
+                client_id=record.client_id,
+                key_prefix=record.key_prefix,
+                role=record.role,
+            )
             payload = record.to_dict()
             payload["api_key"] = full_key
             print(json.dumps(payload, indent=2))
@@ -92,6 +114,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "revoke":
             record = client_store.revoke_client(args.client_id)
+            log_event(
+                logger,
+                "client.revoked",
+                client_id=record.client_id,
+                key_prefix=record.key_prefix,
+                role=record.role,
+            )
             print(json.dumps(record.to_dict(), indent=2))
             return 0
         return 2
