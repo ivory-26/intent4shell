@@ -67,7 +67,7 @@ export function buildCustomerSupportReply(
 
   // Direct automated routing applies only when all gates passed and no review flag is set.
   if (decision === "AUTO_ROUTE" && !needsReview) {
-    return `Thanks for contacting Banking Support. I have routed your request directly to our ${queueName} team for fast handling, and no additional details are needed right now. I cannot make changes to your account directly in this preview, so our team will follow up through your account channel.`;
+    return `Thanks for contacting Banking Support. I have routed your request directly to our ${queueName} team for fast handling, and no additional details are needed right now. Our team will follow up through your account channel if anything else is needed.`;
   }
 
   // Agent assist keeps the customer informed that a specialist reviews pre-filled context.

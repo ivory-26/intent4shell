@@ -56,6 +56,8 @@ export function ConsoleShell({
 }: ConsoleShellProps) {
   const { unseenTriageCount } = useTriageSession();
 
+  const isChat = activeTab === "chat";
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <a href="#main-content" className="skip-link">
@@ -69,6 +71,7 @@ export function ConsoleShell({
         theme={theme}
         onToggleTheme={onToggleTheme}
         onNavigateHome={() => onSelectTab("overview")}
+        hideMockBanner={isChat}
       />
 
       {healthStatus === "offline" ? (
@@ -142,14 +145,18 @@ export function ConsoleShell({
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6"
+        className={
+          isChat
+            ? "mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-4 py-4 sm:px-6"
+            : "mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6"
+        }
       >
         <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
           <section
             role="tabpanel"
             id={`panel-${currentTab.id}`}
             aria-labelledby={`tab-${currentTab.id}`}
-            className="flex flex-col gap-4"
+            className={isChat ? "flex flex-1 flex-col" : "flex flex-col gap-4"}
           >
             {activeTab === "chat" ? (
               <ChatWorkspace />
@@ -172,41 +179,44 @@ export function ConsoleShell({
         </ErrorBoundary>
       </main>
 
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
-          <span>Demo only — do not paste real personal data.</span>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              {apiMode === "mock"
-                ? "Mock (Illustrative)"
-                : healthStatus === "ok" && health?.status === "degraded"
-                  ? "API degraded"
-                  : healthStatus === "ok"
-                    ? `API ${health?.status ?? "ok"}`
-                    : healthStatus === "offline"
-                      ? "API unavailable"
-                      : "Checking API"}
-            </span>
-            <dl className="flex items-center gap-3">
-              <div className="flex items-center gap-1">
-                <dt>Commit</dt>
-                <dd className="font-mono-code text-[var(--ink-secondary)]">
-                  {health?.commit_sha ? health.commit_sha.slice(0, 10) : "—"}
-                </dd>
-              </div>
-              <div className="flex items-center gap-1">
-                <dt>Artifact</dt>
-                <dd className="font-mono-code text-[var(--ink-secondary)]">
-                  {health?.artifact_sha256 ? health.artifact_sha256.slice(0, 10) : "—"}
-                </dd>
-              </div>
-            </dl>
-            <span className="font-mono-code">
-              {`mode=${apiMode} · contract=${health?.contract_version ?? "—"}`}
-            </span>
+      {/* Omit operator demo/mock provenance footer on the standalone customer Chat tab. */}
+      {!isChat ? (
+        <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
+            <span>Demo only — do not paste real personal data.</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                {apiMode === "mock"
+                  ? "Mock (Illustrative)"
+                  : healthStatus === "ok" && health?.status === "degraded"
+                    ? "API degraded"
+                    : healthStatus === "ok"
+                      ? `API ${health?.status ?? "ok"}`
+                      : healthStatus === "offline"
+                        ? "API unavailable"
+                        : "Checking API"}
+              </span>
+              <dl className="flex items-center gap-3">
+                <div className="flex items-center gap-1">
+                  <dt>Commit</dt>
+                  <dd className="font-mono-code text-[var(--ink-secondary)]">
+                    {health?.commit_sha ? health.commit_sha.slice(0, 10) : "—"}
+                  </dd>
+                </div>
+                <div className="flex items-center gap-1">
+                  <dt>Artifact</dt>
+                  <dd className="font-mono-code text-[var(--ink-secondary)]">
+                    {health?.artifact_sha256 ? health.artifact_sha256.slice(0, 10) : "—"}
+                  </dd>
+                </div>
+              </dl>
+              <span className="font-mono-code">
+                {`mode=${apiMode} · contract=${health?.contract_version ?? "—"}`}
+              </span>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      ) : null}
     </div>
   );
 }
