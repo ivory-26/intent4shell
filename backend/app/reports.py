@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from backend.app.http_cache import compute_etag
 from backend.app.schemas import REPORT_ALLOWLIST
 
 _ALLOWLIST_SET = frozenset(REPORT_ALLOWLIST)
+_LOGGER = logging.getLogger("intentfit.backend")
 
 
 @dataclass(frozen=True)
@@ -66,8 +68,12 @@ class ReportStore:
                             gzip_etag=compute_etag(gz_bytes),
                         )
                         continue
-                except Exception:
-                    pass
+                except (OSError, gzip.BadGzipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    _LOGGER.warning(
+                        "Failed to load gzipped report %s (%s); falling back to plain JSON.",
+                        name,
+                        type(exc).__name__,
+                    )
 
             if json_path.is_file() and _is_within(reports_dir, json_path):
                 try:
@@ -83,7 +89,12 @@ class ReportStore:
                         raw_etag=compute_etag(raw_bytes),
                         gzip_etag=compute_etag(gz_bytes),
                     )
-                except Exception:
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    _LOGGER.warning(
+                        "Failed to load JSON report %s (%s); skipping.",
+                        name,
+                        type(exc).__name__,
+                    )
                     continue
 
         self._reports = loaded

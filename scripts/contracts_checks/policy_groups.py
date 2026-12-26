@@ -37,7 +37,10 @@ def group_splits(ctx):
                 if isinstance(val, str):
                     method_texts.append(val)
             if d in (protocol, split_obj):
-                method_texts.append(json.dumps(d, ensure_ascii=False))
+                try:
+                    method_texts.append(json.dumps(d, ensure_ascii=False))
+                except (TypeError, ValueError) as exc:
+                    errors.append(f"splits protocol serialization error ({type(exc).__name__}: {exc})")
     if not any("stratified" in t.lower() for t in method_texts):
         errors.append("splits protocol/method must mention 'stratified'")
 

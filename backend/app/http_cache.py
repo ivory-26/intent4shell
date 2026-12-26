@@ -22,6 +22,8 @@ def _strip_weak_prefix(tag: str) -> str:
 
 def parse_if_none_match(header: str) -> list[str]:
     """Parse an ``If-None-Match`` header into individual entity-tag tokens or ``*``."""
+    if not isinstance(header, str):
+        return []
     tokens: list[str] = []
     i = 0
     n = len(header)
@@ -82,11 +84,14 @@ def if_none_match_matches(header: str | None, current_etag: str) -> bool:
     current_opaque = _strip_weak_prefix(current_etag.strip())
     if not (len(current_opaque) >= 2 and current_opaque[0] == '"' and current_opaque[-1] == '"'):
         return False
-    for token in parse_if_none_match(stripped_header):
-        if token == "*":
-            return True
-        if _strip_weak_prefix(token) == current_opaque:
-            return True
+    try:
+        for token in parse_if_none_match(stripped_header):
+            if token == "*":
+                return True
+            if _strip_weak_prefix(token) == current_opaque:
+                return True
+    except (TypeError, ValueError):
+        return False
     return False
 
 

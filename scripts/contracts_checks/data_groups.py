@@ -31,8 +31,11 @@ def group_json_files_schemas(ctx):
             add(f"{rel_schema}: schema root must be an object")
             failed_schema_files.add(rel_schema)
             continue
-        for e in validate(obj, schema, root_schema=schema):
-            add(f"{rel_json}: {e}")
+        try:
+            for e in validate(obj, schema, root_schema=schema):
+                add(f"{rel_json}: {e}")
+        except (KeyError, TypeError, ValueError) as exc:
+            add(f"{rel_json}: validation error ({type(exc).__name__}: {exc})")
 
     mock_names = list(REPORT_MOCK_NAMES)
     mocks_dir = CONTRACTS / "mocks"
@@ -60,8 +63,11 @@ def group_json_files_schemas(ctx):
             add(f"{rel_schema}: schema root must be an object")
             failed_schema_files.add(rel_schema)
             continue
-        for e in validate(obj, schema, root_schema=schema):
-            add(f"{rel_mock}: {e}")
+        try:
+            for e in validate(obj, schema, root_schema=schema):
+                add(f"{rel_mock}: {e}")
+        except (KeyError, TypeError, ValueError) as exc:
+            add(f"{rel_mock}: validation error ({type(exc).__name__}: {exc})")
 
     schemas_dir = CONTRACTS / "schemas"
     if not schemas_dir.is_dir():
