@@ -15,7 +15,7 @@ pending, not ticked. Every sign-off cell stays blank (`____`) until a human reco
 **Freeze handoff.** `ivory-26` owns the final freeze, the annotated `v1.0-freeze` tag, the Release
 publication and the single sealed-test reservation. Lane 1 hands off the final `main` SHA,
 per-model `active_model.json` hashes, unchanged policy hashes, `MANIFEST.sha256`, the split hash
-and `test_eval_count == 0` before tagging. Selected release runtime: `onnx_fp32` for both models.
+and `test_eval_count == 0` before tagging. Selected release runtime: `onnx_fp32` for both models, per the issue #6 maintainer confirmation (comment 8073272034); the INT8 parity gate result is recorded separately.
 
 **Evidence tooling.** `make verify` runs `make hooks-check`, `make docs-check` and
 `make contracts-check`. Preflight reports: `infra-eval/preflight.sh --out <file>`. Release assets:

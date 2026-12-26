@@ -13,8 +13,8 @@ release captain tags `main`. Tracked in issue #25. Related: #6 (export and runti
 
 ## Release format
 
-The Release lives on tag `v1.0-freeze` and is titled `v1.0-freeze-artifacts`. It has exactly
-two assets, both produced by
+The Release lives on tag `v1.0-freeze` and is titled `v1.0-freeze-artifacts`. At the freeze it
+has exactly two freeze assets (the addendum below adds two more later), both produced by
 [`package_artifacts.sh`](../infra-eval/deploy/package_artifacts.sh):
 
 - `artifacts.tar.gz`: gzip tar with members relative to the artifacts root (`models/`,
@@ -42,7 +42,9 @@ artifacts/
 
 Tokenizer and config files sit next to each ONNX file as written by the production export
 (`python -m ml.src.export_cli --production ...`, see [RUNBOOK.md](RUNBOOK.md) section 2).
-`selected_runtime` is `onnx_fp32` for both models (issue #6 maintainer decision).
+`selected_runtime` is `onnx_fp32` for both models, as recorded in the issue #6 maintainer
+confirmation (https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034); the
+INT8 `val` parity gate result is kept separately in each `active_model.json`.
 
 ## Step 1: ML owner exports and packages
 
