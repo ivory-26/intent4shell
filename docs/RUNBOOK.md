@@ -104,17 +104,116 @@ in `backend/app/`.
 ```sh
 cd frontend
 npm ci
-npm run sync-contracts     # copies contracts mocks/label_map/queue_map/policy to public/contracts
+npm run sync:contracts     # copies contracts mocks/label_map/queue_map/policy to public/contracts
 npm run dev                # VITE_API_MODE=mock or live; Vite 8 on Node 26
 npm run typecheck && npm run build && npm test
 ```
 
-- Vercel only: `vercel.json` SPA rewrites + headers; build outputs `frontend/dist/`; set
-  `VITE_API_MODE=live` and `VITE_API_BASE_URL=<Modal URL>` as build env; deploy (`vercel --prod`
-  or Git integration).
-- **`VITE_*` is baked at build time** — rebuild/redeploy after any Modal URL change. Add the
-  exact Vercel origin to backend `CORS_ORIGINS`.
+- `predev` and `prebuild` run `sync:contracts` automatically; `npm run sync:contracts` on its own
+  refreshes `public/contracts/`.
 - Do not import `../contracts` statically; use synced files under `public/contracts/`.
+
+### Vercel production deploy
+
+Deploy config is [`frontend/vercel.json`](../frontend/vercel.json): framework `vite`,
+`installCommand` `npm ci`, `buildCommand` `npm run build`, `outputDirectory` `dist`.
+
+- **Rewrites:** SPA fallback for everything except `/assets/` and `/contracts/`; a missing asset
+  under `/assets/` returns 404, not `index.html`.
+- **Caching:** `/assets/*` is `Cache-Control: public, max-age=31536000, immutable` (hashed
+  filenames); HTML and `/contracts/*` are `no-cache`.
+- **Security headers on all paths:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and CSP
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; ...;
+  connect-src 'self' https://*.modal.run; ...; frame-ancestors 'none'`.
+- **Build-time meta CSP:** a live build injects `<meta http-equiv="Content-Security-Policy"
+  content="connect-src 'self' <exact API origin>">` into `index.html`. Browsers enforce both
+  policies, so the effective `connect-src` is the exact Modal origin. Changing the Modal URL
+  needs a rebuild, never a `vercel.json` edit.
+- **Build guard** ([`frontend/deploy-env.ts`](../frontend/deploy-env.ts), called from
+  `vite.config.ts` on `vite build`): when
+  `VERCEL_ENV=production` (set by Vercel) or `INTENTFIT_REQUIRE_LIVE=1`, the build fails unless
+  `VITE_API_MODE=live` and `VITE_API_BASE_URL` is an https origin with no path, query, or
+  credentials. Live builds compile out the mock ribbon.
+
+**One-time project setup:**
+
+1. Import the repo in Vercel and set Root Directory to `frontend`. Keep "Include files outside
+   the Root Directory" enabled: the `prebuild` hook reads `../contracts`.
+2. Use Node 22.x or newer (`engines.node` is `>=22.12.0`). Framework and commands come from
+   `frontend/vercel.json`; do not override them in the dashboard.
+3. Production environment variables: `VITE_API_MODE=live`,
+   `VITE_API_BASE_URL=https://<workspace>--<app>.modal.run` (origin only, no trailing slash or
+   path), `VITE_SITE_URL=https://<project>.vercel.app` (production URL).
+4. Preview environment: either set `VITE_API_MODE=mock`, or leave it live and accept that
+   previews fail CORS because preview origins are not in `CORS_ORIGINS`. Never add a wildcard
+   to `CORS_ORIGINS`.
+5. Deploy by merging to `main` (Git integration) or with `vercel deploy --prod` from the repo
+   root. The CLI must be logged in; never commit Vercel tokens, and `.vercel/` is local
+   (gitignored). Repo-root [`.vercelignore`](../.vercelignore) is an allowlist: a root CLI
+   deploy uploads only `frontend/` and `contracts/`, never `.env`, `artifacts/`, `data/`, or
+   `ml/`.
+6. Record the production URL in the PR or README only after it actually loads. Real deploy
+   outputs (production URL, header captures) are recorded only when measured; until then use
+   the placeholders `https://<project>.vercel.app` and `https://<workspace>--<app>.modal.run`.
+
+**Set CORS on Modal:**
+
+Set `CORS_ORIGINS` in the Modal app env to the exact Vercel origin (scheme + host, no trailing
+slash, no path), e.g. `https://<project>.vercel.app`. Parsing accepts comma-separated exact
+origins only; `*` is rejected and each entry must start with `http://` or `https://`. Keep
+localhost dev origins (`http://localhost:3000`, `http://localhost:5173`) only if needed. Redeploy
+Modal (see §7), then verify the preflight:
+
+```sh
+curl -sSI -X OPTIONS https://<workspace>--<app>.modal.run/v1/route \
+  -H 'Origin: https://<project>.vercel.app' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type'
+```
+
+Expect `access-control-allow-origin` echoing the exact origin.
+
+**Verify the deploy:** local first, then production.
+
+Local: build with live env, serve `frontend/dist` with the local emulator (approximates the
+`vercel.json` rewrites and headers; local only), then run the verifier:
+
+```sh
+cd frontend
+VITE_API_MODE=live VITE_API_BASE_URL=https://<workspace>--<app>.modal.run npm run build
+cd ..
+node infra-eval/vercel/serve-local.mjs --dir frontend/dist --config frontend/vercel.json --port 4173 &
+bash infra-eval/vercel/verify-deploy.sh --url http://localhost:4173 \
+  --api-base https://<workspace>--<app>.modal.run --dist frontend/dist --expect-live
+```
+
+Against production:
+
+```sh
+bash infra-eval/vercel/verify-deploy.sh --url https://<project>.vercel.app \
+  --api-base https://<workspace>--<app>.modal.run --expect-live
+```
+
+The verifier checks `curl -I` headers on `/` and hashed assets, an SPA deep link, a missing
+asset returning 404, `/contracts/*` JSON `no-cache`, the CSP meta exact origin, a bundle scan
+for the mock ribbon (with `--expect-live`) and secret-like strings, and that the API origin is
+baked into the bundle.
+
+Manual checks: an incognito window and a phone on mobile data load the SPA; Triage routes a
+message through Modal (network tab shows the Modal origin, no CORS errors); the `/healthz`
+provenance (commit sha, contract version, runtime) shown in the UI matches the release tag
+(`git rev-parse <tag>`).
+
+**Redeploy when the Modal URL changes** (Vite env is baked at build time):
+
+1. If the Vercel domain changed, update `CORS_ORIGINS` on Modal and redeploy Modal first.
+2. Update `VITE_API_BASE_URL` in the Vercel Production environment variables.
+3. Redeploy without the build cache: Vercel "Redeploy" with the build cache disabled, or
+   `vercel deploy --prod --force` from the repo root.
+4. Confirm the new origin is in the bundle with `verify-deploy.sh --url https://<project>.vercel.app
+   --api-base <new origin> --expect-live`.
 
 ## 5. Local Docker Compose (primary live stage)
 
@@ -397,7 +496,9 @@ backend unless `SMOKE_BASE_URL` is set).
    Batch labeled/unlabeled works, event ingest works, feedback persists, `/metrics` scraped.
 5. k6 real numbers in `k6_summary.json` (not illustrative); no placeholder numbers.
 6. Modal deployed, CORS verified from Vercel URL, feedback persistence verified, phone/incognito
-   check, docs links valid.
+   check, docs links valid. Run the deploy verifier (see §4 Verification):
+   `bash infra-eval/vercel/verify-deploy.sh --url https://<project>.vercel.app
+   --api-base https://<workspace>--<app>.modal.run --expect-live` from the repo root.
 7. `git status` clean (except ignored local files); no secrets; no weights/db/research committed.
 
 ## 10. Friday 25 Dec timeline (IST)
@@ -437,13 +538,19 @@ backend unless `SMOKE_BASE_URL` is set).
 - **Rollback:** every post-17:30 merge must pass preflight; if regression, `git revert <merge>`
   and redeploy the last green tag (`v1.0-rc0`/`v1.0-rc2`). The Release at freeze must be the last
   green build. Stopping the stack: `docker compose down`, Modal `min_containers=0`.
+- **Vercel rollback:** `vercel rollback` (or promote a previous production deployment in the
+  dashboard, or `vercel promote <deployment-url>`). A rolled-back build still carries its own
+  baked `VITE_API_BASE_URL`, so check that origin points at a live Modal deployment whose
+  `CORS_ORIGINS` contains the Vercel origin. Order: if the API changed incompatibly, roll back
+  the backend (Modal) first, then the frontend; rerun `verify-deploy.sh` afterwards.
 
 ## 13. Incident playbook (live window)
 
 | Symptom | Immediate action |
 |---|---|
 | Modal cold / slow / 429 / 503 | Retry once; switch to local Compose UI/API; state "cloud is cold, local copy uses same artifacts" |
-| Vercel calls blocked (CORS) | Fix CORS list + redeploy backend if time; use local Compose UI; show API via `/docs` |
+| Vercel calls blocked (CORS) | Check `CORS_ORIGINS` holds the exact Vercel origin (scheme + host, no trailing slash, no path); a trailing-slash mismatch or a preview URL that is not allowlisted is rejected. Fix the list and redeploy Modal (first) if time; use local Compose UI; show API via `/docs` |
+| Vercel shows mock ribbon or calls the wrong API | Build env missing or stale: set `VITE_API_MODE=live` and `VITE_API_BASE_URL=<Modal origin>` in Vercel Production env, then redeploy without the build cache |
 | Frontend stale build | Hard refresh; confirm `/healthz` commit sha matches tag |
 | Feedback write fails | Routing still responds; note single-writer issue; show `/v1/feedback/stats`; keep `FEEDBACK_STORAGE=disabled` fallback for bench |
 | Large CSV slow | Reduce rows / paste ≤100 lines; point to event ingest CLI |
