@@ -27,6 +27,8 @@ from backend.app.batch import (
 from backend.app.clients_store import ApiClientStore
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
+from backend.app.rbac import has_permission, resolve_route_permission
+from backend.app.router import PolicyManager, compute_delta_flags, route_logits, verify_admin_token
 from backend.app.middleware import (
     InFlightLimiter,
     JsonBodyLimitMiddleware,
@@ -37,7 +39,6 @@ from backend.app.middleware import (
     replay_request,
 )
 from backend.app.reports import ReportStore
-from backend.app.router import PolicyManager, compute_delta_flags, route_logits
 from backend.app.routes_feedback_policy import router as feedback_policy_router
 from backend.app.store import PredictionStore, hash_text
 from backend.app.schemas import (
@@ -459,39 +460,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
 
             if auth_required:
-                cstore: ApiClientStore | None = application.state.client_store
-                if cstore is None:
-                    response = _error_response(
-                        status_code=503,
-                        code="STORAGE_UNAVAILABLE",
-                        message="Authentication store unavailable.",
-                        request_id=rid,
-                    )
-                    return _finalize_response(
-                        response,
-                        request=request,
-                        rid=rid,
-                        started=t_start,
-                        metrics=metrics,
-                        logger=logger,
-                    )
-                raw_key = extract_api_key(request)
-                if raw_key is None:
-                    principal = None
-                else:
-                    try:
-                        principal = await asyncio.to_thread(
-                            cstore.verify_api_key,
-                            raw_key,
-                            pepper=cfg.api_key_pepper or "",
-                        )
-                    except (sqlite3.Error, OSError) as exc:
-                        log_event(
-                            logger,
-                            "auth.storage_error",
-                            request_id=rid,
-                            exc_type=type(exc).__name__,
-                        )
+                principal: dict[str, str] | None = None
+                # Backward-compatible ADMIN_TOKEN fallback (only when explicitly configured).
+                if cfg.admin_token:
+                    admin_candidate = request.headers.get("X-Admin-Token", "").strip()
+                    if not admin_candidate:
+                        auth_hdr = request.headers.get("Authorization", "").strip()
+                        if auth_hdr.lower().startswith("bearer "):
+                            admin_candidate = auth_hdr[7:].strip()
+                    if admin_candidate and verify_admin_token(admin_candidate, cfg.admin_token):
+                        principal = {
+                            "client_id": "admin_token",
+                            "role": "admin",
+                            "key_prefix": "admin_token",
+                        }
+
+                if principal is None:
+                    cstore: ApiClientStore | None = application.state.client_store
+                    if cstore is None:
                         response = _error_response(
                             status_code=503,
                             code="STORAGE_UNAVAILABLE",
@@ -506,27 +492,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             metrics=metrics,
                             logger=logger,
                         )
-                    except Exception as exc:
-                        log_event(
-                            logger,
-                            "auth.verify_error",
-                            request_id=rid,
-                            exc_type=type(exc).__name__,
-                        )
-                        response = _error_response(
-                            status_code=500,
-                            code="INTERNAL_ERROR",
-                            message="Authentication error.",
-                            request_id=rid,
-                        )
-                        return _finalize_response(
-                            response,
-                            request=request,
-                            rid=rid,
-                            started=t_start,
-                            metrics=metrics,
-                            logger=logger,
-                        )
+                    raw_key = extract_api_key(request)
+                    if raw_key is not None:
+                        try:
+                            principal = await asyncio.to_thread(
+                                cstore.verify_api_key,
+                                raw_key,
+                                pepper=cfg.api_key_pepper or "",
+                            )
+                        except (sqlite3.Error, OSError) as exc:
+                            log_event(
+                                logger,
+                                "auth.storage_error",
+                                request_id=rid,
+                                exc_type=type(exc).__name__,
+                            )
+                            response = _error_response(
+                                status_code=503,
+                                code="STORAGE_UNAVAILABLE",
+                                message="Authentication store unavailable.",
+                                request_id=rid,
+                            )
+                            return _finalize_response(
+                                response,
+                                request=request,
+                                rid=rid,
+                                started=t_start,
+                                metrics=metrics,
+                                logger=logger,
+                            )
+                        except Exception as exc:
+                            log_event(
+                                logger,
+                                "auth.verify_error",
+                                request_id=rid,
+                                exc_type=type(exc).__name__,
+                            )
+                            response = _error_response(
+                                status_code=500,
+                                code="INTERNAL_ERROR",
+                                message="Authentication error.",
+                                request_id=rid,
+                            )
+                            return _finalize_response(
+                                response,
+                                request=request,
+                                rid=rid,
+                                started=t_start,
+                                metrics=metrics,
+                                logger=logger,
+                            )
                 if principal is None:
                     response = _error_response(
                         status_code=401,
@@ -544,6 +559,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         logger=logger,
                     )
                 request.state.principal = principal
+
+                required_perm, route_label = resolve_route_permission(
+                    request.method, request.url.path
+                )
+                if not has_permission(principal.get("role"), required_perm):
+                    metrics.record_authz_denial(principal.get("role"), route_label)
+                    log_event(
+                        logger,
+                        "authz.denied",
+                        request_id=rid,
+                        client_id=principal.get("client_id"),
+                        key_prefix=principal.get("key_prefix"),
+                        role=principal.get("role"),
+                        permission=required_perm or "unmapped",
+                        route=route_label,
+                        method=request.method,
+                    )
+                    response = _error_response(
+                        status_code=403,
+                        code="UNAUTHORIZED",
+                        message="Insufficient permissions for this operation.",
+                        request_id=rid,
+                    )
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
 
             if route_key in _INFERENCE_PATHS:
                 if not in_flight_limiter.acquire():
