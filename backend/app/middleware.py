@@ -1,11 +1,30 @@
-"""Rate limiting, in-flight concurrency caps, body caps, and HTTP security headers."""
+"""Rate limiting, in-flight concurrency caps, body caps, and HTTP security headers.
+
+Note: token buckets are strictly in-process (single worker / Modal ``max_containers=1``)
+and reset on process restart. No external Redis/store is used.
+"""
 
 from __future__ import annotations
 
 import math
 import threading
 import time
+from dataclasses import dataclass
+from typing import Literal
+
 from fastapi import Request, Response
+
+RateLimitScope = Literal["none", "client", "ip", "global"]
+
+
+@dataclass(frozen=True)
+class RateLimitDecision:
+    allowed: bool
+    retry_after: int
+    scope: RateLimitScope
+    limit: int
+    remaining: int
+    reset_seconds: int
 
 
 class TokenBucket:
@@ -17,11 +36,45 @@ class TokenBucket:
         self.tokens = self.capacity
         self.last_refill = time.monotonic()
 
-    def allow(self) -> tuple[bool, int]:
+    def _refill(self) -> None:
         now = time.monotonic()
         elapsed = max(0.0, now - self.last_refill)
         self.last_refill = now
         self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)
+
+    def quota(self) -> tuple[int, int, int]:
+        """Return ``(limit, remaining, reset_seconds)`` after refilling.
+
+        ``reset_seconds`` is seconds until the bucket is fully refilled (0 when full).
+        On ``429`` rejections, callers report seconds until the next token is available.
+        """
+        self._refill()
+        limit = int(self.capacity)
+        remaining = max(0, int(math.floor(self.tokens)))
+        if self.tokens >= self.capacity:
+            reset_seconds = 0
+        else:
+            reset_seconds = max(1, int(math.ceil((self.capacity - self.tokens) / self.rate)))
+        return limit, remaining, reset_seconds
+
+    def peek(self) -> tuple[bool, int, int, int, int]:
+        """Inspect availability without consuming a token."""
+        self._refill()
+        limit = int(self.capacity)
+        if self.tokens >= 1.0:
+            remaining = max(0, int(math.floor(self.tokens)))
+            reset_seconds = (
+                0
+                if self.tokens >= self.capacity
+                else max(1, int(math.ceil((self.capacity - self.tokens) / self.rate)))
+            )
+            return True, 0, limit, remaining, reset_seconds
+        needed = 1.0 - self.tokens
+        retry_after = max(1, int(math.ceil(needed / self.rate)))
+        return False, retry_after, limit, 0, retry_after
+
+    def allow(self) -> tuple[bool, int]:
+        self._refill()
         if self.tokens >= 1.0:
             self.tokens -= 1.0
             return True, 0
@@ -29,9 +82,29 @@ class TokenBucket:
         retry_after = max(1, int(math.ceil(needed / self.rate)))
         return False, retry_after
 
+    def refund(self) -> None:
+        self.tokens = min(self.capacity, self.tokens + 1.0)
+
+
+def apply_rate_limit_headers(response: Response, decision: RateLimitDecision) -> None:
+    """Attach standard ``RateLimit-*`` headers (and ``Retry-After`` on rejections).
+
+    Never includes API keys or raw client identifiers.
+    """
+    if decision.scope == "none":
+        return
+    response.headers["RateLimit-Limit"] = str(decision.limit)
+    response.headers["RateLimit-Remaining"] = str(decision.remaining)
+    response.headers["RateLimit-Reset"] = str(decision.reset_seconds)
+    if not decision.allowed:
+        response.headers["Retry-After"] = str(max(1, decision.retry_after))
+
 
 class RateLimiter:
-    """In-process per-IP and global token buckets with bounded IP table size."""
+    """In-process composite per-client, per-IP, and global token buckets.
+
+    Both IP and client bucket maps are strictly bounded via oldest-entry eviction.
+    """
 
     def __init__(
         self,
@@ -41,39 +114,130 @@ class RateLimiter:
         per_ip_burst: int = 20,
         global_rps: float = 50.0,
         global_burst: int = 100,
+        client_rps: float = 10.0,
+        client_burst: int = 20,
+        admin_rps: float = 25.0,
+        admin_burst: int = 50,
+        viewer_rps: float = 5.0,
+        viewer_burst: int = 10,
         max_ips: int = 4096,
+        max_clients: int = 4096,
     ) -> None:
         self.enabled = enabled
         self._per_ip_rps = per_ip_rps
         self._per_ip_burst = per_ip_burst
+        self._client_tiers: dict[str, tuple[float, int]] = {
+            "admin": (admin_rps, admin_burst),
+            "member": (client_rps, client_burst),
+            "viewer": (viewer_rps, viewer_burst),
+        }
+        self._default_client_tier: tuple[float, int] = (client_rps, client_burst)
         self._max_ips = max(64, int(max_ips))
+        self._max_clients = max(64, int(max_clients))
         self._global = TokenBucket(global_rps, global_burst)
         self._per_ip: dict[str, TokenBucket] = {}
+        self._per_client: dict[str, TokenBucket] = {}
         self._lock = threading.Lock()
 
-    def allow(self, client_ip: str) -> tuple[bool, int]:
+    def _get_or_create_ip_bucket(self, key: str) -> TokenBucket:
+        bucket = self._per_ip.get(key)
+        if bucket is None:
+            if len(self._per_ip) >= self._max_ips:
+                oldest_key = min(self._per_ip, key=lambda k: self._per_ip[k].last_refill)
+                self._per_ip.pop(oldest_key, None)
+            bucket = TokenBucket(self._per_ip_rps, self._per_ip_burst)
+            self._per_ip[key] = bucket
+        return bucket
+
+    def _get_or_create_client_bucket(self, client_id: str, role: str | None) -> TokenBucket:
+        rps, burst = self._client_tiers.get(role or "", self._default_client_tier)
+        target_rate = max(0.01, float(rps))
+        target_capacity = max(1.0, float(burst))
+        bucket = self._per_client.get(client_id)
+        if bucket is None:
+            if len(self._per_client) >= self._max_clients:
+                oldest_key = min(
+                    self._per_client, key=lambda k: self._per_client[k].last_refill
+                )
+                self._per_client.pop(oldest_key, None)
+            bucket = TokenBucket(rps, burst)
+            self._per_client[client_id] = bucket
+        elif bucket.rate != target_rate or bucket.capacity != target_capacity:
+            # Re-apply role tier immediately if the client's role changed.
+            bucket.rate = target_rate
+            bucket.capacity = target_capacity
+            bucket.tokens = min(bucket.tokens, target_capacity)
+        return bucket
+
+    def peek_ip_and_global(self, client_ip: str) -> RateLimitDecision:
+        """Non-consuming pre-auth check against IP and global buckets."""
         if not self.enabled:
-            return True, 0
-        key = client_ip or "unknown"
+            return RateLimitDecision(True, 0, "none", 0, 0, 0)
+        ip_key = client_ip or "unknown"
         with self._lock:
-            bucket = self._per_ip.get(key)
-            if bucket is None:
-                if len(self._per_ip) >= self._max_ips:
-                    # Evict the oldest entry to keep memory strictly bounded.
-                    oldest_key = min(self._per_ip, key=lambda k: self._per_ip[k].last_refill)
-                    self._per_ip.pop(oldest_key, None)
-                bucket = TokenBucket(self._per_ip_rps, self._per_ip_burst)
-                self._per_ip[key] = bucket
-            # Check per-IP bucket first so an abusive client cannot drain global tokens.
-            ip_ok, ip_retry = bucket.allow()
+            ip_bucket = self._per_ip.get(ip_key)
+            if ip_bucket is not None:
+                ip_ok, ip_retry, ip_lim, ip_rem, ip_rst = ip_bucket.peek()
+                if not ip_ok:
+                    return RateLimitDecision(False, ip_retry, "ip", ip_lim, 0, ip_retry)
+            else:
+                ip_lim, ip_rem, ip_rst = self._per_ip_burst, self._per_ip_burst, 0
+            g_ok, g_retry, g_lim, _, _ = self._global.peek()
+            if not g_ok:
+                return RateLimitDecision(False, g_retry, "global", g_lim, 0, g_retry)
+            return RateLimitDecision(True, 0, "ip", ip_lim, ip_rem, ip_rst)
+
+    def check(
+        self,
+        client_ip: str,
+        *,
+        client_id: str | None = None,
+        role: str | None = None,
+    ) -> RateLimitDecision:
+        """Atomically enforce role-tiered client (or anonymous IP) and global buckets.
+
+        Authenticated callers are enforced against ``per_client -> global`` so role tiers
+        bind independently without exhausting a shared NAT/IP bucket; anonymous and
+        unauthenticated callers are enforced against ``per_ip -> global``.
+        """
+        if not self.enabled:
+            return RateLimitDecision(True, 0, "none", 0, 0, 0)
+        ip_key = client_ip or "unknown"
+        with self._lock:
+            if client_id:
+                client_bucket = self._get_or_create_client_bucket(client_id, role)
+                c_ok, c_retry = client_bucket.allow()
+                if not c_ok:
+                    c_lim, _, _ = client_bucket.quota()
+                    return RateLimitDecision(False, c_retry, "client", c_lim, 0, c_retry)
+
+                g_ok, g_retry = self._global.allow()
+                if not g_ok:
+                    client_bucket.refund()
+                    g_lim, _, _ = self._global.quota()
+                    return RateLimitDecision(False, g_retry, "global", g_lim, 0, g_retry)
+
+                c_lim, c_rem, c_rst = client_bucket.quota()
+                return RateLimitDecision(True, 0, "client", c_lim, c_rem, c_rst)
+
+            ip_bucket = self._get_or_create_ip_bucket(ip_key)
+            ip_ok, ip_retry = ip_bucket.allow()
             if not ip_ok:
-                return False, ip_retry
+                ip_lim, _, _ = ip_bucket.quota()
+                return RateLimitDecision(False, ip_retry, "ip", ip_lim, 0, ip_retry)
+
             g_ok, g_retry = self._global.allow()
             if not g_ok:
-                # Refund the per-IP token since the request was rejected globally.
-                bucket.tokens = min(bucket.capacity, bucket.tokens + 1.0)
-                return False, g_retry
-            return True, 0
+                ip_bucket.refund()
+                g_lim, _, _ = self._global.quota()
+                return RateLimitDecision(False, g_retry, "global", g_lim, 0, g_retry)
+
+            ip_lim, ip_rem, ip_rst = ip_bucket.quota()
+            return RateLimitDecision(True, 0, "ip", ip_lim, ip_rem, ip_rst)
+
+    def allow(self, client_ip: str) -> tuple[bool, int]:
+        decision = self.check(client_ip)
+        return decision.allowed, decision.retry_after
 
 
 class InFlightLimiter:

@@ -204,6 +204,12 @@ class MetricsRegistry:
             labelnames=("role", "route"),
             registry=self.registry,
         )
+        self.rate_limit_rejections_total = Counter(
+            "intentfit_rate_limit_rejections_total",
+            "Total rate-limit rejections by scope (client, ip, global) and normalized role.",
+            labelnames=("scope", "role"),
+            registry=self.registry,
+        )
         self.response_cache_requests_total = Counter(
             "intentfit_response_cache_requests_total",
             "Response cache lookups by endpoint and result (hit, miss, bypass).",
@@ -241,6 +247,15 @@ class MetricsRegistry:
         self.authz_denials_total.labels(
             role=normalize_metric_role(role),
             route=route,
+        ).inc()
+
+    def record_rate_limit_rejection(self, scope: str, role: str | None) -> None:
+        from backend.app.rbac import normalize_metric_role
+
+        metric_role = "anonymous" if role is None else normalize_metric_role(role)
+        self.rate_limit_rejections_total.labels(
+            scope=scope,
+            role=metric_role,
         ).inc()
 
     def render(self) -> tuple[bytes, str]:
