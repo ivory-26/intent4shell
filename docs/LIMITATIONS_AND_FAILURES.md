@@ -113,9 +113,10 @@ taxonomy. Family counts and decision impact (rows are error records):
   0.0422 (baseline) vs 0.0517 (tuned) (`models/*/active_model.json`). No calibration-superiority
   claim is made until the sealed test pass; the calibration target is PENDING.
 - "INT8 is lossless." → Only report the measured parity delta and gate outcome. Measured
-  pre-freeze on `val` (n=1,000): both gates passed (baseline ΔMacro-F1 −0.0035, ΔECE +0.0065;
-  tuned ΔMacro-F1 +0.0037, ΔECE −0.0051; `models/*/active_model.json`), but `selected_runtime`
-  is `onnx_fp32` for both models — INT8 is not served ([Issue #6 decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034)).
+  pre-freeze on `val` (n=1,000; ΔMacro-F1 = FP32 − INT8, ΔECE = INT8 − FP32): both gates passed
+  (baseline ΔMacro-F1 −0.0035, ΔECE +0.0065; tuned ΔMacro-F1 +0.0037, ΔECE −0.0051;
+  `models/*/active_model.json`), but `selected_runtime` is `onnx_fp32` for both models — INT8 is
+  not served ([Issue #6 decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034)).
 - "The thresholds are optimal." → They are cost-optimized under stated assumptions on OOF, with
   stability and sensitivity evidence.
 - "Saves $X." → Report cost units and wrong-auto-route counts; no dollar conversion without
