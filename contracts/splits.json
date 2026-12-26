@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1.0",
-  "contract_version": "1.1.0",
+  "schema_version": "1.2.0",
+  "contract_version": "1.2.0",
   "status": "complete",
   "dataset": {
     "id": "PolyAI/banking77",
@@ -173,5 +173,5 @@
   },
   "split_manifest_sha256": "7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081",
   "generated_at": null,
-  "generated_by": "ml/src/data_audit.py (contract v1.1.0; expected hashes populated for ADR-0018 deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
+  "generated_by": "ml/src/data_audit.py (contract v1.2.0; expected hashes populated for ADR-0018 deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
 }

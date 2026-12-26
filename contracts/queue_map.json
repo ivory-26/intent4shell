@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1.0",
-  "contract_version": "1.1.0",
+  "schema_version": "1.2.0",
+  "contract_version": "1.2.0",
   "num_queues": 8,
   "num_labels": 77,
   "risk_tiers": [
