@@ -130,12 +130,60 @@ def test_execute_draft_uploads_and_publishes(git_repo: dict, release_assets: Pat
     edit_idx = next(i for i, argv in enumerate(calls) if argv[:2] == ["release", "edit"])
     assert upload_idx < edit_idx
     upload, edit = calls[upload_idx], calls[edit_idx]
-    assert upload[2] == TAG and "--clobber" in upload
+    assert upload[2] == TAG and "--clobber" not in upload
     assert [Path(arg).name for arg in upload[3:5]] == list(ASSETS)
-    assert "--draft=false" in edit and edit[edit.index("--title") + 1] == TITLE
+    assert "--draft=false" in edit and "--verify-tag" in edit and edit[edit.index("--title") + 1] == TITLE
     state = json.loads(fake_gh["state"].read_text(encoding="utf-8"))
     assert state["release"]["isDraft"] is False and state["release"]["title"] == TITLE
     assert git(work, "ls-remote", "--tags", "origin", f"refs/tags/{TAG}^{{}}")
+
+
+def _draft_with(release_assets: Path, tgz_digest: str | None = None, files: bool = False) -> dict:
+    tgz, manifest = release_assets / "artifacts.tar.gz", release_assets / "MANIFEST.sha256"
+    release = {"isDraft": True, "title": "v1.0-freeze-artifacts", "assets": [
+        {"name": "artifacts.tar.gz", "digest": "sha256:" + (tgz_digest or sha256_file(tgz))},
+        {"name": "MANIFEST.sha256", "digest": "sha256:" + sha256_file(manifest)},
+    ]}
+    if files:
+        release["asset_files"] = {"artifacts.tar.gz": tgz.as_posix(), "MANIFEST.sha256": manifest.as_posix()}
+    return release
+
+
+def test_draft_with_matching_assets_publishes_without_upload(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
+    work, head = git_repo["work"], git_repo["head"]
+    set_state(fake_gh, api=_api(head), release=_draft_with(release_assets))
+    result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS draft asset digests match" in result.stdout
+    calls = [call["argv"][:2] for call in gh_calls(fake_gh)]
+    assert ["release", "upload"] not in calls and ["release", "create"] not in calls
+    assert ["release", "edit"] in calls
+
+
+def test_draft_assets_downloaded_when_no_local_copy(git_repo: dict, release_assets: Path, fake_gh: dict, tmp_path: Path) -> None:
+    work, head = git_repo["work"], git_repo["head"]
+    set_state(fake_gh, api=_api(head), release=_draft_with(release_assets, files=True))
+    result = _run(["--repo", REPO, "--assets-dir", (tmp_path / "absent").as_posix()], work, fake_gh)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS downloaded draft assets" in result.stdout and "PASS draft asset digests match" in result.stdout
+
+
+def test_draft_with_different_assets_fails(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
+    work, head = git_repo["work"], git_repo["head"]
+    set_state(fake_gh, api=_api(head), release=_draft_with(release_assets, tgz_digest="0" * 64))
+    result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
+    assert result.returncode == 1
+    assert "draft assets differ" in result.stderr + result.stdout
+    assert not [c for c in gh_calls(fake_gh) if c["argv"][:2] in (["release", "upload"], ["release", "edit"])]
+
+
+def test_published_release_is_never_modified(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:
+    work, head = git_repo["work"], git_repo["head"]
+    set_state(fake_gh, api=_api(head), release={"isDraft": False, "title": TITLE, "assets": []})
+    result = _run(_args(release_assets) + ["--execute"], work, fake_gh, env={"FREEZE_CONFIRM": TAG})
+    assert result.returncode == 1
+    assert "already published" in result.stderr + result.stdout
+    assert not [c for c in gh_calls(fake_gh) if c["argv"][:2] in (["release", "upload"], ["release", "edit"])]
 
 
 def test_already_tagged_is_reused(git_repo: dict, release_assets: Path, fake_gh: dict) -> None:

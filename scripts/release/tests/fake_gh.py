@@ -108,6 +108,15 @@ def main(argv: list[str]) -> int:
             release["isDraft"] = False
         save()
         return 0
+    if argv[:2] == ["release", "download"]:
+        release = state.get("release")
+        if not release:
+            return _fail("release not found")
+        dest = Path(_opt(argv, "--dir") or ".")
+        dest.mkdir(parents=True, exist_ok=True)
+        for name, src in (release.get("asset_files") or {}).items():
+            (dest / name).write_bytes(Path(src).read_bytes())
+        return 0
     return _fail(f"unsupported command: {' '.join(argv)}")
 
 

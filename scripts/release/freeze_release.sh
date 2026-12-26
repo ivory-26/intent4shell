@@ -280,7 +280,62 @@ PY
   pass "CI green (${REQUIRED_CHECKS})"
 fi
 
-# 5. Assets dir holds artifacts.tar.gz + MANIFEST.sha256, matching and layout-valid.
+# 5. Existing release state, read-only. A published Release is never modified: its frozen
+#    assets are never replaced (post-freeze evidence goes to the addendum assets only).
+RELEASE_STATE="none"
+REMOTE_TGZ_DIGEST=""
+REMOTE_MANIFEST_DIGEST=""
+if "$GH" release view "$TAG" --repo "$REPO" --json isDraft,assets > "$TMP_DIR/release.json" 2>/dev/null; then
+  if ! RELEASE_INFO="$("$PYTHON_BIN" - "$TMP_DIR/release.json" <<'PY'
+import json
+import sys
+
+try:
+    data = json.loads(open(sys.argv[1], encoding="utf-8").read())
+except Exception:  # noqa: BLE001
+    raise SystemExit(1)
+digests = {}
+for asset in data.get("assets") or []:
+    if isinstance(asset, dict) and asset.get("name") in ("artifacts.tar.gz", "MANIFEST.sha256"):
+        digest = str(asset.get("digest") or "")
+        digests[asset["name"]] = digest[7:] if digest.startswith("sha256:") else "unknown"
+state = "draft" if data.get("isDraft") is True else "published"
+print(state, digests.get("artifacts.tar.gz", "-"), digests.get("MANIFEST.sha256", "-"))
+PY
+)"; then
+    fail_check "release" "cannot parse gh release view output for ${TAG}"
+  fi
+  read -r RELEASE_STATE REMOTE_TGZ_DIGEST REMOTE_MANIFEST_DIGEST <<< "$RELEASE_INFO"
+fi
+[ "$REMOTE_TGZ_DIGEST" = "-" ] && REMOTE_TGZ_DIGEST=""
+[ "$REMOTE_MANIFEST_DIGEST" = "-" ] && REMOTE_MANIFEST_DIGEST=""
+DRAFT_HAS_ASSETS=0
+case "$RELEASE_STATE" in
+  none) pass "release state: no existing release for ${TAG} (will create and publish)" ;;
+  draft)
+    if [ -n "$REMOTE_TGZ_DIGEST" ] && [ -n "$REMOTE_MANIFEST_DIGEST" ]; then
+      DRAFT_HAS_ASSETS=1
+      pass "release state: draft release ${TAG} has both assets (will verify them and publish without re-uploading)"
+    elif [ -n "$REMOTE_TGZ_DIGEST$REMOTE_MANIFEST_DIGEST" ]; then
+      fail_check "release" "draft release ${TAG} has only one of artifacts.tar.gz / MANIFEST.sha256; fix the draft first"
+    else
+      pass "release state: draft release ${TAG} exists without assets (will upload assets and publish)"
+    fi
+    ;;
+  *) fail_check "release" "release ${TAG} is already published; frozen assets are never replaced (use the addendum assets for post-freeze evidence)" ;;
+esac
+
+# Use the draft's own assets when no local copy is given (download is local-only).
+if [ "$DRAFT_HAS_ASSETS" -eq 1 ] && [ ! -f "${ASSETS_DIR}/artifacts.tar.gz" ] && [ ! -f "${ASSETS_DIR}/MANIFEST.sha256" ]; then
+  ASSETS_DIR="$TMP_DIR/draft-assets"
+  mkdir -p "$ASSETS_DIR"
+  if ! DL_ERR="$("$GH" release download "$TAG" --repo "$REPO" --dir "$ASSETS_DIR" --pattern artifacts.tar.gz --pattern MANIFEST.sha256 2>&1)"; then
+    fail_check "assets" "cannot download draft assets for ${TAG}: ${DL_ERR}"
+  fi
+  pass "downloaded draft assets for ${TAG} into a temp directory"
+fi
+
+# 6. Assets dir holds artifacts.tar.gz + MANIFEST.sha256, matching and layout-valid.
 ASSETS_TGZ="${ASSETS_DIR}/artifacts.tar.gz"
 ASSETS_MANIFEST="${ASSETS_DIR}/MANIFEST.sha256"
 [ -f "$ASSETS_TGZ" ] || fail_check "assets" "missing ${ASSETS_TGZ} (run infra-eval/deploy/package_artifacts.sh)"
@@ -307,29 +362,14 @@ if ! VERIFY_OUT="$("$PYTHON_BIN" "$VERIFY_ARTIFACTS" --root "$EXTRACT_DIR" --lay
 fi
 pass "assets verified (artifacts.tar.gz + MANIFEST.sha256; ${VERIFY_OUT})"
 
-# 6. Existing release state (draft vs none/published), read-only.
-RELEASE_STATE="none"
-if "$GH" release view "$TAG" --repo "$REPO" --json isDraft > "$TMP_DIR/release.json" 2>/dev/null; then
-  RELEASE_STATE="$("$PYTHON_BIN" - "$TMP_DIR/release.json" <<'PY'
-import json
-import sys
-
-try:
-    data = json.loads(open(sys.argv[1], encoding="utf-8").read())
-except Exception:  # noqa: BLE001
-    raise SystemExit(1)
-print("draft" if data.get("isDraft") is True else "published")
-PY
-)" || fail_check "release" "cannot parse gh release view output for ${TAG}"
-fi
-case "$RELEASE_STATE" in
-  none) pass "release state: no existing release for ${TAG} (will create and publish)" ;;
-  draft) pass "release state: draft release ${TAG} exists (will upload assets and publish)" ;;
-  *) pass "release state: release ${TAG} already exists (will upload assets with --clobber and keep it published)" ;;
-esac
-
 TGZ_SHA="$(sha256_file "$ASSETS_TGZ")"
 MANIFEST_SHA="$(sha256_file "$ASSETS_MANIFEST")"
+if [ "$DRAFT_HAS_ASSETS" -eq 1 ]; then
+  if [ "$REMOTE_TGZ_DIGEST" != "$TGZ_SHA" ] || [ "$REMOTE_MANIFEST_DIGEST" != "$MANIFEST_SHA" ]; then
+    fail_check "assets" "draft assets differ from the verified local assets (draft tgz=${REMOTE_TGZ_DIGEST} manifest=${REMOTE_MANIFEST_DIGEST}; local tgz=${TGZ_SHA} manifest=${MANIFEST_SHA})"
+  fi
+  pass "draft asset digests match the verified assets (artifacts.tar.gz ${TGZ_SHA})"
+fi
 NOTES_FILE="$TMP_DIR/release-notes.md"
 cat > "$NOTES_FILE" <<EOF
 # ${TITLE}
@@ -408,8 +448,10 @@ fi
 if [ "$RELEASE_STATE" = "none" ]; then
   run "$GH" release create "$TAG" "$ASSETS_TGZ" "$ASSETS_MANIFEST" --repo "$REPO" --verify-tag --title "$TITLE" --notes-file "$NOTES_FILE"
 else
-  run "$GH" release upload "$TAG" "$ASSETS_TGZ" "$ASSETS_MANIFEST" --repo "$REPO" --clobber
-  run "$GH" release edit "$TAG" --repo "$REPO" --draft=false --title "$TITLE"
+  if [ "$DRAFT_HAS_ASSETS" -eq 0 ]; then
+    run "$GH" release upload "$TAG" "$ASSETS_TGZ" "$ASSETS_MANIFEST" --repo "$REPO"
+  fi
+  run "$GH" release edit "$TAG" --repo "$REPO" --draft=false --verify-tag --title "$TITLE"
 fi
 
 if [ "$EXECUTE" -eq 1 ]; then
