@@ -344,6 +344,23 @@ class PredictionStore:
                 conn.close()
         self._trigger_after_write(immediate=False)
 
+    def get_prediction_owner(self, request_id: str) -> tuple[bool, str | None]:
+        """Return ``(exists, client_id)`` for ``request_id`` in ``feedback_predictions``."""
+        if not self._initialized:
+            raise RuntimeError("PredictionStore is not initialized")
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT client_id FROM feedback_predictions WHERE request_id = ?;",
+                    (request_id,),
+                ).fetchone()
+            finally:
+                conn.close()
+        if row is None:
+            return False, None
+        return True, (str(row[0]) if row[0] is not None else None)
+
     def record_feedback(
         self,
         *,
