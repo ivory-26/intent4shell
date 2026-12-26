@@ -120,6 +120,7 @@ def evaluate_model(
     total = 0
 
     batches = make_dynamic_batch_indices(list(range(len(encoded_val))), batch_size)
+    oom_err = getattr(getattr(torch, "cuda", None), "OutOfMemoryError", ())
     with torch.inference_mode():
         for b_idx in batches:
             batch = collate_tokenized_batch(
@@ -128,7 +129,20 @@ def evaluate_model(
             input_ids = torch.tensor(batch["input_ids"], dtype=torch.long, device=device)
             attention_mask = torch.tensor(batch["attention_mask"], dtype=torch.long, device=device)
             labels = torch.tensor(batch["labels"], dtype=torch.long, device=device)
-            logits = model(input_ids=input_ids, attention_mask=attention_mask).logits
+            try:
+                logits = model(input_ids=input_ids, attention_mask=attention_mask).logits
+            except oom_err as exc:
+                raise RuntimeError(
+                    f"CUDA out of memory during evaluation (batch_size={batch_size}); "
+                    "retry with a smaller eval batch size."
+                ) from exc
+            except RuntimeError as exc:
+                if "out of memory" in str(exc).lower():
+                    raise RuntimeError(
+                        f"Out of memory during evaluation (batch_size={batch_size}); "
+                        "retry with a smaller eval batch size."
+                    ) from exc
+                raise
             if logits.ndim != 2 or logits.shape[1] != num_labels:
                 raise ValueError(
                     f"Expected val logits [B,{num_labels}], got {tuple(logits.shape)}."

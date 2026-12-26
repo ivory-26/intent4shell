@@ -54,7 +54,10 @@ def _validate_against_schema(doc: Mapping[str, Any], schema_path: Path | str, na
             f"{name} schema error at {list(errors[0].path)}: {errors[0].message}"
         )
     # Also ensure strict JSON dumps reject NaN/Infinity.
-    json.dumps(doc, allow_nan=False)
+    try:
+        json.dumps(doc, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ReportValidationError(f"Report document is not strict finite JSON: {exc}") from exc
 
 
 def build_ablation_table(
@@ -166,5 +169,8 @@ def write_ablation_table(
     """Validate and atomically write ablation_table.json with canonical sorted formatting."""
     _validate_against_schema(doc, schema_path, "ablation_table")
     target = Path(out_path)
-    atomic_write_text(target, json.dumps(doc, indent=2, allow_nan=False) + "\n")
+    try:
+        atomic_write_text(target, json.dumps(doc, indent=2, allow_nan=False) + "\n")
+    except (TypeError, ValueError, OSError) as exc:
+        raise ReportValidationError(f"Failed to write ablation report {target}: {exc}") from exc
     return target

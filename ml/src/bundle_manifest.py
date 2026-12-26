@@ -100,7 +100,10 @@ def _collect_deployable_files(
     for role in expected_models:
         base = f"models/{role}"
         am_path = _safe_rel_file(root, f"{base}/active_model.json")
-        am = load_json(am_path)
+        try:
+            am = load_json(am_path)
+        except (OSError, ValueError) as exc:
+            raise RootManifestError(f"Failed to load {base}/active_model.json: {exc}") from exc
         rels.append(f"{base}/active_model.json")
         rels.append(f"{base}/onnx/model_fp32.onnx")
         _safe_rel_file(root, f"{base}/onnx/model_fp32.onnx")
