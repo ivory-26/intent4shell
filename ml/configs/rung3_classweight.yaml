@@ -1,5 +1,5 @@
-schema_version: "1.1.0"
-contract_version: "1.1.0"
+schema_version: "1.2.0"
+contract_version: "1.2.0"
 rung: 3
 name: "rung3_classweight"
 label: "Rung 3 (Rung 2 + inverse-sqrt class weights)"
