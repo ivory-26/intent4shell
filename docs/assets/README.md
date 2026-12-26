@@ -7,10 +7,12 @@ GitHub Release. Each chart carries a footer with its source file, split, provena
 ## Screenshots (deployed `v1.0-freeze` build, f7dcaf9)
 
 These show the frozen `v1.0-freeze` build (commit `f7dcaf9`, Vercel deployment
-`dpl_GTQAznLPjk6XZT`), not later `main`. They were captured at about 14:15 IST on 2026-12-26 from
-<https://intent4shell.vercel.app> in a fresh headless Chromium context (no cookies or storage),
-backed by the Modal API. At 14:17 IST Vercel production began auto-deploying `main`, which includes
-post-freeze frontend changes, so the live URL may no longer match these images. The footer of every console screenshot
+`dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY`). They were captured between about 14:09 and 14:15 IST on
+2026-12-26 from <https://intent4shell.vercel.app> in a fresh headless Chromium context (no cookies
+or storage), backed by the Modal API. Deployment incident: at about 14:17 IST a new Vercel Git link
+auto-deployed `main` (`6dd63fc`, which includes post-freeze frontend PR #79) to production. At
+about 14:26 IST the frozen-tag deployment above was promoted back to production and the Git link
+was removed, so the live URL again serves the tag build. The captures predate the incident. The footer of every console screenshot
 shows `mode=live`, `Commit f7dcaf9401` (the `v1.0-freeze` tag commit), `Artifact 5d446a7f2a` (the
 first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.1.0`.
 All text shown is either an authored demo preset, the authored sample batch, or public BANKING77
