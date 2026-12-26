@@ -51,6 +51,12 @@ export function CompareDiffStrip({
 
   const isSafetyCatch =
     baseline.action === "AUTO_ROUTE" && tuned.action !== "AUTO_ROUTE";
+  const tunedClearedFloor = tierFloor != null && tuned.confidence >= tierFloor;
+  const tierLabel = `${tuned.risk_tier.charAt(0)}${tuned.risk_tier.slice(1).toLowerCase()}-risk`;
+  const shiftNote =
+    baseline.action !== "AUTO_ROUTE" && tuned.action === "AUTO_ROUTE" && tunedClearedFloor
+      ? ` (tuned ${(tuned.confidence * 100).toFixed(1)}% cleared ${(tierFloor * 100).toFixed(0)}% ${tierLabel} floor)`
+      : "";
 
   // Match frozen docs/CONTRACTS.md §1 and docs/EVALUATION.md baseline terminology.
   const bannerTitle = isSafetyCatch
@@ -60,7 +66,7 @@ export function CompareDiffStrip({
         ? "Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 2 (Queue Conflict)."
         : "Safety Catch: Calibrated IntentFit held an uncalibrated Auto-Route at Gate 3 (Tier Floor)."
     : actionChanged
-      ? `Decision Shift: ${verdictLabel(baseline.action)} -> ${verdictLabel(tuned.action)}`
+      ? `Decision Shift: ${verdictLabel(baseline.action)} -> ${verdictLabel(tuned.action)}${shiftNote}`
       : "Verdicts Match · Calibration Shift";
 
   return (

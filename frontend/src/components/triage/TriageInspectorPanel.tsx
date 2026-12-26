@@ -84,9 +84,12 @@ export function TriageInspectorPanel({
             ) : null}
           </div>
           <span className="font-mono-code text-[10px] text-[var(--ink-muted)]">
-            {runMode === "tuned"
-              ? "Tuned (calibrated, T fit on OOF)"
-              : "Tuned (calibrated, T fit on OOF) vs. Vanilla fine-tune (Rung 0, raw softmax)"}
+            Tuned (calibrated, T fit on OOF)
+          </span>
+          <span className="font-mono-code text-[10px] text-[var(--ink-muted)]">
+            {runMode === "compare"
+              ? "Comparing vs. Vanilla fine-tune (Rung 0, raw softmax)"
+              : "Baseline available: Vanilla fine-tune (Rung 0, raw softmax)"}
           </span>
         </div>
 

@@ -140,4 +140,133 @@ describe("triageSessionContext lifecycle guards", () => {
       expect(compareCalls).toBe(1);
     });
   });
+
+  it("refreshes policy when a route response reports a different policy_version", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    let policyCalls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/policy")) {
+        policyCalls += 1;
+        return jsonResponse({
+          model: "tuned",
+          base_version: policyCalls === 1 ? "stub-v1" : "tuned-rung3-fold",
+          overlay_version: "none",
+          policy_overridden: false,
+          policy: {
+            model_version: policyCalls === 1 ? "stub-v1" : "tuned-rung3-fold",
+            tier_thresholds: {
+              HIGH: { auto_min_p1: policyCalls === 1 ? 0.9 : 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.35, assist_min_p1: 0.1 },
+              MEDIUM: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+              LOW: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+            },
+          },
+        });
+      }
+      if (url.includes("/v1/route")) {
+        return jsonResponse({ ...BASE_ROUTE, policy_version: "tuned-rung3-fold" });
+      }
+      return jsonResponse({});
+    });
+
+    const { result } = renderHook(() => useTriageSession(), { wrapper });
+    await waitFor(() => expect(result.current.policy?.model_version).toBe("stub-v1"));
+    act(() => result.current.sendCustomerMessage("can give me account status"));
+    await waitFor(() => {
+      expect(result.current.policy?.model_version).toBe("tuned-rung3-fold");
+      expect(policyCalls).toBe(2);
+    });
+  });
+
+  it("isolates Confirm feedback state per turn when switching between Turn #1 and Turn #2", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    let routeCalls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/route")) {
+        routeCalls += 1;
+        return jsonResponse({ ...BASE_ROUTE, request_id: `req_turn_${routeCalls}` });
+      }
+      if (url.includes("/v1/feedback/stats")) {
+        return jsonResponse({ confirms: 1, overrides: 0, total_feedback: 1 });
+      }
+      if (url.includes("/v1/feedback")) {
+        return jsonResponse({ feedback_id: "fb_1", persisted: true, status: "accepted", feedback_type: "confirm" });
+      }
+      return jsonResponse({});
+    });
+
+    const { result } = renderHook(() => useTriageSession(), { wrapper });
+    act(() => result.current.sendCustomerMessage("First turn"));
+    await waitFor(() => expect(result.current.turns[0]?.status).toBe("ready"));
+    act(() => result.current.sendCustomerMessage("Second turn"));
+    await waitFor(() => expect(result.current.turns[1]?.status).toBe("ready"));
+
+    const turn1Id = result.current.turns[0].id;
+    const turn2Id = result.current.turns[1].id;
+    act(() => result.current.selectTurn(turn1Id));
+    await act(async () => { await result.current.confirmSelectedTurn(); });
+    expect(result.current.activeFeedback.status).toBe("saved");
+
+    act(() => result.current.selectTurn(turn2Id));
+    expect(result.current.activeFeedback.status).toBe("idle");
+
+    act(() => result.current.selectTurn(turn1Id));
+    expect(result.current.activeFeedback.status).toBe("saved");
+  });
+
+  it("refreshes policy when lazy Compare Baseline returns a different policy_version", async () => {
+    vi.stubEnv("VITE_API_MODE", "live");
+    let policyCalls = 0;
+    let routeVersion = "stub-v1";
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/policy")) {
+        policyCalls += 1;
+        const ver = policyCalls === 1 ? "stub-v1" : "tuned-rung3-fold";
+        return jsonResponse({
+          model: "tuned",
+          base_version: ver,
+          overlay_version: "none",
+          policy_overridden: false,
+          policy: {
+            model_version: ver,
+            tier_thresholds: {
+              HIGH: { auto_min_p1: policyCalls === 1 ? 0.9 : 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.35, assist_min_p1: 0.1 },
+              MEDIUM: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+              LOW: { auto_min_p1: 0.4, auto_min_margin: 0.0, auto_max_entropy: 0.3, assist_min_p1: 0.1 },
+            },
+          },
+        });
+      }
+      if (url.includes("/v1/route")) {
+        return jsonResponse({ ...BASE_ROUTE, policy_version: routeVersion });
+      }
+      if (url.includes("/v1/compare")) {
+        return jsonResponse({
+          ...COMPARE_RESP,
+          tuned: { ...BASE_ROUTE, policy_version: "tuned-rung3-fold" },
+        });
+      }
+      return jsonResponse({});
+    });
+
+    const { result } = renderHook(() => useTriageSession(), { wrapper });
+    await waitFor(() => expect(result.current.policy?.model_version).toBe("stub-v1"));
+    act(() => result.current.sendCustomerMessage("Card swallowed"));
+    await waitFor(() => expect(result.current.turns[0]?.status).toBe("ready"));
+    expect(policyCalls).toBe(1);
+
+    // Backend policy changes before operator toggles Compare Baseline on the ready turn.
+    routeVersion = "tuned-rung3-fold";
+    act(() => result.current.changeMode("compare"));
+    await waitFor(() => {
+      expect(result.current.turns[0]?.compareResult).toBeTruthy();
+      expect(result.current.policy?.model_version).toBe("tuned-rung3-fold");
+      expect(policyCalls).toBe(2);
+    });
+  });
 });
