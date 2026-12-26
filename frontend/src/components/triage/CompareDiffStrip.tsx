@@ -52,6 +52,7 @@ export function CompareDiffStrip({
   const isSafetyCatch =
     baseline.action === "AUTO_ROUTE" && tuned.action !== "AUTO_ROUTE";
 
+  // Match frozen docs/CONTRACTS.md §1 and docs/EVALUATION.md baseline terminology.
   const bannerTitle = isSafetyCatch
     ? tuned.signals.oos_flagged
       ? "Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1 (OOD)."
