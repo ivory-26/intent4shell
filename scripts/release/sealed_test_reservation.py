@@ -149,7 +149,10 @@ class GitTagReservationBackend:
         prefix = f"refs/tags/{RESERVATION_PREFIX}/{self.freeze_tag}/"
         refs = {ref[len(prefix):]: sha for ref, sha in self._ls_remote(prefix + "*").items()
                 if ref.startswith(prefix) and "^{}" not in ref}
-        records = {k: (s, self._read_record(k, s)) for k, s in refs.items() if k in RESERVED_KINDS or RECOVERY_RE.match(k)}
+        unknown = sorted(k for k in refs if k not in RESERVED_KINDS and not RECOVERY_RE.match(k))
+        if unknown:  # an unexpected ref under the prefix is an inconsistent state: fail closed
+            raise ReservationError(f"unexpected refs under {prefix}: {', '.join(unknown)}")
+        records = {k: (s, self._read_record(k, s)) for k, s in refs.items()}
         return freeze_commit, refs, records
 
     @staticmethod
@@ -213,8 +216,16 @@ class GitTagReservationBackend:
     def _check_recovery(self, claim_sha, claim_record, failed_record, records, freeze_commit):
         if failed_record.get("reservation_id") != claim_sha or failed_record.get("freeze_sha256") != claim_record.get("freeze_sha256"):
             raise ReservationError("failed record does not belong to the existing claim reservation")
-        matching = [k for k in sorted(records) if RECOVERY_RE.match(k) and records[k][1].get("reservation_id") == claim_sha
-                    and records[k][1].get("freeze_tag") == self.freeze_tag and records[k][1].get("freeze_commit") == freeze_commit]
+        claim_fields = self._fields_from_record(claim_record)
+        matching = []
+        for k in sorted(records):
+            rec = records[k][1]
+            if not (RECOVERY_RE.match(k) and rec.get("reservation_id") == claim_sha
+                    and rec.get("freeze_tag") == self.freeze_tag and rec.get("freeze_commit") == freeze_commit):
+                continue
+            if self._fields_from_record(rec, f"{k} record") != claim_fields:  # inputs must match the claim
+                raise ReservationError(f"{k} record digests differ from the claim record; recovery refused")
+            matching.append(k)
         if not matching:
             raise ReservationAlreadyClaimed(f"failed reservation {claim_sha} is locked; a recovery-<n> ref naming reservation_id {claim_sha} is required")
         self._require_captain_comment(claim_sha)

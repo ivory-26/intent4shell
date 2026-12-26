@@ -133,9 +133,9 @@ def _set_comments(gh: dict, comments: list[dict]) -> None:
     Path(gh["state"]).write_text(json.dumps({"comments": comments}), encoding="utf-8")
 
 
-def _push_recovery(work: Path, name: str, reservation_id: str, head: str) -> None:
+def _push_recovery(work: Path, name: str, reservation_id: str, head: str, manifest: str = MANIFEST) -> None:
     record = {"schema": "intentfit.sealed_test_reservation/v1", "kind": "recovery", "freeze_tag": TAG,
-              "freeze_commit": head, "freeze_sha256": FREEZE, "manifest_sha256": MANIFEST,
+              "freeze_commit": head, "freeze_sha256": FREEZE, "manifest_sha256": manifest,
               "split_manifest_sha256": SPLIT, "model_digests": MODEL, "policy_digests": POLICY,
               "executor": {"id": "captain", "hostname": "h"}, "created_at": "2026-12-26T09:00:00Z", "reservation_id": reservation_id}
     refname = f"sealed-test/{TAG}/{name}"
@@ -327,3 +327,23 @@ def test_fail_locks_reservation_until_captain_recovery(res: dict, tmp_path: Path
     assert (done["kind"], done["reservation_id"]) == ("completed", rid)
     assert _remote_refs(work) == [f"{PREFIX}claim", f"{PREFIX}completed", f"{PREFIX}failed",
                                   f"{PREFIX}recovery-1", f"{PREFIX}recovery-2"]
+
+
+def test_recovery_with_different_digests_is_refused(res: dict) -> None:
+    work, head, gh = res["work"], res["head"], res["gh"]
+    backend = _backend(work)
+    rid = backend.reserve_once(FREEZE, _meta())["reservation_id"]
+    backend.mark_failed(FREEZE, "RuntimeError")
+    _push_recovery(work, "recovery-1", rid, head, manifest="e" * 64)
+    _set_comments(gh, [{"user": {"login": "ivory-26"}, "body": f"SEALED-TEST-RECOVERY {rid}"}])
+    with pytest.raises(ReservationError, match="digests differ"):
+        backend.reserve_once(FREEZE, _meta())
+
+
+def test_unknown_ref_under_prefix_fails_closed(res: dict) -> None:
+    work, head = res["work"], res["head"]
+    git(work, "tag", "-a", "-m", "{}", f"sealed-test/{TAG}/claim2", head)
+    git(work, "push", "origin", f"refs/tags/sealed-test/{TAG}/claim2")
+    with pytest.raises(ReservationError, match="unexpected refs"):
+        _backend(work).reserve_once(FREEZE, _meta())
+    assert _remote_refs(work) == [f"{PREFIX}claim2"]
