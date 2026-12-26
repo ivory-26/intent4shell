@@ -3,8 +3,10 @@
 Status: protocol locked 2026-12-24. Pre-freeze measured diagnostics from the `v1.0-freeze`
 Release (selection-only `val` and `train_fit` OOF) are filled where a report JSON exists
 (`reports/*.json`, `models/*/active_model.json`, `policy/routing_policy.*.json`). **Test-split
-results stay PENDING** — pending the single sealed test pass (post-freeze addendum,
-`eval_summary.json`). k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages,
+results come from the single sealed test pass** (`test_eval_count: 1`, reservation
+`bd78d8c230336846288f69c4322d6d92395bf212`), published after freeze in
+`reports-addendum-test.tar.gz` on the same Release (sha256 `7ca69d48...`, manifest
+`MANIFEST.addendum-test.sha256` `740d9556...`); see section 11.1. k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages,
 `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32
 latency and the full 3-mode run are not measured. Copy numbers from those files only. Formulas
 and conventions below are the single source of truth for `ml/`, `backend/app/router.py`,
@@ -246,21 +248,88 @@ Tooling and commands: [`infra-eval/k6/README.md`](../infra-eval/k6/README.md).
 
 | Target | Criterion | Result |
 |---|---|---|
-| Calibration | tuned calibrated ECE < 0.5 × tuned raw ECE (CI evidence) | PENDING — pending the single sealed test pass (post-freeze addendum) |
-| Expected cost | tuned policy reduces expected cost vs Rung 0 with 95% CI lower bound > 0 | PENDING — pending the single sealed test pass (post-freeze addendum) |
-| HIGH-tier safety | HIGH-tier auto-route precision ≥ 99% at reported coverage (or state coverage needed) | PENDING — pending the single sealed test pass (post-freeze addendum) |
-| Macro-F1 | tuned − baseline CI reported; claim gain only if CI excludes 0 or McNemar significant | PENDING — pending the single sealed test pass (post-freeze addendum) |
+| Calibration | tuned calibrated ECE < 0.5 x tuned raw ECE (CI evidence) | **PASS (test, measured)** - tuned ECE-15 0.0306 calibrated vs 0.4599 raw. Tuned minus baseline calibrated ECE is -0.0085, 95% CI [-0.0240, 0.0061]: the CI includes 0, so no claim that tuned is better calibrated than baseline |
+| Expected cost | tuned policy reduces expected cost vs Rung 0 with 95% CI lower bound > 0 | **PASS (test, measured)** - 0.2420 vs 0.2998 cost units/msg; tuned minus baseline -0.0578, 95% CI [-0.0815, -0.0323] (reduction CI excludes 0) |
+| HIGH-tier safety | HIGH-tier auto-route precision ≥ 99% at reported coverage (or state coverage needed) | **FAIL (test, measured)** - tuned HIGH-tier auto-route precision 0.9688 at coverage 0.8729 (baseline 0.8953 at 0.7679). The report does not give the coverage at which 99% would be reached. Tuned wrongly auto-routed 17 true-HIGH rows vs 7 for baseline |
+| Macro-F1 | tuned - baseline CI reported; claim gain only if CI excludes 0 or McNemar significant | **PASS (test, measured)** - 0.7743 vs 0.5999; delta +0.1744, 95% CI [0.1618, 0.1869]; exact two-sided McNemar `p_value` 0.0 as written in the report, `significant: true` |
 | INT8 parity | ΔMacro-F1 ≤ 0.005 and ΔECE ≤ 0.015 on val; otherwise FP32 fallback | **PASS on `val` (measured)** — baseline: ΔMacro-F1 −0.0035, ΔECE +0.0065; tuned: ΔMacro-F1 +0.0037, ΔECE −0.0051 (`models/*/active_model.json`, `gate_split: val`, n=1,000; ΔMacro-F1 = FP32 − INT8, ΔECE = INT8 − FP32). `parity_gate.passed: true` for both; `selected_runtime` stays `onnx_fp32` for both per the [Issue #6 maintainer decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034) (INT8 not served). |
-| Latency | p95 ≤ 250 ms warm at target local load on demo hardware | **PENDING** — only a preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured. Issue #66 is closed with these scope limits; this is not the full 3-mode 30/60/60 run originally planned. Probe results (`k6_summary.json`, `git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), p95 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. |
-| OOS | AUROC/FPR@95%TPR reported on synthetic probe, honestly labelled directional | PENDING — pending post-freeze `probe_eval` scoring (`eval_summary.json` addendum; not in the `v1.0-freeze` Release) |
+| Latency | p95 ≤ 250 ms warm at target local load on demo hardware | **NOT EVALUATED as specified** (not in `eval_summary.json` `pre_registered_targets`) - only a preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured. Issue #66 is closed with these scope limits; this is not the full 3-mode 30/60/60 run originally planned. Probe results (`k6_summary.json`, `git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), p95 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. |
+| OOS | AUROC/FPR@95%TPR reported on synthetic probe, honestly labelled directional | **PASS (reported; synthetic, directional)** - tuned energy AUROC 0.9883, FPR@95%TPR 0.0367 on `probe_eval` (110 OOS rows, synthetic) vs sealed-test ID rows (n=3,080). Not field evidence |
 
 Pre-freeze diagnostic note (not a pass/fail substitute): on `train_fit` OOF
 (`policy/routing_policy.tuned.json`, measured), tuned predicted-HIGH auto-route precision is
 0.9689 at 0.8915 coverage (baseline: 0.9034 at 0.7147; `policy/routing_policy.baseline.json`) —
-below the 99% target in this OOF diagnostic. The pre-registered pass/fail result remains
-PENDING — pending the single sealed test pass (post-freeze addendum).
+below the 99% target in this OOF diagnostic. The sealed test pass confirmed the miss (FAIL above).
 
-Report pass/fail/near-miss honestly in `eval_summary.json` and [MODEL_CARD.md](MODEL_CARD.md).
+Pass/fail values above are copied from `eval_summary.json` `pre_registered_targets` (Latency is
+not listed there). See also [MODEL_CARD.md](MODEL_CARD.md).
+
+### 11.1 Sealed test results (single post-freeze pass)
+
+Source: `reports/eval_summary.json` in `reports-addendum-test.tar.gz` (sha256
+`5b476cf50978f6ee3a0dbb3142caac2fea569b29101760bf737266a3664ba536`), split `test`, n=3,080,
+`git_sha` f7dcaf9, `provenance: measured`, `test_eval_count: 1`, ONNX FP32 for both models.
+Deltas are tuned minus baseline with paired percentile bootstrap (10,000 shared draws, seed 42).
+
+| Metric (test) | Baseline (Rung 0) | Tuned | Delta [95% CI] |
+|---|---|---|---|
+| Top-1 accuracy | 0.6542 | 0.7870 | +0.1328 [0.1192, 0.1461] |
+| Top-3 accuracy | 0.8513 | 0.9370 | not reported |
+| Macro-F1 | 0.5999 | 0.7743 | +0.1744 [0.1618, 0.1869] |
+| ECE-15 raw / calibrated | 0.4953 / 0.0391 | 0.4599 / 0.0306 | calibrated -0.0085 [-0.0240, 0.0061] (includes 0) |
+| NLL / Brier | 1.2047 / 0.4631 | 0.7028 / 0.2940 | not reported |
+| AURC (risk-coverage) | 0.1390 | 0.0599 | not reported |
+| Expected cost (units/msg) | 0.2998 [0.2763, 0.3248] | 0.2420 [0.2114, 0.2750] | -0.0578 [-0.0815, -0.0323] |
+| Auto-route precision delta at 70 / 80 / 90% coverage | - | - | +0.0445 / +0.0528 / +0.0548 (CIs exclude 0) |
+| HIGH-tier auto-route precision @ coverage | 0.8953 @ 0.7679 | 0.9688 @ 0.8729 | target 0.99 not met |
+| Wrong auto-routes (true HIGH / MEDIUM / LOW) | 7 / 65 / 47 | 17 / 69 / 9 | counts, n=3,080 |
+| Missed OOS auto-routes (cost component) | 6 | 2 | counts |
+
+McNemar (exact, two-sided) on top-1 correctness: `p_value` 0.0 as written, `significant: true`.
+Cost sensitivity (all cost cells x0.5 / x2 / x5) keeps tuned below baseline at every multiplier
+(`cost.sensitivity`). The nested-CV threshold intervals in `policy.*.nested_cv_stability` are
+degenerate point intervals of the frozen thresholds (the report says so); they are not a
+stability result.
+
+HIGH-tier trade-off: tuned auto-routes more HIGH-tier traffic (coverage 0.8729 vs 0.7679) at
+higher precision, but its HIGH-tier expected cost is 0.3713 vs 0.3029 for baseline
+(`models.*.per_tier`), and it wrongly auto-routed 17 true-HIGH rows vs 7. The overall cost
+reduction comes from fewer unnecessary reviews (235 vs 557 unnecessary agent assists) and fewer
+LOW-tier errors.
+
+**OOS detector bake-off** (`eval_summary.oos` and `reports/oos_probe_report.json`, sha256
+`b0f8971f...`; `probe_eval` 110 synthetic OOS rows, disjoint `probe_calib` 110; ID side is the
+sealed test n=3,080; synthetic and directional, not field evidence; no Mahalanobis run):
+
+| Signal (tuned) | AUROC | FPR@95%TPR | TPR@1%FPR | OOS recall at operating threshold | ID flag rate |
+|---|---|---|---|---|---|
+| Energy (raw logits, T=1; served) | 0.9883 | 0.0367 | 0.6818 | 0.9727 | 0.0578 |
+| MaxLogit | 0.9821 | 0.0974 | 0.6727 | 0.9091 | 0.0601 |
+| Entropy | 0.9542 | 0.3461 | 0.6818 | 0.8545 | 0.0614 |
+| MSP | 0.9086 | 0.4847 | 0.5273 | 0.6909 | 0.0558 |
+| Margin | 0.8572 | 0.5308 | 0.1091 | 0.4000 | 0.0565 |
+
+Baseline energy on the same rows: AUROC 0.9480, FPR@95%TPR 0.1708, recall at threshold 0.7818
+(`oos_probe_report.json`). Energy operating threshold is the frozen `train_fit` OOF q0.95; the
+other signals' thresholds are `train_fit` in-sample q0.95 (the report notes OOF logits for them
+were not released).
+
+**Synthetic companion evals** (same addendum; measured on synthetic data, not field or ID
+evidence; no text emitted):
+
+- `probe_eval_routing_report.json` (`17376a69...`): OOS flagged by the guardrail, tuned 53/55
+  near and 54/55 far; baseline 38/55 near and 48/55 far.
+- `near_oos_probe_companion.json` (`8ebbef6a...`): near-OOS rows missed by the guardrail, tuned
+  2/55 (1 auto-routed), baseline 17/55 (2 auto-routed).
+- `stress_slice_eval.json` (`37fcccc2...`, 300 rows, 225 labelled; directional): labelled top-1
+  tuned 0.502 vs baseline 0.387. Tuned per category: typo_slang 0.28, short_underspecified 0.66,
+  polarity_contrast 0.48, long_complex 0.58, high_risk 0.52. Tuned auto-routed 10/25
+  `dual_intent_ambiguous` rows.
+- `val_runtime_parity.json` (`852da685...`, `val` n=1,000, runtime parity only): max |logit
+  diff| 0.0, argmax and action agreement 1.0 for both models.
+
+Charts: [reliability](assets/charts/reliability_raw_vs_calibrated.png),
+[risk-coverage](assets/charts/risk_coverage_curve.png).
 
 ## 12. Claims we do not make
 
