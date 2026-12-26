@@ -55,7 +55,12 @@ export function FlowFieldCanvas({
     if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
       return;
     }
-    const ctx = canvas.getContext("2d");
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext("2d");
+    } catch {
+      return;
+    }
     if (!ctx) return;
 
     let width = 0;
@@ -240,22 +245,26 @@ export function FlowFieldCanvas({
       targetPy = (e.clientY - rect.top) / rect.height;
     };
 
-    const observer =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              inView = entries.some((entry) => entry.isIntersecting);
-              if (inView) {
-                draw(smoothScroll.get());
-                startLoop();
-              } else if (rafId !== null) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-              }
-            },
-            { threshold: 0.05 },
-          )
-        : null;
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      try {
+        observer = new IntersectionObserver(
+          (entries) => {
+            inView = entries.some((entry) => entry.isIntersecting);
+            if (inView) {
+              draw(smoothScroll.get());
+              startLoop();
+            } else if (rafId !== null) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+          },
+          { threshold: 0.05 },
+        );
+      } catch {
+        observer = null;
+      }
+    }
 
     const handleResize = () => {
       resize();

@@ -113,25 +113,30 @@ export function exportPredictionsJson(payload: {
   model: ModelKey;
   exportedAt: string;
 }): string {
-  return JSON.stringify(
-    {
-      exported_at: payload.exportedAt,
-      model: payload.model,
-      summary: payload.summary,
-      results: payload.rows.map((r) => ({
-        id: r.id,
-        text: r.text,
-        ok: r.ok,
-        label: r.label ?? null,
-        label_valid: r.label_valid,
-        label_match: r.label_match ?? null,
-        prediction: r.prediction ?? null,
-        error: r.errorMessage ?? null,
-      })),
-    },
-    null,
-    2,
-  );
+  try {
+    return JSON.stringify(
+      {
+        exported_at: payload.exportedAt,
+        model: payload.model,
+        summary: payload.summary,
+        results: payload.rows.map((r) => ({
+          id: r.id,
+          text: r.text,
+          ok: r.ok,
+          label: r.label ?? null,
+          label_valid: r.label_valid,
+          label_match: r.label_match ?? null,
+          prediction: r.prediction ?? null,
+          error: r.errorMessage ?? null,
+        })),
+      },
+      null,
+      2,
+    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to serialize batch predictions JSON: ${reason}`);
+  }
 }
 
 export function buildSampleCsv(): string {
@@ -159,8 +164,13 @@ export function triggerFileDownload(
   link.href = url;
   link.download = filename;
   link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  try {
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+    URL.revokeObjectURL(url);
+  }
 }
