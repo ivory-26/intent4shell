@@ -26,7 +26,7 @@ from typing import Any, Literal
 
 from backend.app.schemas import FeedbackStatsResponse, FeedbackType, RouteResponse
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_FEEDBACK_NOTE_CHARS = 500
 _LOGGER = logging.getLogger("intentfit.backend")
 
@@ -51,7 +51,21 @@ CREATE TABLE IF NOT EXISTS feedback_predictions (
     latency_ms REAL NOT NULL,
     text_sha256 TEXT NULL,
     text_len INTEGER NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    client_id TEXT NULL
+);
+"""
+
+_CREATE_API_CLIENTS_SQL = """
+CREATE TABLE IF NOT EXISTS api_clients (
+    client_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    key_prefix TEXT NOT NULL UNIQUE,
+    key_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT NULL,
+    rotated_at TEXT NULL
 );
 """
 
@@ -252,6 +266,19 @@ class PredictionStore:
                     conn.execute(_CREATE_PREDICTIONS_SQL)
                     conn.execute(_CREATE_PREDICTIONS_IDX_SQL)
                     conn.execute(_CREATE_FEEDBACK_EVENTS_SQL)
+                    conn.execute("PRAGMA user_version=1;")
+                    conn.commit()
+                    version = 1
+                if version < 2:
+                    conn.execute(_CREATE_API_CLIENTS_SQL)
+                    existing_cols = {
+                        row[1]
+                        for row in conn.execute("PRAGMA table_info(feedback_predictions);").fetchall()
+                    }
+                    if "client_id" not in existing_cols:
+                        conn.execute(
+                            "ALTER TABLE feedback_predictions ADD COLUMN client_id TEXT NULL;"
+                        )
                     conn.execute(f"PRAGMA user_version={SCHEMA_VERSION};")
                     conn.commit()
                 check_row = conn.execute("PRAGMA quick_check;").fetchone()
@@ -268,6 +295,7 @@ class PredictionStore:
         *,
         text_len: int,
         text_sha256: str | None = None,
+        client_id: str | None = None,
     ) -> None:
         """Insert one anonymized prediction row; coalesces ``after_write`` callback."""
         if not self._initialized:
@@ -294,6 +322,7 @@ class PredictionStore:
             text_sha256,
             int(text_len),
             created_at,
+            client_id,
         )
         with self._lock:
             conn = self._connect()
@@ -305,8 +334,8 @@ class PredictionStore:
                         action, p1, margin, entropy_norm, energy_score, oos_flagged,
                         cross_queue_conflict, runtime_used, model_version,
                         policy_version, policy_overridden, latency_ms,
-                        text_sha256, text_len, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        text_sha256, text_len, created_at, client_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     params,
                 )

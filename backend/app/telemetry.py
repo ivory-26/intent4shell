@@ -37,6 +37,10 @@ _FORBIDDEN_LOG_KEYS = frozenset(
         "authorization",
         "x-admin-token",
         "admin_token",
+        "x-api-key",
+        "api_key",
+        "key_hash",
+        "api_key_pepper",
     }
 )
 

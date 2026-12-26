@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 CONTRACT_VERSION: Literal["1.1.0"] = "1.1.0"
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
@@ -81,6 +81,8 @@ class Settings(BaseModel):
     otel_enabled: bool = False
     docs_enabled: bool = True
     admin_token: str | None = None
+    auth_enabled: bool = False
+    api_key_pepper: str | None = None
     commit_sha: str = "dev"
     base_model: str = "distilbert/distilbert-base-uncased"
     dataset: str = "PolyAI/banking77"
@@ -99,13 +101,19 @@ class Settings(BaseModel):
             return value.strip().upper()
         raise ValueError("SQLITE_JOURNAL_MODE must be 'DELETE' or 'WAL'")
 
-    @field_validator("admin_token", "text_hash_salt", mode="before")
+    @field_validator("admin_token", "text_hash_salt", "api_key_pepper", mode="before")
     @classmethod
     def _normalize_optional_secret(cls, value: object) -> str | None:
         if value is None:
             return None
         token = str(value).strip()
         return token or None
+
+    @model_validator(mode="after")
+    def _validate_auth_settings(self) -> Settings:
+        if self.auth_enabled and not self.api_key_pepper:
+            raise ValueError("API_KEY_PEPPER must be set and non-empty when AUTH_ENABLED=true")
+        return self
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -120,6 +128,7 @@ class Settings(BaseModel):
             ("MICRO_BATCH_ENABLED", "micro_batch_enabled"),
             ("RATE_LIMIT_ENABLED", "rate_limit_enabled"),
             ("TRUST_PROXY_HEADERS", "trust_proxy_headers"),
+            ("AUTH_ENABLED", "auth_enabled"),
             ("OTEL_ENABLED", "otel_enabled"),
             ("DOCS_ENABLED", "docs_enabled"),
         )
@@ -133,6 +142,7 @@ class Settings(BaseModel):
             ("SQLITE_JOURNAL_MODE", "sqlite_journal_mode"),
             ("CORS_ORIGINS", "cors_origins"),
             ("ADMIN_TOKEN", "admin_token"),
+            ("API_KEY_PEPPER", "api_key_pepper"),
             ("TEXT_HASH_SALT", "text_hash_salt"),
             ("COMMIT_SHA", "commit_sha"),
             ("BASE_MODEL_ID", "base_model"),
