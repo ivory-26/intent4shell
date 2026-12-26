@@ -24,16 +24,16 @@ TAG = "v1.0-freeze"
 TITLE = "v1.0-freeze-artifacts"
 ASSETS = ("artifacts.tar.gz", "MANIFEST.sha256")
 
-FIXTURE_FILES: dict[str, bytes] = {
-    "models/baseline/active_model.json": b'{"model_name": "baseline"}\n',
-    "models/baseline/onnx/model_fp32.onnx": b"\x08fake-onnx-baseline" * 64,
-    "models/tuned/active_model.json": b'{"model_name": "tuned"}\n',
-    "models/tuned/onnx/model_fp32.onnx": b"\x08fake-onnx-tuned" * 64,
-    "policy/routing_policy.baseline.json": b'{"model_version": "baseline"}\n',
-    "policy/routing_policy.tuned.json": b'{"model_version": "tuned"}\n',
-    "reports/eval_summary.json": b'{"status": "fixture"}\n',
-}
+_DEPLOY_DIR = REPO_ROOT / "infra-eval" / "deploy"
+if str(_DEPLOY_DIR) not in sys.path:
+    sys.path.insert(0, str(_DEPLOY_DIR))
+from verify_artifacts import LAYOUT_FILES  # noqa: E402
 
+# Derive the fixture from the verifier's required layout so these tests track it.
+FIXTURE_FILES: dict[str, bytes] = {
+    rel: (b"\x08fake-onnx-" + rel.encode() * 8) if rel.endswith(".onnx") else b'{"fixture": "%s"}\n' % rel.encode()
+    for rel in LAYOUT_FILES
+}
 
 def _find_bash() -> str | None:
     candidates: list[Path] = []
