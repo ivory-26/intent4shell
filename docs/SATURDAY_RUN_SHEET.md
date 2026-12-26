@@ -143,9 +143,16 @@ Expected: HTTP 2xx and header `access-control-allow-origin: <vercel-origin>` (ex
 
 ### 8. 09:08 Live SHA check
 
-`python scripts/release/check_live_sha.py --api-url <modal-url> --api-url http://127.0.0.1:8000 --frontend-url <vercel-url> --readme README.md`
+The frozen tag tree cannot contain the README freeze record: it lands in a docs-only commit on `main` after the tag ([RELEASE.md](RELEASE.md) step 4). Check the `main` README instead:
 
-Expected: exit code 0 with no mismatch reported (Modal API, local API, frontend and README agree on the frozen commit sha). Precondition: `README.md` on the checked-out tree has the `Freeze commit: `<tag sha>`` line from [RELEASE.md](RELEASE.md) step 4 (docs-only commit after the tag); without it the README check FAILs by design, so drop `--readme README.md` and record that the README line is still pending. If an API reports a mismatch, check `/healthz` `commit_sha` on both APIs before the window opens.
+```sh
+git fetch origin main
+mkdir -p tmp && git show origin/main:README.md > tmp/README.main.md
+python scripts/release/check_live_sha.py --tag v1.0-freeze --api-url <modal-url> --api-url http://127.0.0.1:8000 \
+  --frontend-url <vercel-url> --readme tmp/README.main.md
+```
+
+Expected: exit code 0 and `LIVE_SHA: PASS` (Modal API, local API, frontend bundle and the `main` README all agree on the tag commit). If the docs-only README commit has not landed yet, the README line FAILs while the API and frontend lines PASS; record the README item as pending in the checklist and continue. If an API reports a mismatch, check `/healthz` `commit_sha` on both APIs before the window opens.
 
 - [ ] Done at ____ IST / initials ____
 

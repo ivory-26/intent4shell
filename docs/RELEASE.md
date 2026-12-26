@@ -33,14 +33,16 @@ artifacts/
   MANIFEST.sha256
   models/baseline/active_model.json
   models/baseline/onnx/model_fp32.onnx
+  models/baseline/tokenizer/{tokenizer.json,tokenizer_config.json,special_tokens_map.json}
   models/tuned/active_model.json
   models/tuned/onnx/model_fp32.onnx
+  models/tuned/tokenizer/{tokenizer.json,tokenizer_config.json,special_tokens_map.json}
   policy/routing_policy.baseline.json
   policy/routing_policy.tuned.json
   reports/...            # eval_summary.json, validation_logits.json, ablation_table.json, ...
 ```
 
-Tokenizer and config files sit next to each ONNX file as written by the production export
+Tokenizer files live in `models/<role>/tokenizer/` (a sibling of `onnx/`) as written by the production export
 (`python -m ml.src.export_cli --production ...`, see [RUNBOOK.md](RUNBOOK.md) section 2).
 `selected_runtime` is `onnx_fp32` for both models, as recorded in the issue #6 maintainer
 confirmation (https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034); the
@@ -131,8 +133,8 @@ Record the commit sha, tag, Release URL and both asset hashes in the release rec
 [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md). After the tag: no model or policy changes.
 
 Then add the freeze record to the root `README.md` in a docs-only commit (allowed after the tag).
-`scripts/release/check_live_sha.py --readme README.md` requires these exact lines, with the full
-40-character tag commit:
+`scripts/release/check_live_sha.py --readme` parses the `Freeze commit:` line (full 40-character
+tag commit); the `Freeze tag:` line is for readers:
 
 ```text
 Freeze tag: `v1.0-freeze`
