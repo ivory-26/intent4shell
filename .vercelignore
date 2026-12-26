@@ -1,0 +1,21 @@
+# Allowlist for CLI deploys run from the repository root (`vercel deploy`).
+# The Vercel project uses Root Directory `frontend`; its `npm run build`
+# prebuild hook (frontend/scripts/sync-contracts.mjs) copies
+# ../contracts/*.json and contracts/mocks/*.json into public/contracts, so
+# only `frontend` and `contracts` are uploaded. Everything else at the root
+# (env files, data, artifacts, model weights, ml/, backend/, docs/) stays out.
+# Uses .gitignore semantics: `/*` ignores every root entry, `!dir`
+# re-includes a directory and its children, later lines exclude generated
+# outputs and env files inside the re-included directories.
+/*
+
+# Upload only the app and the contracts its build syncs into public/.
+!/frontend
+!/contracts
+
+# Never upload local-only outputs or environment files.
+/frontend/node_modules
+/frontend/dist
+/frontend/public/contracts
+/frontend/.env*
+**/.env*
