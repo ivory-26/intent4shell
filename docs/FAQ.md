@@ -2,8 +2,10 @@
 
 Bracketed values `[...]` are filled from the `v1.0-freeze` Release JSON files (`reports/*.json`,
 `models/*/active_model.json`, `policy/routing_policy.*.json`) on the stated split; never quote a
-number that is not in a report on the stated split. Test-split and k6 values stay PENDING —
-pending the single sealed test pass (post-freeze addendum) and pending measured k6 run, #66.
+number that is not in a report on the stated split. Test-split values stay PENDING — pending the
+single sealed test pass (post-freeze addendum). k6 evidence is a preliminary scoped k6 probe
+(measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze`
+Release); served ONNX FP32 latency and the full 3-mode run are not measured.
 
 ## Baseline, data, and training
 
@@ -135,10 +137,17 @@ supports stateless benchmarks.
 
 **What breaks at 500k msgs/day?**
 500k/day = 5.79 msg/s average, 28.9 at 5× peak. Whether that fits inside one container's
-measured RPS is PENDING — pending measured k6 run, #66 (`k6_summary.json` is not in the
-`v1.0-freeze` Release). Modal's default 200 req/s/function cap ≈ 17.3M/day flat (~3.46M/day at
-5× peak). First bottlenecks: single-writer SQLite and single-container availability → Postgres +
-N replicas. Numbers are labelled measured vs projected.
+measured RPS stays **PENDING**: k6 evidence is a preliminary scoped k6 probe (measured; 30 s
+stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served
+ONNX FP32 latency and the full 3-mode run are not measured. In the probe (`k6_summary.json`,
+`git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop), p95 was 60.38 ms at 1x (1,841
+HTTP 200) and 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of
+7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. Modal sanity
+(`modal_sanity_summary.json`, same addendum, deployed Modal app): 479/479 HTTP 200 at 8 req/s
+for 60 s, p95 748 ms end-to-end from India to us-east (includes network); cold start unmeasured.
+Modal's default 200 req/s/function cap ≈ 17.3M/day flat (~3.46M/day at 5× peak). First
+bottlenecks: single-writer SQLite and single-container availability → Postgres + N replicas.
+Numbers are labelled measured vs projected.
 
 **Does the UI hardcode or fake its numbers?**
 No. Charts read `/v1/reports/*` and synced contract files; baseline/tuned labels, split, n, and

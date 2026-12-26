@@ -114,8 +114,16 @@ and OOF shown only as labelled diagnostics. See [EVALUATION.md](EVALUATION.md) f
 Every PENDING cell above is a test-split result (or post-freeze `probe_eval` for the OOS row):
 pending the single sealed test pass (post-freeze addendum). McNemar p-value: PENDING.
 Pre-registered target pass/fail table: PENDING (copied from `eval_summary.json`, pending the
-single sealed test pass (post-freeze addendum)). k6 serving numbers (p50/p95/p99, RPS, peak RSS)
-in `k6_summary.json` are PENDING — pending measured k6 run, #66 (environment-specific).
+single sealed test pass (post-freeze addendum)). k6 serving evidence is a preliminary scoped k6
+probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the
+`v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured
+(Issue #66 is closed with these scope limits; not the full 3-mode 30/60/60 run originally
+planned). Environment-specific probe results (`k6_summary.json`, `git_sha` f7dcaf9, local Docker
+Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), p95 403.18 ms at 10x
+(2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at
+`MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. Modal sanity (`modal_sanity_summary.json`,
+same addendum, deployed Modal app): 479/479 HTTP 200 at 8 req/s for 60 s, p95 748 ms end-to-end
+from India to us-east (includes network); cold start unmeasured.
 
 ### 6.1 Pre-freeze measured diagnostics (`val` and `train_fit` OOF)
 

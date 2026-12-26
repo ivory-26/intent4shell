@@ -4,10 +4,12 @@ Status: pre-freeze artifacts are frozen in the `v1.0-freeze` Release; measured `
 only) and `train_fit` OOF numbers below are cited from the Release JSON
 (`reports/ablation_table.json`, `reports/training_log.json`, `reports/augmentation_report.json`,
 `reports/error_taxonomy.json`, `models/*/active_model.json`, `policy/routing_policy.*.json`).
-Test-split numbers remain PENDING — pending the single sealed test pass (post-freeze addendum);
-k6 latency/throughput remains PENDING — pending measured k6 run, #66. Preset 01's live action is
-recorded from the `v1.0-freeze` deployment (see §2); verify the other presets on the served build
-before relying on them, and never script a number before it is measured on its stated split.
+Test-split numbers remain PENDING — pending the single sealed test pass (post-freeze addendum).
+k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in
+`reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full
+3-mode run are not measured. Preset 01's live action is recorded from the `v1.0-freeze`
+deployment (see §2); verify the other presets on the served build before relying on them, and
+never script a number before it is measured on its stated split.
 
 ## 1. Six-minute-thirty pitch (in-person or screen share)
 
@@ -18,7 +20,7 @@ before relying on them, and never script a number before it is measured on its s
 | 1:25–3:05 | **Triage — 5 presets** | Single-message primary surface. For each preset point at the three biggest outputs: **Predicted intent · Calibrated confidence · Review recommendation** (+ `needs_review`), then Top-3/signals/reason codes. Toggle Baseline on presets 1/4/5 ("Vanilla fine-tune, Rung 0 — raw softmax, not a probability you can plan with"). |
 | 3:05–3:45 | Batch & event-day intake | Upload a small labeled CSV or paste unlabeled lines. Show counts, review queue, export; mention organiser-provided file path uses the same parser (`make ingest-event`) and is inference-only. |
 | 3:45–5:15 | **Evidence & Scale** | Fine-tuning evidence (ladder incl. Rung 0, configs, augmentation examples), calibration diagram, cost-matrix/threshold sliders recomputing coverage/cost on held-out signals, risk–coverage, confused-pair diff, error taxonomy + failure gallery. Name one honest limitation. |
-| 5:15–5:55 | Scale & engineering | One compact k6 table once measured (PENDING — pending measured k6 run, #66; do not show projected or illustrative numbers as measured) + volume calculator (formulas on screen, projections labelled); `/healthz` provenance, `/docs`, CI, Release manifest. |
+| 5:15–5:55 | Scale & engineering | One compact table from the preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured — do not present the probe as the served runtime's latency. Probe numbers (`k6_summary.json`, `git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. Never show projected or illustrative numbers as measured. + volume calculator (formulas on screen, projections labelled); `/healthz` provenance, `/docs`, CI, Release manifest. |
 | 5:55–6:30 | Limits + judge's turn | "Validation came from train for selection; OOF fit calibration/thresholds; the official test is scored once after freeze (still PENDING — pending the single sealed test pass). Stress/OOS probes are synthetic. Here's a failure." Invite a fresh message. |
 
 ## 2. The five Triage presets
@@ -87,7 +89,7 @@ Presenter notes:
 | Test untouched for selection | `contracts/splits.json` expected hashes + regenerated `artifacts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests; frozen policies record `test_eval_count: 0` |
 | OOS handling | `eval_summary.json` (`oos`) | **PENDING** — pending post-freeze `probe_eval` scoring (`eval_summary.json` addendum) |
 | INT8 within gate | `active_model.json` + `/healthz` | gate `passed: true` on `val` for both, but `selected_runtime: onnx_fp32` for both (INT8 not served); parity deltas in `active_model.json` |
-| Latency/RPS | `k6_summary.json` | **PENDING** — pending measured k6 run, #66 (hardware, VUs, duration, p50/p95/p99, error rate) |
+| Latency/RPS | `k6_summary.json` (in `reports-addendum-p3.tar.gz`) | Preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured. Probe: p95 60.38 ms at 1x (1,841 HTTP 200), 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency |
 | 500k/day capacity | volume calculator formulas | average = 5.79 rps; 5× peak = 28.9 rps; label measured vs projected |
 | Feedback persists | `/v1/feedback/stats` | Persist → restart container → stats survive |
 | Artifacts served are the ones built | `MANIFEST.sha256` | `verify-artifacts`; `/healthz.artifact_sha256` matches |

@@ -4,8 +4,9 @@ This project is a hackathon prototype. Honest limits and failure evidence are pa
 deliverable, not fine print. Pre-freeze numbers below are populated from the `v1.0-freeze`
 Release JSON (`reports/error_taxonomy.json`, `reports/ablation_table.json`,
 `models/*/active_model.json`, `policy/routing_policy.*.json`); test-split numbers remain PENDING —
-pending the single sealed test pass (post-freeze addendum), and k6 numbers remain PENDING —
-pending measured k6 run, #66.
+pending the single sealed test pass (post-freeze addendum). k6 evidence is a preliminary scoped
+k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the
+`v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured.
 
 ## 1. Known limitations
 
