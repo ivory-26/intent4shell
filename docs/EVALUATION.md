@@ -328,7 +328,7 @@ evidence; no text emitted):
 - `val_runtime_parity.json` (`852da685...`, `val` n=1,000, runtime parity only): max |logit
   diff| 0.0, argmax and action agreement 1.0 for both models.
 
-Charts: [reliability](assets/charts/reliability_raw_vs_calibrated.png),
+Charts: [calibrated reliability](assets/charts/reliability_calibrated.png),
 [risk-coverage](assets/charts/risk_coverage_curve.png).
 
 ## 12. Claims we do not make
