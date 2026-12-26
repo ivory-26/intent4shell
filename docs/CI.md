@@ -20,6 +20,7 @@ protection on `main`, local `make` equivalents, and the secret boundary with the
   environment secrets are referenced. CI does not use `OPENCODE_GO_API_KEY` (see §4).
 - **Job IDs / required check contexts:** `contracts`, `backend`, `ml-unit`, `frontend` (the
   workflow omits job `name:` overrides so GitHub reports checks under these exact job IDs).
+  The `infra-eval` job also runs on every PR but is not a required context.
 
 | Job | Toolchain | What it runs | While a lane is missing |
 |---|---|---|---|
@@ -27,6 +28,7 @@ protection on `main`, local `make` equivalents, and the secret boundary with the
 | `backend` | Python 3.11 (pip cache) | Stub-mode pytest with `INFERENCE_STUB=true` and `FEEDBACK_STORAGE=disabled` against `backend/tests` | If `backend/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
 | `ml-unit` | Python 3.11 (pip cache) | `pytest ml/tests` | If `ml/tests/` is absent, skip cleanly with a notice; test failures fail the job once the lane lands. |
 | `frontend` | Node 26 (pinned `26.13.1`, npm cache) | `npm ci`, typecheck, build, and vitest (`npm test`) in `frontend/` | Runs against the frontend lane (`frontend/package.json` and lockfile). |
+| `infra-eval` | Python 3.11 | `pytest infra-eval/k6/tests` and `merge_k6.py --check` on the contract mock | If `infra-eval/k6/tests/` is absent, skip cleanly with a notice. |
 
 ### Missing test directories while lanes land
 
@@ -73,6 +75,7 @@ The [Makefile](../Makefile) is the single local command surface; the root
 | `backend` | `make test` | Stub mode (`INFERENCE_STUB=true`, `FEEDBACK_STORAGE=disabled`); requires `backend/tests/`. |
 | `ml-unit` | `make ml-test` | Requires `ml/tests/`. |
 | `frontend` | `make typecheck`, `make build-fe`, and `npm test` in `frontend/` | Vitest via the frontend `test` script; run `npm ci` in `frontend/` first for a clean install matching CI. |
+| `infra-eval` | `python -m pytest infra-eval/k6/tests -q` and `python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json` | Stdlib plus pytest; torch-only adapter tests skip. |
 
 `make verify` (`hooks-check` + `docs-check` + `contracts-check`) works now without lane code.
 Repo scripts use POSIX shell/bash and run from Git Bash on Windows as well as Linux/macOS.
