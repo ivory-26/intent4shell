@@ -130,7 +130,10 @@ Deploy config is [`frontend/vercel.json`](../frontend/vercel.json): framework `v
 - **Build-time meta CSP:** a live build injects `<meta http-equiv="Content-Security-Policy"
   content="connect-src 'self' <exact API origin>">` into `index.html`. Browsers enforce both
   policies, so the effective `connect-src` is the exact Modal origin. Changing the Modal URL
-  needs a rebuild, never a `vercel.json` edit.
+  needs a rebuild, never a `vercel.json` edit. The static header keeps `https://*.modal.run`
+  because the Modal origin is only known at build time; this wildcard is the accepted residual
+  scope, and the exact-origin limit from [SECURITY_PRIVACY.md](SECURITY_PRIVACY.md) holds only
+  for live builds that carry the meta (the build guard requires one for production).
 - **Build guard** ([`frontend/deploy-env.ts`](../frontend/deploy-env.ts), called from
   `vite.config.ts` on `vite build`): when
   `VERCEL_ENV=production` (set by Vercel) or `INTENTFIT_REQUIRE_LIVE=1`, the build fails unless

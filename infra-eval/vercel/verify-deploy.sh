@@ -211,9 +211,8 @@ MISSING_HDR="$TMP_DIR/missing.headers"; MISSING_BODY="$TMP_DIR/missing.body"
 MISSING_URL="${BASE_URL}/assets/does-not-exist-${RANDOM}${RANDOM}${RANDOM}.js"
 MISSING_CODE="$(http_get "$MISSING_URL" "$MISSING_HDR" "$MISSING_BODY")"
 check_eq "assets.missing.status" "$MISSING_CODE" "404" "expected HTTP 404 for $MISSING_URL"
-if [ "$MISSING_CODE" != "404" ]; then
-  fail "assets.missing.not-html-fallback" "expected HTTP 404 (not SPA fallback), got HTTP $MISSING_CODE"
-elif grep -q 'id="root"' "$MISSING_BODY" 2>/dev/null; then
+# Status is already counted above; only check the body for an SPA fallback here.
+if grep -q 'id="root"' "$MISSING_BODY" 2>/dev/null; then
   fail "assets.missing.not-html-fallback" "missing asset returned the SPA index.html"
 else
   pass "assets.missing.not-html-fallback"
