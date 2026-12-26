@@ -55,7 +55,7 @@ Record the observed values; leave every cell `____` until then.
 | Modal app name | `intentfit` (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | Vercel URL | https://intent4shell.vercel.app (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | `/healthz` `commit_sha` seen live | `f7dcaf94017660fff54b3f20b3d004b767f5a805` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
-| Header sha seen on Vercel | `f7dcaf9401` (#25 evidence posted 13:22 IST; unsigned) | ____ | ____ |
+| Header sha seen on Vercel | `f7dcaf9401` (#25 evidence posted 13:22 IST; unsigned). The header reads Modal `/healthz`; since 14:36 IST the Vercel bundle itself is `main@82b0405` at the user's request, so the frontend no longer matches the tag | ____ | ____ |
 | Preflight report path (local) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
 | Preflight report path (Modal) | Not committed (local only); PASS 15/1 skip (`eval_summary.json`), #25 comment 8087666660 (#25 evidence posted 13:01 IST; unsigned) | ____ | ____ |
 | Preflight report path (`preflight_sat.txt`) | Not produced: the Saturday `min_containers=1` flip was not run (Modal stayed at 0) | ____ | ____ |
@@ -158,7 +158,7 @@ the tag.
 | C4 | Evidence & Scale reads real JSON; sliders recompute; no placeholders; failure gallery | ____ | ____ | ____ |
 | C5 | `/docs` public; `/metrics` scrapes; health shows sha, artifact, model, dataset, rung, precision | ____ | ____ | ____ |
 | C6 | Modal deployed (`min_containers=0`, `max_containers=1`); CORS; feedback persists; k6 report endpoint | ____ | ____ | ____ |
-| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec. Incident 14:17-14:27 IST: Git auto-deploy put `main` (`6dd63fc`) live; rolled back to the tag deployment, Git link removed, 44/44 PASS again. Second incident 14:36-14:49 IST: CLI deploy from `main@82b0405`; tag deployment re-promoted (#25 tracker) |
+| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec. Incident 14:17-14:27 IST: Git auto-deploy put `main` (`6dd63fc`) live; rolled back to the tag deployment, Git link removed, 44/44 PASS again. **Deviation from 14:36 IST:** at the user's request the Vercel frontend is `main@82b0405` (post-freeze PR #79 new UI, `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp`); the header sha still shows `f7dcaf9` because it comes from Modal `/healthz`, not from the bundle (#25 tracker) |
 | C8 | k6 real runs (3 modes) merged into `k6_summary.json`; hardware + labels | ____ | ____ | ____ |
 | C9 | `infra-eval/preflight.sh` PASS saved for local + Modal | ____ | ____ | ____ |
 | C10 | Event-day dry run; `used_for_training:false` in summary + predictions | ____ | ____ | ____ |

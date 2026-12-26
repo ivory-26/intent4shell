@@ -43,7 +43,7 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 | 26 Dec, before 12:43 | Modal container crash loop on deploy | Wrapper fix in `infra-eval/deploy/modal_app.py` (#80, merged as `bc41f59`); backend, contracts and artifacts stay the tag's | Not measured | yes | #80 |
 | 26 Dec | Preset 01 "Clear transfer delay" badged Auto-Route; live model returns AGENT_ASSIST (entropy 0.32 > 0.30) | Code frozen; docs and demo script describe the live behaviour | n/a | Documented, not changed | #25 tracker (P3 finding) |
 | 26 Dec, 14:17-14:27 | Vercel project linked to GitHub after the freeze; `main` auto-deployed to production (`4a6acf3`, then `6dd63fc` with post-freeze frontend PR #79, bundle `index-D3mpbem8.js`) | With owner approval: promoted the frozen-tag deployment `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` (from `f7dcaf9`) back to production and removed the GitHub link from the Vercel project. Verified bundle `index-W8bZjhLH.js`, `verify-deploy.sh --expect-live` 44/44 PASS, `check_live_sha.py` PASS at 14:26. Modal not redeployed | ~10 (not measured precisely) | yes | #25 tracker |
-| 26 Dec, 14:36-14:49 | Second production deploy `dpl_5pHaN7T41Yg3` from `main@82b0405` (after #87) appeared with the Git link already removed: a CLI deploy from a working tree (`gitDirty=1`) | The orchestrator re-promoted the frozen-tag deployment `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY`; live assets `index-W8bZjhLH.js` again. Only one thread may run Vercel commands from then on | ~13 (deploy to re-promote; not measured precisely) | yes | #25 tracker |
+| 26 Dec, 14:36 onward | The user asked a separate thread to deploy the new UI; it ran `vercel --prod` from `main@82b0405` (post-freeze frontend PR #79, new Chat/Triage UI) as `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp` at 14:36:53 | The orchestrator first re-promoted the tag build (14:49), then restored the user-requested deployment (about 14:52) once the request was found. Final state: the Vercel frontend is `main@82b0405` (bundle `index-we8Dwwcc.js`); the Modal API, models, policies, contracts and artifacts stay at the tag `f7dcaf9`. The tag build `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` stays available for rollback | n/a (intended by the user) | Deviation kept by the user | #25 tracker |
 | 26 Dec | `ml/src/ingest_event.py` (`make ingest-event`) not on `main` | Run sheet falls back to the Batch tab | n/a | Open gap | #25 tracker (P1 gap) |
 
 ## 5. What worked / what didn't
@@ -65,8 +65,9 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
   measured under k6.
 - The Vercel phone check was not done; the owner waived it on 26 Dec.
 - A post-freeze GitHub link on the Vercel project made `main` merges deploy to production for about
-  10 minutes, and a later CLI deploy from `main` replaced the tag build again for about 13 minutes.
-  After the freeze only one person or thread should hold Vercel deploy rights, and deploys come from the tag only.
+  10 minutes. Later the user deployed `main` on purpose from a separate thread, and two threads
+  promoted different deployments within minutes. After a freeze, one owner should hold Vercel deploy
+  rights and any post-freeze frontend deploy should be recorded as a deviation when it happens.
 - The bundle manifest naming (`MANIFEST.prefreeze.sha256` vs `MANIFEST.sha256`) needed a
   late decision (Option A rename, byte-identical).
 
