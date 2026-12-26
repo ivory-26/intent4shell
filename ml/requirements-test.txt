@@ -6,3 +6,6 @@ jsonschema==4.26.0
 numpy==2.4.6
 scikit-learn==1.9.1
 scipy==1.17.1
+# Pinned to backend/requirements.prod.txt: ml/probes/eval_issue5_post_freeze.py reuses the backend
+# contract loader and decision rules (backend.app.inference / backend.app.router).
+pydantic==2.14.4

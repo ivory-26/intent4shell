@@ -344,6 +344,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hf-cache", type=Path, default=ROOT / "tmp" / "hf-cache")
     ap.add_argument("--skip-val-parity", action="store_true")
     ap.add_argument(
+        "--generated-at",
+        default=None,
+        help="Fixed UTC timestamp (YYYY-MM-DDTHH:MM:SSZ) for byte-reproducible output; "
+        "defaults to the current time",
+    )
+    ap.add_argument(
         "--authorization",
         type=Path,
         required=True,
@@ -390,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
         "config_sha256": sha256_json({"inputs": inputs, "probe_split": {"seed": 42,
                                                                          "calib_fraction": 0.5}}),
         "seed": 42,
-        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": args.generated_at
+        or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "runtime": "onnx_fp32 (CPUExecutionProvider) + tokenizers",
         "decision_rules": "backend/app/router.py evaluate_decision (contracts v1.1.0)",
         "inputs": inputs,

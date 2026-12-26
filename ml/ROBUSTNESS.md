@@ -226,8 +226,17 @@ positions 2–3 (ground truth used exclusively for scoring):
   SHA-256 (`444a3358...9c32`). It reads only `split == "val"` rows from `validation_logits.json`
   (exactly `1,000`, ID hash checked). Output JSON files contain zero raw text and are not
   committed. They are published under `reports/` in the `v1.0-freeze` Release asset
-  `reports-addendum-test.tar.gz` (standalone manifest `MANIFEST.addendum-test.sha256`) with the
-  SHA-256 values above. The canonical five-signal bake-off is published in that same addendum as
+  `reports-addendum-test.tar.gz` (standalone manifest `MANIFEST.addendum-test.sha256`; addendum
+  download-back verified with `sha256sum -c` on #25). Full SHA-256 of the archived files:
+  `near_oos_probe_companion.json` `8ebbef6ad5381b98fed8740ff10f17d8f14fb3fc6b0f5f83249be9d5f9892390`,
+  `probe_eval_routing_report.json` `17376a6903c87e8787d745a3730bc643dbf030299d24f8f8afdf819ee0bb299c`,
+  `stress_slice_eval.json` `37fcccc2cadd679138140775f96bdc2272cf80fc3d1abe33eef4f3edcc012db1`,
+  `val_runtime_parity.json` `852da685a75d883f71c4b2c5a7233d3d406e2c99e6ae0ca303ee92f41910a7da`.
+  These files carry `generated_at=2026-12-26T09:03:13Z` and `git_sha=ce9abc60...d563`; a rerun
+  reproduces the metric content, and reproduces the bytes only when run at that commit with
+  `--generated-at 2026-12-26T09:03:13Z`. The script imports the backend contract loader and
+  decision rules, so it needs `pydantic` (pinned in `ml/requirements-test.txt`) plus
+  `onnxruntime`, `tokenizers`, `pyarrow` and `huggingface_hub`. The canonical five-signal bake-off is published in that same addendum as
   `reports/oos_probe_report.json` and `reports/eval_summary.json` (`oos` block) by the Issue #6
   sealed pass. `build_eval_summary_oos_block` now validates `probe_info` and `threshold_sweep` against the
   `eval_summary` schema and fails closed (PR #84). The sealed BANKING77 `test` split was not read
