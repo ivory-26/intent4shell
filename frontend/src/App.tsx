@@ -148,7 +148,7 @@ export function App() {
               >
                 IntentFit
               </button>
-              {apiMode === "mock" ? (
+              {import.meta.env.VITE_API_MODE !== "live" && apiMode === "mock" ? (
                 <span
                   data-testid="landing-mock-indicator"
                   title="Mock mode — illustrative data"
