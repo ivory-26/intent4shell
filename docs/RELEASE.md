@@ -1,0 +1,129 @@
+# Release: `v1.0-freeze` tag and `v1.0-freeze-artifacts` assets
+
+How the frozen model bundle moves from the ML owner to a published GitHub Release, and how the
+release captain tags `main`. Tracked in issue #25. Related: #6 (export and runtime selection),
+#20 (Modal), #21 (k6), #22 (Vercel), #24 (docs sync).
+
+## Roles
+
+| Role | Who | Owns |
+|---|---|---|
+| ML owner (Lane 1) | @CyberCodezilla | Final export into `artifacts/`, `MANIFEST.sha256`, packaged assets, handoff values |
+| Release captain | @ivory-26 | Annotated `v1.0-freeze` tag on `main`, publishing the Release, single sealed-test reservation |
+
+## Release format
+
+The Release lives on tag `v1.0-freeze` and is titled `v1.0-freeze-artifacts`. It has exactly
+two assets, both produced by
+[`package_artifacts.sh`](../infra-eval/deploy/package_artifacts.sh):
+
+- `artifacts.tar.gz`: gzip tar with members relative to the artifacts root (`models/`,
+  `policy/`, `reports/`, optional `configs/`, and `MANIFEST.sha256`).
+- `MANIFEST.sha256`: the same root manifest as a standalone file, lines `<sha256>  <relpath>`.
+
+[`fetch_artifacts.sh`](../infra-eval/deploy/fetch_artifacts.sh) downloads both assets from that
+tag and verifies them with [`verify_artifacts.py`](../infra-eval/deploy/verify_artifacts.py)
+`--layout --strict`. Weights, logits and reports never enter git history (see
+[AGENTS.md](../AGENTS.md)).
+
+Required layout (checked by `verify_artifacts.py --layout`):
+
+```text
+artifacts/
+  MANIFEST.sha256
+  models/baseline/active_model.json
+  models/baseline/onnx/model_fp32.onnx
+  models/tuned/active_model.json
+  models/tuned/onnx/model_fp32.onnx
+  policy/routing_policy.baseline.json
+  policy/routing_policy.tuned.json
+  reports/...            # eval_summary.json, validation_logits.json, ablation_table.json, ...
+```
+
+Tokenizer and config files sit next to each ONNX file as written by the production export
+(`python -m ml.src.export_cli --production ...`, see [RUNBOOK.md](RUNBOOK.md) section 2).
+`selected_runtime` is `onnx_fp32` for both models (issue #6 maintainer decision).
+
+## Step 1: ML owner exports and packages
+
+Run from the repository root in Git Bash (Windows) or a Linux/macOS shell, on the commit the
+export was produced from.
+
+```sh
+# 1. Production export into ./artifacts (see RUNBOOK section 2 for the full flag list)
+python -m ml.src.export_cli --production --out-dir artifacts ...
+
+# 2. Verify manifest, layout and completeness (no LFS pointers, no stray files)
+python infra-eval/deploy/verify_artifacts.py --root artifacts --layout --strict
+
+# 3. Build the two release assets into gitignored tmp/release/
+bash infra-eval/deploy/package_artifacts.sh --out tmp/release
+
+# 4. Record the asset hashes for the handoff
+sha256sum tmp/release/artifacts.tar.gz tmp/release/MANIFEST.sha256
+```
+
+Step 5 depends on repository access:
+
+- **With write access:** create a draft Release, which publishes nothing and creates no tag.
+
+  ```sh
+  gh release create v1.0-freeze tmp/release/artifacts.tar.gz tmp/release/MANIFEST.sha256 \
+    --repo ivory-26/intent4shell --draft --title v1.0-freeze-artifacts \
+    --notes "Artifacts for v1.0-freeze. Handoff values in issue #25."
+  ```
+
+  Do not pass `--target` and do not publish the draft. The release captain creates the
+  annotated tag first, because publishing a draft whose tag does not exist makes GitHub create
+  a lightweight tag on the default branch.
+- **Without write access:** share the two files with the release captain through a channel the
+  team agrees on, plus the hashes from step 4.
+
+## Step 2: ML owner hands off
+
+Post these values on issue #25 (from issue #25's freeze coordination note):
+
+- final `main` commit sha the export corresponds to;
+- sha256 of `models/baseline/active_model.json` and `models/tuned/active_model.json`;
+- sha256 of both policy files (expected unchanged: baseline `08213d8d...`, tuned `d55a3fec...`);
+- sha256 of `MANIFEST.sha256` and of `artifacts.tar.gz`;
+- split manifest hash;
+- `test_eval_count == 0` (the sealed test split has not been read).
+
+## Step 3: Release captain tags and publishes
+
+Preconditions: the #20, #21, #22, #24 and ML lane PRs are merged, CI is green on the `main`
+commit, `git status` is clean, and the handoff values match the assets.
+
+```sh
+git fetch origin main --tags
+SHA="$(git rev-parse origin/main)"
+# Verify the assets locally before tagging
+mkdir -p tmp/release-check && tar -xzf tmp/release/artifacts.tar.gz -C tmp/release-check
+cmp tmp/release-check/MANIFEST.sha256 tmp/release/MANIFEST.sha256
+python infra-eval/deploy/verify_artifacts.py --root tmp/release-check --layout --strict
+
+git tag -a v1.0-freeze "$SHA" -m "v1.0-freeze: frozen model, policy and code (issue #25)"
+git push origin refs/tags/v1.0-freeze
+
+# Draft already uploaded by the ML owner:
+gh release edit v1.0-freeze --repo ivory-26/intent4shell --draft=false --title v1.0-freeze-artifacts
+# Or, if no draft exists yet:
+gh release create v1.0-freeze tmp/release/artifacts.tar.gz tmp/release/MANIFEST.sha256 \
+  --repo ivory-26/intent4shell --verify-tag --title v1.0-freeze-artifacts \
+  --notes "Frozen artifacts for commit $SHA (issue #25)."
+```
+
+The tag push, Release publication, Modal production deploy, Vercel production deploy and the
+single official test-split pass each need explicit approval from the release captain. None of
+them is run by tooling without that approval.
+
+## Step 4: Verify after publishing
+
+```sh
+git ls-remote origin refs/tags/v1.0-freeze 'refs/tags/v1.0-freeze^{}'   # two lines = annotated
+infra-eval/deploy/fetch_artifacts.sh --dest tmp/release-fetch   # fresh download, sha256 verified
+```
+
+Record the commit sha, tag, Release URL and both asset hashes in the release record of
+[SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md). After the tag: no model or policy changes.
