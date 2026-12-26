@@ -126,9 +126,16 @@ export function synthesizeRationale(
   const tierLabel = `${riskTier.charAt(0)}${riskTier.slice(1).toLowerCase()}-risk`;
 
   if (action === "AUTO_ROUTE") {
-    const pFloor =
-      tierCfg != null ? ` (above ${(tierCfg.auto_min_p1 * 100).toFixed(0)}% floor)` : "";
-    return `Passed scope, queue-conflict, and ${tierLabel} checks at ${(signals.p1 * 100).toFixed(1)}% confidence${pFloor} for ${primaryQueue}.`;
+    // Only cite the policy floor when loaded thresholds match this verdict;
+    // prevents contradicting AUTO_ROUTE if policy state lags a backend restart/overlay.
+    const floorVal = tierCfg?.auto_min_p1;
+    const floorNote =
+      floorVal != null && signals.p1 >= floorVal
+        ? ` (meets ${(floorVal * 100).toFixed(0)}% floor)`
+        : floorVal != null
+          ? ` (policy sync pending; response policy ${result.policy_version})`
+          : "";
+    return `Passed scope, queue-conflict, and ${tierLabel} checks at ${(signals.p1 * 100).toFixed(1)}% confidence${floorNote} for ${primaryQueue}.`;
   }
 
   if (action === "AGENT_ASSIST") {

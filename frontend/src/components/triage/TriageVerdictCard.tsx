@@ -180,7 +180,10 @@ export function TriageVerdictCard({
         </div>
 
         {feedbackStats ? (
-          <span className="font-mono-code text-[11px] tabular-nums text-[var(--ink-muted)]">
+          <span
+            title="Session-wide saved feedback totals across all turns"
+            className="font-mono-code text-[11px] tabular-nums text-[var(--ink-muted)]"
+          >
             {`${feedbackStats.confirms} confirm · ${feedbackStats.overrides} override`}
           </span>
         ) : null}
