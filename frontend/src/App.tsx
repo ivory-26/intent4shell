@@ -1,32 +1,29 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import * as m from "motion/react-m";
 import { ArrowRight, Moon, Sun } from "lucide-react";
+import { ConsoleShell, type ConsoleTabDef } from "@/components/ConsoleShell";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Header } from "@/components/Header";
-import { OfflineBanner } from "@/components/States";
 import { LandingView } from "@/components/landing/LandingView";
-import { BatchWorkspace } from "@/components/batch/BatchWorkspace";
-import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { getApiMode, getHealthz } from "@/lib/api";
+import { TriageSessionProvider } from "@/lib/triageSessionContext";
 import { applyTheme, readInitialTheme, type ThemeMode } from "@/lib/theme";
 import type { HealthzResponse } from "@/lib/types";
 
-const EvidenceWorkspace = lazy(() =>
-  import("@/components/evidence/EvidenceWorkspace").then((mod) => ({
-    default: mod.EvidenceWorkspace,
-  })),
-);
+export type TabId = "overview" | "chat" | "triage" | "batch" | "evidence";
 
-export type TabId = "overview" | "triage" | "batch" | "evidence";
-
-const TABS: { id: Exclude<TabId, "overview">; label: string; issueRef: string; description: string }[] = [
+const TABS: ConsoleTabDef[] = [
+  {
+    id: "chat",
+    label: "Chat",
+    issueRef: "Chat",
+    description: "Standalone customer-facing banking support chat.",
+  },
   {
     id: "triage",
     label: "Triage",
     issueRef: "Issue #16",
     description:
-      "Single-message routing view with verdict strip, Top-3 probabilities, signal chips, reason codes, baseline toggle, and Confirm/Override feedback.",
+      "Single-message routing inspector with verdict strip, signal rails, baseline toggle, and Confirm/Override feedback.",
   },
   {
     id: "batch",
@@ -47,6 +44,7 @@ const TABS: { id: Exclude<TabId, "overview">; label: string; issueRef: string; d
 function parseHashTab(hash: string): TabId | null {
   const normalized = hash.replace(/^#\/?/, "").toLowerCase();
   if (normalized === "" || normalized === "overview") return "overview";
+  if (normalized === "chat") return "chat";
   if (normalized === "triage") return "triage";
   if (normalized === "batch") return "batch";
   if (normalized === "evidence") return "evidence";
@@ -59,9 +57,7 @@ export function App() {
     () => parseHashTab(window.location.hash) ?? "overview",
   );
   const [health, setHealth] = useState<HealthzResponse | null>(null);
-  const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">(
-    "loading",
-  );
+  const [healthStatus, setHealthStatus] = useState<"loading" | "ok" | "offline">("loading");
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const reducedMotion = Boolean(useReducedMotion());
 
@@ -104,20 +100,12 @@ export function App() {
     window.location.hash = `#${tabId}`;
   };
 
-  const handleTabKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let targetIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      targetIndex = (index + 1) % TABS.length;
-    } else if (event.key === "ArrowLeft") {
-      targetIndex = (index - 1 + TABS.length) % TABS.length;
-    } else if (event.key === "Home") {
-      targetIndex = 0;
-    } else if (event.key === "End") {
-      targetIndex = TABS.length - 1;
-    }
+    if (event.key === "ArrowRight") targetIndex = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") targetIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") targetIndex = 0;
+    else if (event.key === "End") targetIndex = TABS.length - 1;
     if (targetIndex === null) return;
     event.preventDefault();
     const targetTab = TABS[targetIndex];
@@ -126,9 +114,8 @@ export function App() {
   };
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
-  const isLanding = activeTab === "overview";
 
-  if (isLanding) {
+  if (activeTab === "overview") {
     return (
       <div className="flex min-h-svh w-full flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
         <a href="#main-content" className="skip-link">
@@ -145,10 +132,7 @@ export function App() {
                     reducedMotion ||
                     (typeof window !== "undefined" &&
                       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-                  window.scrollTo({
-                    top: 0,
-                    behavior: prefersReduced ? "auto" : "smooth",
-                  });
+                  window.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" });
                 }}
                 className="min-h-[44px] cursor-pointer font-mono-code text-xs font-semibold tracking-tight text-[var(--ink-primary)] hover:opacity-80 sm:text-sm"
               >
@@ -172,10 +156,10 @@ export function App() {
 
             <div className="inline-flex items-stretch gap-0">
               <a
-                href="#triage"
+                href="#chat"
                 onClick={(event) => {
                   event.preventDefault();
-                  selectTab("triage");
+                  selectTab("chat");
                 }}
                 className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-none border border-[var(--ink-primary)] bg-transparent px-3 text-sm font-medium text-[var(--ink-primary)] transition-colors motion-reduce:transition-none hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-[var(--ink-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] sm:px-4"
               >
@@ -186,9 +170,7 @@ export function App() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label={
-                  theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-                }
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
                 aria-pressed={theme === "dark"}
                 className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-none border border-l-0 border-[var(--ink-primary)] bg-transparent text-[var(--ink-primary)] transition-colors motion-reduce:transition-none hover:bg-[var(--ink-primary)] hover:text-[var(--bg-canvas)] outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-[var(--ink-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]"
               >
@@ -225,151 +207,21 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      <a href="#main-content" className="skip-link">
-        Skip to main content
-      </a>
-
-      <Header
+    <TriageSessionProvider activeTab={activeTab}>
+      <ConsoleShell
+        tabs={TABS}
         apiMode={apiMode}
+        activeTab={activeTab}
+        currentTab={currentTab}
         health={health}
         healthStatus={healthStatus}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onNavigateHome={() => selectTab("overview")}
+        onSelectTab={selectTab}
+        onTabKeyDown={handleTabKeyDown}
+        onRetryHealth={() => void checkHealth()}
       />
-
-      {healthStatus === "offline" ? (
-        <OfflineBanner
-          message={
-            apiMode === "mock"
-              ? "Mock contract files are missing from public/contracts/ (run npm run sync:contracts)."
-              : "Backend API is unreachable. Verify the server URL and CORS settings."
-          }
-          onRetry={() => void checkHealth()}
-        />
-      ) : null}
-
-      <nav
-        aria-label="Primary views"
-        className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]"
-      >
-        <div
-          role="tablist"
-          aria-label="Console tabs"
-          className="mx-auto flex max-w-[1360px] items-stretch overflow-x-auto px-4 sm:px-6"
-        >
-          {TABS.map((tab, index) => {
-            const isActive = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                id={`tab-${tab.id}`}
-                tabIndex={isActive ? 0 : -1}
-                aria-selected={isActive}
-                aria-controls={`panel-${tab.id}`}
-                onClick={() => selectTab(tab.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-                className={[
-                  "relative min-h-[44px] px-4 text-sm font-medium cursor-pointer whitespace-nowrap",
-                  isActive
-                    ? "text-[var(--ink-primary)]"
-                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
-                ].join(" ")}
-              >
-                {tab.label}
-                {isActive ? (
-                  <m.span
-                    layoutId="console-tab-rule"
-                    aria-hidden="true"
-                    transition={{
-                      type: "spring",
-                      stiffness: 480,
-                      damping: 38,
-                      mass: 0.8,
-                    }}
-                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--ink-primary)]"
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      <div aria-live="polite" className="sr-only">
-        {`Active view: ${currentTab.label}`}
-      </div>
-
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6"
-      >
-        <ErrorBoundary key={currentTab.id} scope={currentTab.label}>
-          <section
-            role="tabpanel"
-            id={`panel-${currentTab.id}`}
-            aria-labelledby={`tab-${currentTab.id}`}
-            className="flex flex-col gap-4"
-          >
-            {activeTab === "triage" ? (
-              <TriageWorkspace />
-            ) : activeTab === "batch" ? (
-              <BatchWorkspace />
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-xs text-[var(--ink-secondary)]">
-                    Loading Evidence &amp; Scale…
-                  </div>
-                }
-              >
-                <EvidenceWorkspace />
-              </Suspense>
-            )}
-          </section>
-        </ErrorBoundary>
-      </main>
-
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs text-[var(--ink-muted)] sm:px-6">
-          <span>Demo only — do not paste real personal data.</span>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              {apiMode === "mock"
-                ? "Mock (Illustrative)"
-                : healthStatus === "ok" && health?.status === "degraded"
-                  ? "API degraded"
-                  : healthStatus === "ok"
-                    ? `API ${health?.status ?? "ok"}`
-                    : healthStatus === "offline"
-                      ? "API unavailable"
-                      : "Checking API"}
-            </span>
-            <dl className="flex items-center gap-3">
-              <div className="flex items-center gap-1">
-                <dt>Commit</dt>
-                <dd className="font-mono-code text-[var(--ink-secondary)]">
-                  {health?.commit_sha ? health.commit_sha.slice(0, 10) : "—"}
-                </dd>
-              </div>
-              <div className="flex items-center gap-1">
-                <dt>Artifact</dt>
-                <dd className="font-mono-code text-[var(--ink-secondary)]">
-                  {health?.artifact_sha256 ? health.artifact_sha256.slice(0, 10) : "—"}
-                </dd>
-              </div>
-            </dl>
-            <span className="font-mono-code">
-              {`mode=${apiMode} · contract=${health?.contract_version ?? "—"}`}
-            </span>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </TriageSessionProvider>
   );
 }
 
