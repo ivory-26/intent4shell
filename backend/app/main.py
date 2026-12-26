@@ -862,7 +862,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     lookup_ms = max(0.0, (time.perf_counter() - t_lookup) * 1000.0)
                     base_data = dict(cached_payload["baseline"])
                     base_data["request_id"] = baseline_rid
-                    base_data["latency_ms"] = 0.0
+                    base_data["latency_ms"] = lookup_ms
                     tuned_data = dict(cached_payload["tuned"])
                     tuned_data["request_id"] = tuned_rid
                     tuned_data["latency_ms"] = lookup_ms
@@ -1167,6 +1167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Authorization",
             "X-API-Key",
             "X-Admin-Token",
+            "Cache-Control",
         ],
         expose_headers=["X-Request-ID", "Retry-After", "X-Cache"],
     )

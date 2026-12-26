@@ -193,10 +193,15 @@ class ResponseCache:
         with self._lock:
             if expected_epoch is not None and self._epoch != expected_epoch:
                 return 0
-            # Opportunistically drop expired head/matching entries before LRU eviction.
-            expired_keys = [k for k, v in self._entries.items() if now >= v.expires_at]
-            for ek in expired_keys:
-                del self._entries[ek]
+            # Bounded cleanup from the oldest end so set() stays O(1) even at max_entries=100k.
+            checked = 0
+            while self._entries and checked < 8:
+                oldest_key, oldest_entry = next(iter(self._entries.items()))
+                if now >= oldest_entry.expires_at:
+                    del self._entries[oldest_key]
+                    checked += 1
+                else:
+                    break
             if key in self._entries:
                 del self._entries[key]
             self._entries[key] = _CacheEntry(payload=stored, expires_at=expires_at)

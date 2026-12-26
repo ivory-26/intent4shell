@@ -117,6 +117,8 @@ def test_route_cache_hit_miss_fresh_ids_feedback_and_isolation(
         body2 = RouteResponse.model_validate(r2.json())
         assert len(calls) == 1
         assert body2.request_id != body1.request_id
+        assert body2.latency_ms != body1.latency_ms
+        assert body2.latency_ms >= 0.0
         assert r2.headers["x-request-id"] == body2.request_id
         assert body2.predicted_intent == body1.predicted_intent
         assert body2.action == body1.action
@@ -189,6 +191,18 @@ def test_route_cache_hit_miss_fresh_ids_feedback_and_isolation(
         assert r_bad.status_code == 422
         assert "x-cache" not in r_bad.headers
 
+        # CORS preflight allows Cache-Control so browsers can send no-store cross-origin.
+        r_preflight = client.options(
+            "/v1/route",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, Cache-Control",
+            },
+        )
+        assert r_preflight.status_code == 200
+        assert "cache-control" in r_preflight.headers.get("access-control-allow-headers", "").lower()
+
         # Metrics track hit/miss/bypass with low-cardinality labels and no raw text.
         metrics_body = client.get("/metrics").text
         assert 'intentfit_response_cache_requests_total{endpoint="route",result="hit"}' in metrics_body
@@ -232,6 +246,10 @@ def test_compare_cache_hit_policy_invalidation_and_tuned_only_feedback(
         assert calls == 2
         assert c2.tuned.request_id != c1.tuned.request_id
         assert c2.baseline.request_id != c1.baseline.request_id
+        assert c2.tuned.latency_ms != c1.tuned.latency_ms
+        assert c2.baseline.latency_ms != c1.baseline.latency_ms
+        assert c2.baseline.latency_ms == c2.tuned.latency_ms
+        assert c2.baseline.latency_ms >= 0.0
         assert c2.delta_flags == c1.delta_flags
 
         # Feedback works on tuned hit request_id, not baseline.
@@ -277,7 +295,6 @@ def test_compare_cache_hit_policy_invalidation_and_tuned_only_feedback(
 
 
 def test_response_cache_lru_ttl_and_privacy_hygiene(
-    caplog: pytest.LogCaptureFixture,
     stub_settings: Settings,
 ) -> None:
     now = [100.0]
@@ -358,12 +375,27 @@ def test_response_cache_lru_ttl_and_privacy_hygiene(
     assert "response_cache_secret" not in logged
 
     # App-level eviction counter increments when LRU bound is hit.
+    # Attach a handler directly because intentfit.backend sets propagate=False.
     evict_cfg = _cache_settings(stub_settings, response_cache_max_entries=1)
-    with TestClient(create_app(evict_cfg)) as client:
-        with caplog.at_level(logging.INFO, logger="intentfit.backend"):
+    captured_logs: list[str] = []
+
+    class _ListHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            captured_logs.append(formatter.format(record))
+
+    handler = _ListHandler()
+    backend_logger = logging.getLogger("intentfit.backend")
+    backend_logger.addHandler(handler)
+    try:
+        with TestClient(create_app(evict_cfg)) as client:
             client.post("/v1/route", json={"text": "PRIVATE_FIRST_TEXT", "model": "tuned"})
             client.post("/v1/route", json={"text": "PRIVATE_SECOND_TEXT", "model": "tuned"})
-        metrics_body = client.get("/metrics").text
-        assert "intentfit_response_cache_evictions_total 1.0" in metrics_body
-        assert "PRIVATE_FIRST_TEXT" not in caplog.text
-        assert "PRIVATE_SECOND_TEXT" not in caplog.text
+            metrics_body = client.get("/metrics").text
+    finally:
+        backend_logger.removeHandler(handler)
+
+    assert "intentfit_response_cache_evictions_total 1.0" in metrics_body
+    assert len(captured_logs) > 0
+    combined_logs = "\n".join(captured_logs)
+    assert "PRIVATE_FIRST_TEXT" not in combined_logs
+    assert "PRIVATE_SECOND_TEXT" not in combined_logs
