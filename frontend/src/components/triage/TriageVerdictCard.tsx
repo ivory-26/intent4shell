@@ -85,9 +85,8 @@ export function TriageVerdictCard({
   const meta = VERDICT_META[routeResult.action];
   const VerdictIcon = meta.Icon;
   const submitting = feedback.status === "submitting";
-  // Both frozen tuned and baseline policies are temperature-calibrated; label accurately.
-  const modelTag =
-    routeResult.model === "tuned" ? "Tuned · Calibrated" : "Baseline · Temp-Calibrated";
+  // Match frozen docs/CONTRACTS.md §1 and GatePrecedenceStepper/TechnicalAuditCollapsible.
+  const modelTag = routeResult.model === "tuned" ? "Tuned · Calibrated" : "Rung 0 · Raw";
 
   const handleSubmitOverride = (e: React.FormEvent) => {
     e.preventDefault();

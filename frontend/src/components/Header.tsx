@@ -10,8 +10,6 @@ export interface HeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onNavigateHome?: () => void;
-  /** Suppress the operator mock-mode ribbon on customer-facing views (e.g. `#chat`). */
-  hideMockBanner?: boolean;
 }
 
 export function Header({
@@ -19,13 +17,12 @@ export function Header({
   theme,
   onToggleTheme,
   onNavigateHome,
-  hideMockBanner = false,
 }: HeaderProps) {
   const isMock = apiMode === "mock";
 
   return (
     <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-      {!hideMockBanner && import.meta.env.VITE_API_MODE !== "live" && isMock ? (
+      {import.meta.env.VITE_API_MODE !== "live" && isMock ? (
         <div
           role="status"
           className="flex items-center justify-center gap-2 border-b border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] px-4 py-1.5 text-xs font-medium text-[var(--verdict-assist-fg)]"

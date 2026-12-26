@@ -207,6 +207,13 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
     [updateTurn],
   );
 
+  const cancelSendingExcept = (keepId?: string) => (prev: ChatTurn[]) =>
+    prev.map((t) =>
+      t.id !== keepId && t.status === "sending"
+        ? { ...t, status: "error" as const, errorMessage: "Cancelled when a newer message was sent." }
+        : t,
+    );
+
   const sendCustomerMessage = useCallback(
     (rawMessage: string) => {
       const trimmed = rawMessage.trim();
@@ -221,52 +228,51 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       compareAbortRef.current?.abort();
       setCompareLoadingId(null);
       setDraftText("");
-      setTurns((prev) => [
-        ...prev.map((t) =>
-          t.status === "sending"
-            ? { ...t, status: "error" as const, errorMessage: "Cancelled when a newer message was sent." }
-            : t,
-        ),
-        pendingTurn,
-      ]);
-      // Always point Triage at the newest turn so switching tabs auto-inspects latest.
+      setTurns((prev) => [...cancelSendingExcept()(prev), pendingTurn]);
       setSelectedTurnId(id);
       void executeTurnRequest(id, trimmed, runMode);
     },
     [executeTurnRequest, runMode],
   );
 
+  // Cancel any other in-flight turn before retrying so isSending never stays stuck true.
   const retryTurn = (turnId: string) => {
     const target = turns.find((t) => t.id === turnId);
     if (!target) return;
+    compareAbortRef.current?.abort();
+    setCompareLoadingId(null);
     setSelectedTurnId(turnId);
-    updateTurn(turnId, (t) => ({ ...t, status: "sending", errorMessage: null }));
+    setTurns((prev) =>
+      cancelSendingExcept(turnId)(prev).map((t) =>
+        t.id === turnId ? { ...t, status: "sending" as const, errorMessage: null } : t,
+      ),
+    );
     void executeTurnRequest(turnId, target.customerText, runMode);
   };
 
-  const changeMode = (nextMode: RunMode) => {
-    setRunMode(nextMode);
-    if (nextMode === "compare" && selectedTurn?.status === "ready" && !selectedTurn.compareResult) {
+  // Auto-fetch baseline comparison when selected turn is ready (handles toggle-while-sending).
+  useEffect(() => {
+    if (
+      runMode === "compare" && selectedTurn?.status === "ready" &&
+      !selectedTurn.compareResult && !selectedTurn.compareError &&
+      compareLoadingId !== selectedTurn.id
+    ) {
       void fetchCompareForTurn(selectedTurn);
     }
-  };
+  }, [runMode, selectedTurn, compareLoadingId, fetchCompareForTurn]);
 
+  const changeMode = (nextMode: RunMode) => setRunMode(nextMode);
+  const selectTurn = (turnId: string) => setSelectedTurnId(turnId);
   const retryCompare = (turnId: string) => {
     const target = turns.find((t) => t.id === turnId);
     if (target) void fetchCompareForTurn(target);
   };
 
-  const selectTurn = (turnId: string) => {
-    setSelectedTurnId(turnId);
-    const target = turns.find((t) => t.id === turnId);
-    if (runMode === "compare" && target?.status === "ready" && !target.compareResult) {
-      void fetchCompareForTurn(target);
-    }
-  };
-
   const resetChat = () => {
     routeAbortRef.current?.abort();
     compareAbortRef.current?.abort();
+    // Reset monotonic turn counter so the next conversation restarts cleanly at Turn #1.
+    turnSeqRef.current = 0;
     setCompareLoadingId(null);
     setTurns([]);
     setSelectedTurnId(null);

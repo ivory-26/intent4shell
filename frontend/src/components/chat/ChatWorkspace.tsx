@@ -8,8 +8,9 @@ import { useTriageSession } from "@/lib/triageSessionContext";
 const MAX_TEXT_LEN = 2000;
 
 /**
- * Full-height, unobstructed customer-facing Banking Support chat (`#chat`).
- * Contains zero mock banners, sample prompt cards, demo notices, or ML terminology.
+ * Full-height customer-facing Banking Support chat (`#chat`).
+ * Keeps sample prompt cards and ML terminology out of `#chat` while retaining
+ * the mandatory privacy notice under the free-text composer.
  */
 export function ChatWorkspace() {
   const session = useTriageSession();
@@ -41,7 +42,7 @@ export function ChatWorkspace() {
   return (
     <section
       aria-label="Banking support chat"
-      className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:h-[calc(100vh-146px)] lg:max-h-[calc(100vh-146px)] lg:min-h-[480px]"
+      className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:h-[calc(100vh-176px)] lg:max-h-[calc(100vh-176px)] lg:min-h-[460px]"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -166,10 +167,10 @@ export function ChatWorkspace() {
           rows={3}
           className="min-h-[80px] w-full resize-y rounded-[2px] border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[var(--ink-muted)]">
-            Press Cmd/Ctrl+Enter to send
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-[var(--ink-muted)]">
+            Demo only — do not paste real personal data.
+          </p>
           <EditorialButton
             type="submit"
             disabled={!session.draftText.trim()}

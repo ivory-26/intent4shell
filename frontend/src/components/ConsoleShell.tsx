@@ -71,7 +71,6 @@ export function ConsoleShell({
         theme={theme}
         onToggleTheme={onToggleTheme}
         onNavigateHome={() => onSelectTab("overview")}
-        hideMockBanner={isChat}
       />
 
       {healthStatus === "offline" ? (

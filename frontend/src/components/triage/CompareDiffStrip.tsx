@@ -34,8 +34,8 @@ function divergedStripe(action: RoutingAction): string {
 /**
  * Symmetric Compare Baseline diff featuring:
  * - Divergence / Safety Catch banner
- * - Locked-height 2-column comparison (Tuned vs. Rung 0 temp-calibrated baseline)
- * - Dual-Marker Shared Confidence Rail (hollow diamond = Baseline, solid square = Tuned)
+ * - Locked-height 2-column comparison (Tuned vs. Rung 0 raw softmax)
+ * - Dual-Marker Shared Confidence Rail (hollow diamond = Rung 0, solid square = Tuned)
  */
 export function CompareDiffStrip({
   compare,
@@ -52,13 +52,13 @@ export function CompareDiffStrip({
   const isSafetyCatch =
     baseline.action === "AUTO_ROUTE" && tuned.action !== "AUTO_ROUTE";
 
-  // Both frozen policies are temperature-calibrated; avoid labeling baseline as uncalibrated.
+  // Match frozen docs/CONTRACTS.md §1 and docs/EVALUATION.md baseline terminology.
   const bannerTitle = isSafetyCatch
     ? tuned.signals.oos_flagged
-      ? "Safety Catch: Tuned IntentFit held a baseline Auto-Route via Gate 1 (OOD)."
+      ? "Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1 (OOD)."
       : tuned.signals.cross_queue_conflict
-        ? "Safety Catch: Tuned IntentFit held a baseline Auto-Route via Gate 2 (Queue Conflict)."
-        : "Safety Catch: Tuned IntentFit held a baseline Auto-Route at Gate 3 (Tier Floor)."
+        ? "Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 2 (Queue Conflict)."
+        : "Safety Catch: Calibrated IntentFit held an uncalibrated Auto-Route at Gate 3 (Tier Floor)."
     : actionChanged
       ? `Decision Shift: ${verdictLabel(baseline.action)} -> ${verdictLabel(tuned.action)}`
       : "Verdicts Match · Calibration Shift";
@@ -118,10 +118,10 @@ export function CompareDiffStrip({
             }}
           />
 
-          {/* Hollow diamond: Baseline fine-tune (Rung 0, temp-calibrated) */}
+          {/* Hollow diamond: Vanilla fine-tune (Rung 0) */}
           <div
             aria-hidden="true"
-            title={`Baseline Rung 0 (temp-calibrated): ${(baseline.confidence * 100).toFixed(1)}%`}
+            title={`Rung 0 raw softmax: ${(baseline.confidence * 100).toFixed(1)}%`}
             className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-[var(--ink-primary)] bg-[var(--bg-surface)]"
             style={{ left: `${baseline.confidence * 100}%` }}
           />
@@ -200,14 +200,14 @@ export function CompareDiffStrip({
           </div>
         </div>
 
-        {/* Right: Baseline fine-tune (Rung 0, temp-calibrated) */}
+        {/* Right: Vanilla fine-tune (Rung 0) */}
         <div className="flex flex-col divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="flex min-h-[44px] flex-col justify-center px-3 py-2">
             <span className="text-xs font-semibold text-[var(--ink-primary)]">
-              Baseline (Rung 0, temp-calibrated)
+              Vanilla fine-tune (Rung 0, raw softmax)
             </span>
             <span className="font-mono-code text-[10px] text-[var(--ink-muted)]">
-              temperature-calibrated (Rung 0)
+              raw softmax (uncalibrated)
             </span>
           </div>
           <div

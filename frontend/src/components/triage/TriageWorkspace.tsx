@@ -46,6 +46,7 @@ export function TriageWorkspace({ onGoToChat }: TriageWorkspaceProps) {
         onConfirm={() => void session.confirmSelectedTurn()}
         onOverride={(intent, note) => void session.overrideSelectedTurn(intent, note)}
         onGoToChat={onGoToChat}
+        onRunPreset={(text) => session.sendCustomerMessage(text)}
       />
 
       {session.toast ? (

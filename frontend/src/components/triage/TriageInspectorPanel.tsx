@@ -7,6 +7,7 @@ import { GatePrecedenceStepper } from "@/components/console/GatePrecedenceSteppe
 import { SegmentedSwitch } from "@/components/console/SegmentedSwitch";
 import { TechnicalAuditCollapsible } from "@/components/console/TechnicalAuditCollapsible";
 import { CompareDiffStrip } from "@/components/triage/CompareDiffStrip";
+import { GuidedScenariosStrip } from "@/components/triage/GuidedScenariosStrip";
 import { TriageVerdictCard } from "@/components/triage/TriageVerdictCard";
 import { formatTurnTimestamp } from "@/components/triage/triageChatReplies";
 import type { TriageInspectorPanelProps } from "@/components/triage/triageChat.types";
@@ -57,6 +58,7 @@ export function TriageInspectorPanel({
   onConfirm,
   onOverride,
   onGoToChat,
+  onRunPreset,
 }: TriageInspectorPanelProps) {
   const activeRoute = selectedTurn?.tunedResult ?? null;
   const activeCompare = selectedTurn?.compareResult ?? null;
@@ -84,7 +86,7 @@ export function TriageInspectorPanel({
           <span className="font-mono-code text-[10px] text-[var(--ink-muted)]">
             {runMode === "tuned"
               ? "Tuned (calibrated, T fit on OOF)"
-              : "Tuned (calibrated, T fit on OOF) vs. Baseline (Rung 0, temp-calibrated)"}
+              : "Tuned (calibrated, T fit on OOF) vs. Vanilla fine-tune (Rung 0, raw softmax)"}
           </span>
         </div>
 
@@ -103,13 +105,19 @@ export function TriageInspectorPanel({
               {
                 value: "compare",
                 label: "Compare Baseline",
-                title: "Compare vs Baseline (Rung 0, temp-calibrated)",
-                ariaLabel: "Compare vs Baseline (Rung 0, temp-calibrated)",
+                title: "Compare vs Vanilla fine-tune (Rung 0, raw softmax)",
+                ariaLabel: "Compare vs Vanilla fine-tune (Rung 0, raw softmax)",
               },
             ]}
           />
         </div>
       </header>
+
+      {/* Operator-only 1-click strip for all 5 val-verified Guided Scenarios */}
+      <GuidedScenariosStrip
+        activeText={selectedTurn?.customerText ?? null}
+        onSelectPreset={(preset) => onRunPreset(preset.text)}
+      />
 
       {/* Compact top switcher bar lets operators jump across analyzed customer messages */}
       {turns.length > 0 ? (

@@ -69,4 +69,5 @@ export interface TriageInspectorPanelProps {
   onConfirm: () => void;
   onOverride: (correctedIntent: string, note: string) => void;
   onGoToChat: () => void;
+  onRunPreset: (presetText: string) => void;
 }
