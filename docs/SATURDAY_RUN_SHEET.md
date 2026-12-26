@@ -112,7 +112,7 @@ curl -fsS <modal-url>/healthz
 grep '\.onnx$' artifacts/MANIFEST.sha256
 ```
 
-Expected: HTTP 200 JSON with `status: "ok"`, `runtime_mode` not `stub`, `contract_version: "1.1.0"`, `feedback_storage: "sqlite"`, `commit_sha` equal to `<tag-sha>`, and `artifact_sha256` equal to one of the `.onnx` hashes printed from `artifacts/MANIFEST.sha256`. Retry once if the first call waits on container start.
+Expected: HTTP 200 JSON with `status: "ok"`, `runtime_mode` not `stub`, `contract_version: "1.2.0"`, `feedback_storage: "sqlite"`, `commit_sha` equal to `<tag-sha>`, and `artifact_sha256` equal to one of the `.onnx` hashes printed from `artifacts/MANIFEST.sha256`. Retry once if the first call waits on container start.
 
 - [ ] Done at ____ IST / initials ____
 

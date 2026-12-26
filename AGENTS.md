@@ -33,7 +33,7 @@ split, or baseline score. Full documentation lives in [`docs/`](docs/README.md).
 
 - Directories are owned by lanes (see `docs/ARCHITECTURE.md`):
   `ml/`, `backend/`, `frontend/`, `infra-eval/`, `contracts/`, `docs/`.
-- `contracts/` is frozen at v1.1.0. Changes require team agreement, a
+- `contracts/` is frozen at v1.2.0. Changes require team agreement, a
   `contract_version` bump, updated schemas/mocks, and a `contract-change` PR.
 - Never import Modal (or torch) inside `backend/app/`.
 

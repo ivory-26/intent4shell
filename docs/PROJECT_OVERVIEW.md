@@ -90,7 +90,7 @@ overview:
 | Cloud hosting | Modal (`@modal.asgi_app()`) + Vercel static `dist/` | Local Docker Compose + Nginx is primary live stage |
 | Local demo | Docker Compose + Nginx + FastAPI ONNX + SQLite | Optional Cloudflare Quick Tunnel backup |
 | Observability | Core: `/metrics` + structured logs + Modal metrics | Stretch LGTM+Alloy **skipped** (see ADR-0013) |
-| Contracts & testing | Frozen `contracts/` + schemas + mocks + smoke tests | Contract-first lock v1.1.0; CI 4 jobs |
+| Contracts & testing | Frozen `contracts/` + schemas + mocks + smoke tests | Contract-first lock v1.2.0; CI 4 jobs |
 
 ## 6. Success metrics
 

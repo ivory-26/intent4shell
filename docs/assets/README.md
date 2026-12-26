@@ -20,7 +20,7 @@ re-promote of the tag build at 14:49 IST that user-requested deployment was rest
 captured at 14:09–14:15 IST, before either change; the live frontend since 14:36 IST is
 `main@82b0405` while the Modal API, models, policies and artifacts stay at the tag `f7dcaf9`. The footer of every console screenshot
 shows `mode=live`, `Commit f7dcaf9401` (the `v1.0-freeze` tag commit), `Artifact 5d446a7f2a` (the
-first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.1.0`.
+first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.2.0`.
 All text shown is either an authored demo preset, the authored sample batch, or public BANKING77
 training rows (failure gallery). No personal data.
 

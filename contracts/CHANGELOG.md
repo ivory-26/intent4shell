@@ -13,6 +13,45 @@ pull request.
 Future contract changes go here. Each entry must state the proposed `contract_version` bump
 and the schemas, mocks, and docs updated in the same `contract-change` PR.
 
+## [1.2.0] - 2026-12-26
+
+**Backward-compatible additive addition — deterministic pre-inference guard & provenance headers.**
+
+### Added
+
+- **Pre-inference negation (`422`) on `POST /v1/route` and `POST /v1/compare`**:
+  deterministic offline guard rejects empty/whitespace, control characters, prompt-injection
+  attempts, symbol-only gibberish, and whole-token repeated-character gibberish before model
+  inference. Error envelopes set `details.handling_mode` (`"deterministic_negated"`) and
+  `details.guard_reason` without echoing raw user text.
+- **Provenance response headers** declared in `contracts/openapi.yaml` for `200` and `422`
+  responses on `POST /v1/route` and `POST /v1/compare`:
+  - `X-IntentFit-Handling-Mode` (`"model_routed"` | `"deterministic_negated"`)
+  - `X-IntentFit-Guard-Reason` (exact guard/validation reason, e.g. `none`,
+    `empty_or_whitespace`, `control_characters`, `prompt_injection`, `gibberish_symbols`,
+    `gibberish_repeated`, `limit_exceeded`, `validation_error`)
+- **Explicit batch scoping**: `POST /v1/route/batch` is documented in `contracts/openapi.yaml`,
+  `docs/CONTRACTS.md`, and `docs/ARCHITECTURE.md` as an offline-evaluation endpoint that
+  intentionally bypasses the single-turn pre-inference guard.
+
+### Changed
+
+- **Version bump `1.1.0` → `1.2.0`** across `contract_version` / `schema_version` in
+  `contracts/openapi.yaml`, `contracts/*.json`, `contracts/schemas/*.schema.json`, and
+  `contracts/mocks/*.json` (mock payload shapes are unchanged because all additions are HTTP
+  headers and `422` error `details`).
+- **Contract checks, backend, frontend, ML, and infra-eval** updated to expect `1.2.0`
+  constants and fixtures. `backend/app/schemas.py` retains read compatibility for
+  `1.1.0` and `1.2.0` on `RoutingPolicy` and `ActiveModelManifest` so deployments serving the
+  existing `v1.0-freeze` Release artifacts continue booting without interruption.
+- **Note on `contracts/splits.json`**: `split_manifest_sha256` remains the `v1.1.0`-generated
+  digest (`7b3aaa22...`) because full split IDs and role/fold digests are unchanged and
+  `artifacts/splits.json` is not regenerated in this PR. Regenerate via
+  `ml/src/data_audit.py` when cutting a `v1.2.0` Release asset bundle.
+- **Docs updated**: `contracts/README.md`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`,
+  `docs/API_EXAMPLES.md`, `docs/PROJECT_OVERVIEW.md`, `docs/RUNBOOK.md`,
+  `docs/SATURDAY_RUN_SHEET.md`, `docs/assets/README.md`, `AGENTS.md`, and `Makefile`.
+
 ## [1.1.0] - 2026-12-24
 
 **Backward-compatible additive adjustment — split manifest delivery.**

@@ -21,7 +21,7 @@ per [ROADMAP.md](ROADMAP.md). Contracts and semantics are in [CONTRACTS.md](CONT
 
 | Lane | Owns | Delivers |
 |---|---|---|
-| Release captain / contracts | `contracts/`, root docs, `scripts/`, `.github/` | Contract v1.1.0, CI, integration runbook, freeze tag + Release |
+| Release captain / contracts | `contracts/`, root docs, `scripts/`, `.github/` | Contract v1.2.0, CI, integration runbook, freeze tag + Release |
 | Lane 1 (ML) | `ml/`, `artifacts/` (generated) | Baseline + tuned ONNX, OOF calibration/policy, JSON reports, training evidence |
 | Lane 2 (backend) | `backend/` | FastAPI service, router, batcher, SQLite store, metrics, tests |
 | Lane 3 (frontend) | `frontend/` | Vite/React 3-tab SPA, policy math, screenshots |
@@ -34,7 +34,7 @@ lines and 20 files (agent-agnostic hook in `.githooks/`, see [`AGENTS.md`](../AG
 ## 3. Repository layout (planned)
 
 ```text
-contracts/                 FROZEN v1.1.0: openapi.yaml, label_map.json, queue_map.json,
+contracts/                 FROZEN v1.2.0: openapi.yaml, label_map.json, queue_map.json,
                            splits.json (recipe + expected hashes), routing_policy.json
                            (template), schemas/, mocks/
 ml/                        configs/, src/ (audit, train, oof_soup, calibrate_policy,
