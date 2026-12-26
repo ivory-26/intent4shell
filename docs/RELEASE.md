@@ -149,8 +149,15 @@ The sealed test report (single pass, after the tag) and the measured `k6_summary
 sanity summary cannot exist when the tag is cut. They are added later to the **same** Release
 as an addendum. The tag is not moved and no re-tag happens.
 
-- Assets: `reports-addendum.tar.gz` (members under `reports/`) and `MANIFEST.addendum.sha256`
-  (lines `<sha256>  <relpath>` covering the addendum members only).
+- Each addendum is a pair of assets with its own names, so no asset is ever replaced. Inside each
+  tarball the manifest is named `MANIFEST.addendum.sha256` (lines `<sha256>  <relpath>` covering
+  that addendum's members only, relative to the artifacts root); the standalone copy carries the
+  suffix:
+
+  | Addendum | Assets | Contents | Status |
+  |---|---|---|---|
+  | P3 (deploy evidence) | `reports-addendum-p3.tar.gz`, `MANIFEST.addendum-p3.sha256` | `reports/k6_summary.json`, `reports/modal_sanity_summary.json` | Published (`6c266f9a...`, `a1275d74...`) |
+  | Test (sealed pass) | `reports-addendum-test.tar.gz`, `MANIFEST.addendum-test.sha256` | `reports/eval_summary.json`, probe report | After the Saturday sealed pass |
 - `artifacts.tar.gz` and `MANIFEST.sha256` are never replaced or re-uploaded. Models, tokenizers
   and policies are unchanged.
 - The addendum notes cite the tag commit, the sha256 of the original `MANIFEST.sha256`, and for
@@ -159,8 +166,14 @@ as an addendum. The tag is not moved and no re-tag happens.
   code stays at the tag commit, and `check_live_sha.py` compares against the tag commit.
 
 ```sh
-gh release upload v1.0-freeze tmp/addendum/reports-addendum.tar.gz \
-  tmp/addendum/MANIFEST.addendum.sha256 --repo ivory-26/intent4shell
+# Build: stage/ holds MANIFEST.addendum.sha256 and the reports/ members
+tar -czf tmp/addendum/reports-addendum-<name>.tar.gz --owner=0 --group=0 --numeric-owner \
+  -C tmp/addendum/stage MANIFEST.addendum.sha256 reports/...
+cp tmp/addendum/stage/MANIFEST.addendum.sha256 tmp/addendum/MANIFEST.addendum-<name>.sha256
+# Publish (new asset names only; never --clobber)
+gh release upload v1.0-freeze tmp/addendum/reports-addendum-<name>.tar.gz \
+  tmp/addendum/MANIFEST.addendum-<name>.sha256 --repo ivory-26/intent4shell
+# Verify: download, extract, `sha256sum -c MANIFEST.addendum.sha256`
 ```
 
 The single sealed-test pass is claimed through [SEALED_TEST_RESERVATION.md](SEALED_TEST_RESERVATION.md).

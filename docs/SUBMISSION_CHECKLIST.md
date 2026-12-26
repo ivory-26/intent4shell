@@ -40,6 +40,8 @@ Record the observed values; leave every cell `____` until then.
 | Release URL (title `v1.0-freeze-artifacts`) | ____ | ____ | ____ |
 | `artifacts.tar.gz` sha256 | ____ | ____ | ____ |
 | `MANIFEST.sha256` sha256 | ____ | ____ | ____ |
+| P3 addendum (`reports-addendum-p3.tar.gz`) sha256 | ____ | ____ | ____ |
+| Test addendum (`reports-addendum-test.tar.gz`) sha256 | ____ | ____ | ____ |
 | `active_model.json` sha256, baseline (runtime `onnx_fp32`) | ____ | ____ | ____ |
 | `active_model.json` sha256, tuned (runtime `onnx_fp32`) | ____ | ____ | ____ |
 | Policy sha256, baseline (`routing_policy.baseline.json`) | ____ | ____ | ____ |
