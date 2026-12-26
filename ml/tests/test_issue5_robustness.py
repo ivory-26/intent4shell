@@ -117,7 +117,7 @@ def test_error_taxonomy_schema_precedence_and_no_raw_text() -> None:
         max_token_length=128,
         provenance="illustrative",
     )
-    assert doc["contract_version"] == "1.1.0"
+    assert doc["contract_version"] == "1.2.0"
     assert len(doc["records"]) == 6
     assert all(r["text_preview"] is None for r in doc["records"])
     assert "short_underspecified_input" in doc["family_counts"]

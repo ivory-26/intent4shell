@@ -431,7 +431,7 @@ def build_active_model_manifest(
     int8_exists: bool | None = None,
     notes: str = "",
 ) -> dict[str, Any]:
-    """Build and schema-validate active_model.json (v1.1.0), verifying actual file presence."""
+    """Build and schema-validate active_model.json (v1.2.0), verifying actual file presence."""
     if provenance not in ("measured", "projected", "illustrative"):
         raise ValueError(f"Invalid provenance {provenance!r}.")
     if artifact_root is not None:

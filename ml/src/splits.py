@@ -75,10 +75,10 @@ DELIVERY_SPEC: dict[str, Any] = {
     },
 }
 DEFAULT_GENERATED_BY = (
-    "ml/src/data_audit.py (contract v1.1.0; seed=42, stratified_holdout + 5-fold StratifiedKFold)"
+    "ml/src/data_audit.py (contract v1.2.0; seed=42, stratified_holdout + 5-fold StratifiedKFold)"
 )
 DEFAULT_COMPACT_GENERATED_BY = (
-    "ml/src/data_audit.py (contract v1.1.0; expected hashes populated for ADR-0018 "
+    "ml/src/data_audit.py (contract v1.2.0; expected hashes populated for ADR-0018 "
     "deterministic regeneration; complete ID manifest generated at artifacts/splits.json)"
 )
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -588,7 +588,7 @@ def validate_splits_manifest(
 
     if manifest.get("delivery") != DELIVERY_SPEC:
         raise SplitValidationError(
-            "Split manifest delivery block does not match the frozen v1.1.0 contract spec."
+            "Split manifest delivery block does not match the frozen v1.2.0 contract spec."
         )
 
     if enforce_role_policies:

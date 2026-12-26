@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"
 EXPECTED_DATASET_ID = "PolyAI/banking77"
 EXPECTED_DATASET_REVISION = "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
 EXPECTED_MODEL_ID = "distilbert/distilbert-base-uncased"

@@ -1,4 +1,4 @@
-"""Reusable v1.1.0 schema-validated ablation_table.json writer (Issue #6).
+"""Reusable v1.2.0 schema-validated ablation_table.json writer (Issue #6).
 
 Never fabricates scores, never marks individual rung rows 'illustrative', and keeps
 Rung 5 as status='not_run' with null metrics. Supports injected clock for reproducibility.
