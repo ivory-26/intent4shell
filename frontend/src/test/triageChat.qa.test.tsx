@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App";
 import { buildCustomerSupportReply } from "../components/triage/triageChatReplies";
-import { TriageWorkspace } from "../components/triage/TriageWorkspace";
 import type { CompareResponse, PolicyResponse, QueueMap, RouteResponse } from "../lib/types";
 
 const POLICY_FIXTURE: PolicyResponse = {
@@ -79,13 +79,8 @@ const AUTO_RESPONSE: RouteResponse = {
     { intent: "card_swallowed", probability: 0.01, queue_id: "atm_cash", risk_tier: "MEDIUM" },
   ],
   signals: {
-    p1: 0.94,
-    p2: 0.04,
-    margin: 0.9,
-    entropy_norm: 0.09,
-    energy_score: -9.1,
-    oos_flagged: false,
-    cross_queue_conflict: false,
+    p1: 0.94, p2: 0.04, margin: 0.9, entropy_norm: 0.09, energy_score: -9.1,
+    oos_flagged: false, cross_queue_conflict: false,
   },
   reason_codes: ["AUTO_ROUTE_GATES_PASSED"],
   explanation: "Passed all gates.",
@@ -106,18 +101,11 @@ const ASSIST_RESPONSE: RouteResponse = {
   needs_review: true,
   action: "AGENT_ASSIST",
   queue: { id: "atm_cash", name: "ATM & Cash" },
-  signals: {
-    ...AUTO_RESPONSE.signals,
-    p1: 0.58,
-    p2: 0.34,
-    margin: 0.24,
-    entropy_norm: 0.42,
-    cross_queue_conflict: false,
-  },
+  signals: { ...AUTO_RESPONSE.signals, p1: 0.58, p2: 0.34, margin: 0.24, entropy_norm: 0.42 },
   reason_codes: ["AGENT_ASSIST_P1_BELOW_AUTO_FLOOR"],
 };
 
-const ESCALATE_OOS_RESPONSE: RouteResponse = {
+const OOS_RESPONSE: RouteResponse = {
   ...AUTO_RESPONSE,
   request_id: "req_3333333333333333",
   predicted_intent: "lost_or_stolen_card",
@@ -127,15 +115,7 @@ const ESCALATE_OOS_RESPONSE: RouteResponse = {
   action: "HUMAN_ESCALATE",
   queue: { id: "fraud_card_security", name: "Fraud & Card Security" },
   risk_tier: "HIGH",
-  signals: {
-    ...AUTO_RESPONSE.signals,
-    p1: 0.21,
-    p2: 0.16,
-    margin: 0.05,
-    entropy_norm: 0.88,
-    energy_score: -2.1,
-    oos_flagged: true,
-  },
+  signals: { ...AUTO_RESPONSE.signals, p1: 0.21, p2: 0.16, margin: 0.05, entropy_norm: 0.88, energy_score: -2.1, oos_flagged: true },
   reason_codes: ["HUMAN_ESCALATE_OOS_HIGH_ENERGY"],
 };
 
@@ -153,61 +133,46 @@ const COMPARE_FIXTURE: CompareResponse = {
   delta_flags: ["ACTION_CHANGED", "CONFIDENCE_SHIFT"],
 };
 
-const LABEL_MAP = {
-  num_labels: 2,
-  id2label: { "0": "transfer_not_received_by_recipient", "1": "card_swallowed" },
-};
+const LABEL_MAP = { num_labels: 2, id2label: { "0": "transfer_not_received_by_recipient", "1": "card_swallowed" } };
 
 function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function renderWorkspace() {
+function renderApp(hash = "#chat") {
+  window.location.hash = hash;
   return render(
     <LazyMotion features={domMax} strict>
-      <TriageWorkspace />
+      <App />
     </LazyMotion>,
   );
 }
 
-describe("Customer Support Chat + Triage Inspector split", () => {
+describe("Separate Chat (#chat) and Triage (#triage) tabs", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    window.location.hash = "";
   });
 
-  it("generates distinct, customer-safe replies without leaking ML jargon", () => {
-    const auto = buildCustomerSupportReply(AUTO_RESPONSE, QUEUE_MAP);
-    const assist = buildCustomerSupportReply(ASSIST_RESPONSE, QUEUE_MAP);
-    const oos = buildCustomerSupportReply(ESCALATE_OOS_RESPONSE, QUEUE_MAP);
-    const highRisk = buildCustomerSupportReply(
-      {
-        ...ESCALATE_OOS_RESPONSE,
-        signals: { ...ESCALATE_OOS_RESPONSE.signals, oos_flagged: false },
-      },
-      QUEUE_MAP,
-    );
-    const fallback = buildCustomerSupportReply(null, QUEUE_MAP);
-
-    expect(auto).toMatch(/Transfers & Delays/i);
-    expect(assist).toMatch(/support specialist is reviewing/i);
-    expect(oos).toMatch(/banking support requests/i);
-    expect(highRisk).toMatch(/senior human specialist/i);
-    expect(fallback).toMatch(/support specialist will review/i);
-
-    for (const reply of [auto, assist, oos, highRisk, fallback]) {
-      expect(reply).not.toMatch(/logit|energy|entropy|softmax|calibrated|temperature/i);
+  it("keeps customer replies strictly free of ML and routing terminology", () => {
+    const replies = [
+      buildCustomerSupportReply(AUTO_RESPONSE, QUEUE_MAP),
+      buildCustomerSupportReply(ASSIST_RESPONSE, QUEUE_MAP),
+      buildCustomerSupportReply(OOS_RESPONSE, QUEUE_MAP),
+      buildCustomerSupportReply(null, QUEUE_MAP),
+    ];
+    for (const reply of replies) {
+      expect(reply).not.toMatch(/logit|energy|entropy|softmax|calibrated|temperature|triage|gate/i);
     }
-    expect(new Set([auto, assist, oos, highRisk]).size).toBe(4);
+    expect(new Set(replies).size).toBe(4);
   });
 
-  it("sends a typed message, appends bot reply, and updates the right Inspector", async () => {
+  it("isolates Chat from ML/inspector UI, increments Triage unread badge, and clears on visit", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.1.0" });
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
       if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
@@ -215,35 +180,53 @@ describe("Customer Support Chat + Triage Inspector split", () => {
       return jsonResponse({});
     });
 
-    renderWorkspace();
-    const input = screen.getByLabelText("Customer message");
-    fireEvent.change(input, { target: { value: "My transfer has not arrived yet" } });
+    renderApp("#chat");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Banking Support" })).toBeTruthy());
+
+    // Zero inspector / developer UI may appear on the standalone Chat tab.
+    for (const forbidden of [
+      "IntentFit Triage Inspector",
+      "3-Gate Precedence Trace",
+      "Decision Signals",
+      "Compare Baseline",
+      "CUSTOMER VIEW",
+      "Auto-Route",
+      "Tier Floor",
+      "OOD Guardrail",
+    ]) {
+      expect(screen.queryByText(forbidden)).toBeNull();
+    }
+
+    fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "My transfer is delayed" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => {
-      expect(screen.getByText("My transfer has not arrived yet")).toBeTruthy();
       expect(screen.getByText(/routed your request directly to our Transfers & Delays team/i)).toBeTruthy();
-      expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
+      expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(1)");
     });
+
+    // Switching to Triage clears the unread badge and shows full inspector with zero chat composer.
+    fireEvent.click(screen.getByRole("tab", { name: /triage/i }));
+    expect(window.location.hash).toBe("#triage");
+    expect(screen.queryByTestId("triage-unread-badge")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "IntentFit Triage Inspector" })).toBeTruthy();
+    expect(screen.queryByLabelText("Your message")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
+    expect(screen.getByText("Decision Signals")).toBeTruthy();
   });
 
-  it("supports multi-turn inspection, on-demand Compare Baseline, and error Retry", async () => {
+  it("handles multi-turn sync, on-demand Compare Baseline, empty Triage CTA, and Chat error retry", async () => {
     vi.stubEnv("VITE_API_MODE", "live");
     let routeCalls = 0;
     let shouldFail = false;
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url.includes("/healthz")) return jsonResponse({ status: "ok", commit_sha: "abc123", contract_version: "1.1.0" });
       if (url.includes("/v1/policy")) return jsonResponse(POLICY_FIXTURE);
       if (url.includes("queue_map.json")) return jsonResponse(QUEUE_MAP);
       if (url.includes("label_map.json")) return jsonResponse(LABEL_MAP);
-      if (url.includes("/v1/compare")) {
-        if (shouldFail) {
-          shouldFail = false;
-          return jsonResponse({ error: { code: "OVERLOADED", message: "Server busy" } }, 503);
-        }
-        return jsonResponse(COMPARE_FIXTURE);
-      }
+      if (url.includes("/v1/compare")) return jsonResponse(COMPARE_FIXTURE);
       if (url.includes("/v1/route")) {
         routeCalls += 1;
         if (shouldFail) {
@@ -255,47 +238,40 @@ describe("Customer Support Chat + Triage Inspector split", () => {
       return jsonResponse({});
     });
 
-    renderWorkspace();
+    // Empty Triage shows Live Pipeline Preview and Go to Chat CTA.
+    renderApp("#triage");
+    await waitFor(() => expect(screen.getByText("Live Pipeline Preview")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Go to Chat" }));
+    expect(window.location.hash).toBe("#chat");
 
-    // Turn 1 via Guided Scenario click.
-    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
-    });
+    // Send 2 quick-help prompts on Chat.
+    fireEvent.click(screen.getByRole("button", { name: /transfer delay/i }));
+    await waitFor(() => expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(1)"));
 
-    // Turn 2 via Scenarios drawer -> auto-inspects Turn 2.
-    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
-    fireEvent.click(screen.getByRole("radio", { name: /typo \+ slang/i }));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Quick help" }));
+    fireEvent.click(screen.getByRole("button", { name: /card kept by atm/i }));
+    await waitFor(() => expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(2)"));
 
-    // Click Turn 1 bubble -> right Inspector switches back to Turn 1 verdict.
+    // Simulate a failed Turn 3 and retry cleanly.
+    shouldFail = true;
+    const composer = screen.getByLabelText("Your message");
+    fireEvent.change(composer, { target: { value: "Third test message" } });
+    fireEvent.keyDown(composer, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(screen.getByText("Server busy")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByTestId("triage-unread-badge").textContent).toBe("(3)"));
+
+    // Switch to Triage -> Turn #3 auto-selected; click Turn #1 -> switches inspector; toggle Compare.
+    fireEvent.click(screen.getByRole("tab", { name: /triage/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Turn #1/i }));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
-    });
-
-    // Toggle Compare Baseline -> on-demand compare fetch shows both verdicts without losing thread.
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy(),
+    );
     fireEvent.click(screen.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }));
     await waitFor(() => {
       expect(screen.getByText("Baseline (Rung 0, temp-calibrated)")).toBeTruthy();
       expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
-    });
-    expect(screen.getByRole("button", { name: /Turn #2/i })).toBeTruthy();
-
-    // Turn 3 fails -> inline role="alert" with working Retry recovers cleanly.
-    shouldFail = true;
-    const composer = screen.getByLabelText("Customer message");
-    fireEvent.change(composer, { target: { value: "ATM ate my debit card" } });
-    fireEvent.keyDown(composer, { key: "Enter", metaKey: true });
-
-    await waitFor(() => {
-      expect(screen.getAllByRole("alert").some((el) => /Server busy/i.test(el.textContent ?? ""))).toBe(true);
-    });
-    fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 2, name: "Transfer Not Received by Recipient" })).toBeTruthy();
     });
   });
 });

@@ -48,9 +48,9 @@ test.describe("Landing & Overview page", () => {
     await page.getByRole("button", { name: /switch to light mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Open Console -> #triage (console shell restores privacy notice, Commit/Artifact, API badge), then IntentFit -> #overview
+    // Open Console -> #chat (console shell restores privacy notice, Commit/Artifact, API badge), then IntentFit -> #overview
     await page.getByRole("link", { name: /open console/i }).click();
-    await expect(page).toHaveURL(/#triage$/);
+    await expect(page).toHaveURL(/#chat$/);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: /primary views/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveCount(0);

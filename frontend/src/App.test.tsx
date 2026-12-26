@@ -45,14 +45,16 @@ describe("App shell", () => {
     expect(screen.queryByText(/Demo only — do not paste real personal data/i)).toBeNull();
     expect(screen.queryByText("Commit")).toBeNull();
 
-    // Enter console via Open Console top-bar link
+    // Enter console via Open Console top-bar link -> defaults to #chat
     fireEvent.click(screen.getByRole("link", { name: /open console/i }));
-    expect(window.location.hash).toBe("#triage");
+    expect(window.location.hash).toBe("#chat");
     expect(screen.getByRole("navigation", { name: /primary views/i })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Triage" })).toBeTruthy();
     expect(screen.getByText("Commit")).toBeTruthy();
     expect(screen.getByText("Artifact")).toBeTruthy();
-    // Expect exact count: 1 directly below Triage input + 1 in console footer
+    // Expect exact count: 1 directly below Chat composer + 1 in console footer
     expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeTruthy();
@@ -118,11 +120,13 @@ describe("App shell", () => {
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: "Triage" })).toBeTruthy();
     });
+    const chat = screen.getByRole("tab", { name: "Chat" });
     const triage = screen.getByRole("tab", { name: "Triage" });
     const batch = screen.getByRole("tab", { name: "Batch" });
     const evidence = screen.getByRole("tab", { name: "Evidence & Scale" });
 
     expect(triage.getAttribute("tabindex")).toBe("0");
+    expect(chat.getAttribute("tabindex")).toBe("-1");
     expect(batch.getAttribute("tabindex")).toBe("-1");
 
     fireEvent.keyDown(triage, { key: "ArrowRight" });
@@ -133,7 +137,7 @@ describe("App shell", () => {
     expect(evidence.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(evidence, { key: "Home" });
-    expect(triage.getAttribute("aria-selected")).toBe("true");
+    expect(chat.getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows subtle mock indicator on landing and full mock chrome in console mode", async () => {

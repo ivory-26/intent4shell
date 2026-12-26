@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LazyMotion, domMax } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { ChatWorkspace } from "../components/chat/ChatWorkspace";
 import { TriageWorkspace } from "../components/triage/TriageWorkspace";
+import { TriageSessionProvider } from "../lib/triageSessionContext";
 import type { CompareResponse, PolicyResponse, QueueMap, RouteResponse } from "../lib/types";
 
 const POLICY_FIXTURE: PolicyResponse = {
@@ -181,12 +184,33 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function TwoTabHarness() {
+  const [tab, setTab] = useState<"chat" | "triage">("chat");
+  return (
+    <TriageSessionProvider activeTab={tab}>
+      <button type="button" onClick={() => setTab("chat")}>tab-chat</button>
+      <button type="button" onClick={() => setTab("triage")}>tab-triage</button>
+      {tab === "chat" ? (
+        <ChatWorkspace />
+      ) : (
+        <TriageWorkspace onGoToChat={() => setTab("chat")} />
+      )}
+    </TriageSessionProvider>
+  );
+}
+
 function renderWorkspace() {
   return render(
     <LazyMotion features={domMax} strict>
-      <TriageWorkspace />
+      <TwoTabHarness />
     </LazyMotion>,
   );
+}
+
+function sendPrompt(label: RegExp) {
+  const quickHelp = screen.queryByRole("button", { name: "Quick help" });
+  if (quickHelp) fireEvent.click(quickHelp);
+  fireEvent.click(screen.getByRole("button", { name: label }));
 }
 
 describe("TriageWorkspace QA", () => {
@@ -215,13 +239,13 @@ describe("TriageWorkspace QA", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { level: 1, name: "Customer Support Chat" }),
+        screen.getByRole("heading", { level: 1, name: "IntentFit Triage Inspector" }),
       ).toBeTruthy(),
     );
     expect(document.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByText("IntentFit Triage Inspector")).toBeTruthy();
     expect(screen.getByText("Live Pipeline Preview")).toBeTruthy();
-    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Go to Chat" })).toBeTruthy();
+    expect(screen.getAllByText(/Demo only — do not paste real personal data/i)).toHaveLength(1);
   });
 
   it("renders Layer 1 humanized verdict and reveals raw contract fields inside Layer 2 collapsible", async () => {
@@ -236,7 +260,8 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    sendPrompt(/transfer delay/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy();
@@ -250,7 +275,8 @@ describe("TriageWorkspace QA", () => {
     expect(screen.getByRole("button", { name: "Copy JSON" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy curl" })).toBeTruthy();
 
-    const textarea = screen.getByLabelText("Customer message");
+    fireEvent.click(screen.getByRole("button", { name: "tab-chat" }));
+    const textarea = screen.getByLabelText("Your message");
     fireEvent.change(textarea, { target: { value: "My card got stuck in an ATM" } });
     fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
 
@@ -276,7 +302,8 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
+    sendPrompt(/general question/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("oos-early-exit-spur")).toBeTruthy();
@@ -288,8 +315,9 @@ describe("TriageWorkspace QA", () => {
       expect(screen.getByText("<= -6.00", { exact: false })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
-    fireEvent.click(screen.getByRole("radio", { name: /cross-queue dual intent/i }));
+    fireEvent.click(screen.getByRole("button", { name: "tab-chat" }));
+    sendPrompt(/account security/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() => {
       expect(screen.getByTestId("conflict-early-exit-spur")).toBeTruthy();
     });
@@ -307,8 +335,11 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     fireEvent.click(screen.getByRole("radio", { name: /baseline \(rung 0, temp-calibrated\)/i }));
-    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
+    fireEvent.click(screen.getByRole("button", { name: "tab-chat" }));
+    sendPrompt(/general question/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
 
     await waitFor(() => {
       expect(
@@ -363,7 +394,8 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    sendPrompt(/transfer delay/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy(),
     );
@@ -420,9 +452,9 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /out of scope/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
-    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    sendPrompt(/general question/i);
+    sendPrompt(/transfer delay/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
 
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 2, name: "Card Swallowed" })).toBeTruthy(),
@@ -458,8 +490,8 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    const firstPreset = screen.getByRole("radio", { name: /clear transfer delay/i });
-    fireEvent.keyDown(firstPreset, { key: "ArrowDown" });
+    sendPrompt(/account security/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() => {
       expect(screen.getAllByText("ASSIST · CONFLICT").length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText("Cross-queue conflict -> Agent Assist")).toBeTruthy();
@@ -497,15 +529,17 @@ describe("TriageWorkspace QA", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByRole("radio", { name: /clear transfer delay/i }));
+    sendPrompt(/transfer delay/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() =>
       expect(screen.getByText("review_recommendation: AUTO_ROUTE")).toBeTruthy(),
     );
 
     const tunedRadio = screen.getByRole("radio", { name: /tuned \(calibrated/i });
     fireEvent.keyDown(tunedRadio, { key: "ArrowRight" });
-    fireEvent.click(screen.getByRole("button", { name: "Scenarios" }));
-    fireEvent.click(screen.getByRole("radio", { name: /high-risk, unsure/i }));
+    fireEvent.click(screen.getByRole("button", { name: "tab-chat" }));
+    sendPrompt(/unrecognized charge/i);
+    fireEvent.click(screen.getByRole("button", { name: "tab-triage" }));
     await waitFor(() => {
       expect(screen.getByText("temperature-calibrated (Rung 0)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();
