@@ -76,6 +76,12 @@ class Settings(BaseModel):
     rate_limit_per_ip_burst: int = Field(default=20, ge=1, le=5000)
     rate_limit_global_rps: float = Field(default=50.0, gt=0.0, le=5000.0)
     rate_limit_global_burst: int = Field(default=100, ge=1, le=10000)
+    rate_limit_client_rps: float = Field(default=20.0, gt=0.0, le=5000.0)
+    rate_limit_client_burst: int = Field(default=40, ge=1, le=10000)
+    rate_limit_admin_rps: float = Field(default=60.0, gt=0.0, le=5000.0)
+    rate_limit_admin_burst: int = Field(default=120, ge=1, le=10000)
+    rate_limit_viewer_rps: float = Field(default=10.0, gt=0.0, le=5000.0)
+    rate_limit_viewer_burst: int = Field(default=20, ge=1, le=10000)
     max_in_flight_requests: int = Field(default=32, ge=1, le=512)
     trust_proxy_headers: bool = False
     otel_enabled: bool = False
@@ -172,6 +178,9 @@ class Settings(BaseModel):
             ("JSON_BODY_BYTES_DEFAULT", "json_body_bytes_default"),
             ("RATE_LIMIT_PER_IP_BURST", "rate_limit_per_ip_burst"),
             ("RATE_LIMIT_GLOBAL_BURST", "rate_limit_global_burst"),
+            ("RATE_LIMIT_CLIENT_BURST", "rate_limit_client_burst"),
+            ("RATE_LIMIT_ADMIN_BURST", "rate_limit_admin_burst"),
+            ("RATE_LIMIT_VIEWER_BURST", "rate_limit_viewer_burst"),
             ("MAX_IN_FLIGHT_REQUESTS", "max_in_flight_requests"),
         )
         for env_key, field_name in int_fields:
@@ -184,6 +193,9 @@ class Settings(BaseModel):
         float_fields = (
             ("RATE_LIMIT_PER_IP_RPS", "rate_limit_per_ip_rps"),
             ("RATE_LIMIT_GLOBAL_RPS", "rate_limit_global_rps"),
+            ("RATE_LIMIT_CLIENT_RPS", "rate_limit_client_rps"),
+            ("RATE_LIMIT_ADMIN_RPS", "rate_limit_admin_rps"),
+            ("RATE_LIMIT_VIEWER_RPS", "rate_limit_viewer_rps"),
         )
         for env_key, field_name in float_fields:
             if env_key in src and src[env_key].strip() != "":

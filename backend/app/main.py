@@ -32,7 +32,9 @@ from backend.app.router import PolicyManager, compute_delta_flags, route_logits,
 from backend.app.middleware import (
     InFlightLimiter,
     JsonBodyLimitMiddleware,
+    RateLimitDecision,
     RateLimiter,
+    apply_rate_limit_headers,
     apply_security_headers,
     extract_client_ip,
     read_body_capped,
@@ -398,6 +400,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         per_ip_burst=cfg.rate_limit_per_ip_burst,
         global_rps=cfg.rate_limit_global_rps,
         global_burst=cfg.rate_limit_global_burst,
+        client_rps=cfg.rate_limit_client_rps,
+        client_burst=cfg.rate_limit_client_burst,
+        admin_rps=cfg.rate_limit_admin_rps,
+        admin_burst=cfg.rate_limit_admin_burst,
+        viewer_rps=cfg.rate_limit_viewer_rps,
+        viewer_burst=cfg.rate_limit_viewer_burst,
     )
     in_flight_limiter = InFlightLimiter(max_in_flight=cfg.max_in_flight_requests)
     application.state.rate_limiter = rate_limiter
@@ -433,23 +441,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.state.principal = None
         route_key = (request.method, request.url.path)
         acquired_slot = False
+        rl_decision: RateLimitDecision | None = None
         response: Response
 
         try:
             auth_required = cfg.auth_enabled and not is_public_path(
                 request.url.path, request.method
             )
-            if route_key in _RATE_LIMITED_PATHS or auth_required:
-                client_ip = extract_client_ip(request, trust_proxy=cfg.trust_proxy_headers)
-                allowed, retry_after = rate_limiter.allow(client_ip)
-                if not allowed:
+            client_ip = (
+                extract_client_ip(request, trust_proxy=cfg.trust_proxy_headers)
+                if (route_key in _RATE_LIMITED_PATHS or auth_required)
+                else ""
+            )
+
+            # For auth-required routes, peek IP/global before touching SQLite so
+            # unauthenticated floods are blocked without double-charging valid clients.
+            if auth_required:
+                peek_dec = rate_limiter.peek_ip_and_global(client_ip)
+                if not peek_dec.allowed:
+                    metrics.record_rate_limit_rejection(peek_dec.scope, None)
                     response = _error_response(
                         status_code=429,
                         code="RATE_LIMITED",
                         message="Rate limit exceeded. Retry later.",
                         request_id=rid,
                     )
-                    response.headers["Retry-After"] = str(retry_after)
+                    apply_rate_limit_headers(response, peek_dec)
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+            elif route_key in _RATE_LIMITED_PATHS:
+                rl_decision = rate_limiter.check(client_ip)
+                if not rl_decision.allowed:
+                    metrics.record_rate_limit_rejection(rl_decision.scope, None)
+                    response = _error_response(
+                        status_code=429,
+                        code="RATE_LIMITED",
+                        message="Rate limit exceeded. Retry later.",
+                        request_id=rid,
+                    )
+                    apply_rate_limit_headers(response, rl_decision)
                     return _finalize_response(
                         response,
                         request=request,
@@ -543,6 +579,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 logger=logger,
                             )
                 if principal is None:
+                    # Count failed auth attempts against IP/global buckets.
+                    fail_dec = rate_limiter.check(client_ip)
+                    if not fail_dec.allowed:
+                        metrics.record_rate_limit_rejection(fail_dec.scope, None)
                     response = _error_response(
                         status_code=401,
                         code="UNAUTHORIZED",
@@ -550,6 +590,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         request_id=rid,
                     )
                     response.headers["WWW-Authenticate"] = "Bearer"
+                    apply_rate_limit_headers(response, fail_dec)
                     return _finalize_response(
                         response,
                         request=request,
@@ -559,6 +600,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         logger=logger,
                     )
                 request.state.principal = principal
+
+                # Consume composite per-client + per-IP + global quota once per authenticated request.
+                rl_decision = rate_limiter.check(
+                    client_ip,
+                    client_id=principal.get("client_id"),
+                    role=principal.get("role"),
+                )
+                if not rl_decision.allowed:
+                    metrics.record_rate_limit_rejection(rl_decision.scope, principal.get("role"))
+                    response = _error_response(
+                        status_code=429,
+                        code="RATE_LIMITED",
+                        message="Rate limit exceeded. Retry later.",
+                        request_id=rid,
+                    )
+                    apply_rate_limit_headers(response, rl_decision)
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
 
                 required_perm, route_label = resolve_route_permission(
                     request.method, request.url.path
@@ -582,6 +647,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         message="Insufficient permissions for this operation.",
                         request_id=rid,
                     )
+                    apply_rate_limit_headers(response, rl_decision)
                     return _finalize_response(
                         response,
                         request=request,
@@ -599,6 +665,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         message="Server busy; try again shortly.",
                         request_id=rid,
                     )
+                    if rl_decision is not None:
+                        apply_rate_limit_headers(response, rl_decision)
                     return _finalize_response(
                         response,
                         request=request,
@@ -621,6 +689,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     message="Internal server error.",
                     request_id=rid,
                 )
+            if rl_decision is not None:
+                apply_rate_limit_headers(response, rl_decision)
             return _finalize_response(
                 response,
                 request=request,
@@ -1072,7 +1142,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-API-Key",
             "X-Admin-Token",
         ],
-        expose_headers=["X-Request-ID", "Retry-After"],
+        expose_headers=[
+            "X-Request-ID",
+            "Retry-After",
+            "RateLimit-Limit",
+            "RateLimit-Remaining",
+            "RateLimit-Reset",
+        ],
     )
 
     return application
