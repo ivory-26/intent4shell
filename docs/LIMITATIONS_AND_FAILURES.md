@@ -3,10 +3,12 @@
 This project is a hackathon prototype. Honest limits and failure evidence are part of the
 deliverable, not fine print. Pre-freeze numbers below are populated from the `v1.0-freeze`
 Release JSON (`reports/error_taxonomy.json`, `reports/ablation_table.json`,
-`models/*/active_model.json`, `policy/routing_policy.*.json`); test-split numbers remain PENDING —
-pending the single sealed test pass (post-freeze addendum). k6 evidence is a preliminary scoped
-k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the
-`v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured.
+`models/*/active_model.json`, `policy/routing_policy.*.json`). Test-split numbers come from the
+single sealed test pass (`eval_summary.json` in `reports-addendum-test.tar.gz`, `test_eval_count: 1`,
+reservation `bd78d8c2...`; tuned Top-1 0.7870, Macro-F1 0.7743, calibrated ECE-15 0.0306,
+expected cost 0.2420 units/message). k6 evidence is a preliminary scoped k6 probe (measured; 30 s
+stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served
+ONNX FP32 latency and the full 3-mode run are not measured.
 
 ## 1. Known limitations
 
@@ -110,8 +112,11 @@ taxonomy. Family counts and decision impact (rows are error records):
   Pre-freeze diagnostics (measured): on `val` (n=1,000) the ablation ladder ECE-15 (no policy
   temperature applied) is 0.5248 (Rung 0) vs 0.3810 (Rung 3) (`reports/ablation_table.json`),
   while the selected-fold `val` candidates with the OOF-fitted policy temperature report ECE-15
-  0.0422 (baseline) vs 0.0517 (tuned) (`models/*/active_model.json`). No calibration-superiority
-  claim is made until the sealed test pass; the calibration target is PENDING.
+  0.0422 (baseline) vs 0.0517 (tuned) (`models/*/active_model.json`). On the sealed test
+  (n=3,080): tuned ECE-15 raw 0.4599 → calibrated 0.0306; baseline raw 0.4953 → calibrated 0.0391.
+  The calibration target passes (calibrated ECE < 0.5 × raw ECE), but the paired calibrated-ECE
+  delta vs baseline is −0.0085 (95% CI −0.0240 to 0.0061) and includes 0, so no calibration
+  superiority over baseline is claimed.
 - "INT8 is lossless." → Only report the measured parity delta and gate outcome. Measured
   pre-freeze on `val` (n=1,000; ΔMacro-F1 = FP32 − INT8, ΔECE = INT8 − FP32): both gates passed
   (baseline ΔMacro-F1 −0.0035, ΔECE +0.0065; tuned ΔMacro-F1 +0.0037, ΔECE −0.0051;

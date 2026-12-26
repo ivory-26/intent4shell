@@ -12,7 +12,13 @@ These show the frozen `v1.0-freeze` build (commit `f7dcaf9`, Vercel deployment
 or storage), backed by the Modal API. Deployment incident: at about 14:17 IST a new Vercel Git link
 auto-deployed `main` (`6dd63fc`, which includes post-freeze frontend PR #79) to production. At
 about 14:26 IST the frozen-tag deployment above was promoted back to production and the Git link
-was removed, so the live URL again serves the tag build. The captures predate the incident. The footer of every console screenshot
+was removed, so the live URL again served the tag build. Later, at the owner's request, a separate
+thread deployed `main@82b0405` (post-freeze frontend PR #79, new Chat/Triage UI) to production at
+14:36:53 IST as `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp` (bundle `index-we8Dwwcc.js`); after a brief
+re-promote of the tag build at 14:49 IST that user-requested deployment was restored at about
+14:52 IST and remains live. The screenshots above document the frozen `v1.0-freeze` tag build
+captured at 14:09–14:15 IST, before either change; the live frontend since 14:36 IST is
+`main@82b0405` while the Modal API, models, policies and artifacts stay at the tag `f7dcaf9`. The footer of every console screenshot
 shows `mode=live`, `Commit f7dcaf9401` (the `v1.0-freeze` tag commit), `Artifact 5d446a7f2a` (the
 first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.1.0`.
 All text shown is either an authored demo preset, the authored sample batch, or public BANKING77
