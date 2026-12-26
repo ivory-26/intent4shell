@@ -148,4 +148,5 @@ gh release upload v1.0-freeze tmp/addendum/reports-addendum.tar.gz \
   tmp/addendum/MANIFEST.addendum.sha256 --repo ivory-26/intent4shell
 ```
 
+The single sealed-test pass is claimed through [SEALED_TEST_RESERVATION.md](SEALED_TEST_RESERVATION.md).
 The phase plan and current status are tracked on issue #25.
