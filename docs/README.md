@@ -26,6 +26,7 @@ Project documentation for **IntentFit / intent4shell**. Start with the root
 | [SEALED_TEST_RESERVATION.md](SEALED_TEST_RESERVATION.md) | Single cross-machine sealed-test claim: store, record schema, claim/complete/fail/recovery | Before the sealed test pass |
 | [SATURDAY_RUN_SHEET.md](SATURDAY_RUN_SHEET.md) | Saturday operator sheet: warm-up, `min_containers` flip, live window, shutdown | Saturday 26 Dec |
 | [RETRO_TEMPLATE.md](RETRO_TEMPLATE.md) | Post-event retrospective template | After the event |
+| [RETRO.md](RETRO.md) | Filled retrospective for the 26 Dec 2026 event | After the event |
 | [PR_REVIEW_BOT.md](PR_REVIEW_BOT.md) | Automated OpenCode Go PR review: secret setup, pinned model, checks, trust boundary, troubleshooting | Before opening PRs |
 | [assets/](assets/) | Placeholder index for generated diagrams, loss curves, screenshots | Before final freeze |
 
