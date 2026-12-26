@@ -16,12 +16,14 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from backend.app.auth import extract_api_key, is_public_path
 from backend.app.batch import (
     BatchInputError,
     parse_csv_or_tsv_batch,
     rows_from_json_items,
     run_batch,
 )
+from backend.app.clients_store import ApiClientStore
 from backend.app.config import Settings
 from backend.app.inference import InferenceEngine
 from backend.app.middleware import (
@@ -110,6 +112,7 @@ def _record_prediction_safe(
     *,
     text_len: int,
     text_sha256: str | None = None,
+    client_id: str | None = None,
     logger: Any,
 ) -> None:
     """Invoke the anonymized prediction recorder hook; fail open on errors."""
@@ -117,7 +120,15 @@ def _record_prediction_safe(
     if recorder is None:
         return
     try:
-        recorder(response, text_len=text_len, text_sha256=text_sha256)
+        if client_id is not None:
+            recorder(
+                response,
+                text_len=text_len,
+                text_sha256=text_sha256,
+                client_id=client_id,
+            )
+        else:
+            recorder(response, text_len=text_len, text_sha256=text_sha256)
     except Exception as exc:
         log_event(
             logger,
@@ -287,8 +298,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.report_store = report_store
 
         store: PredictionStore | None = None
+        client_store: ApiClientStore | None = None
         readiness_reasons: list[str] = []
         storage_ready = True
+        if cfg.auth_enabled and cfg.feedback_storage != "sqlite":
+            raise RuntimeError(
+                "AUTH_ENABLED=true requires FEEDBACK_STORAGE=sqlite to verify API keys."
+            )
         if cfg.feedback_storage == "sqlite":
             store = PredictionStore(
                 cfg.sqlite_path,
@@ -297,18 +313,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             try:
                 store.initialize()
+                client_store = ApiClientStore(store)
                 application.state.prediction_store = store
+                application.state.client_store = client_store
                 application.state.prediction_recorder = store.record_prediction
             except Exception as exc:
+                if cfg.auth_enabled:
+                    metrics.store_errors_total.labels(operation="initialize").inc()
+                    log_event(logger, "store.init_failed", exc_type=type(exc).__name__)
+                    raise RuntimeError(
+                        "AUTH_ENABLED=true failed to initialize SQLite API key store."
+                    ) from exc
                 # Routing fails open, while /readyz reports 503 until storage initializes.
                 metrics.store_errors_total.labels(operation="initialize").inc()
                 log_event(logger, "store.init_failed", exc_type=type(exc).__name__)
                 application.state.prediction_store = None
+                application.state.client_store = None
                 application.state.prediction_recorder = None
                 storage_ready = False
                 readiness_reasons.append("feedback_storage_unavailable")
         else:
             application.state.prediction_store = None
+            application.state.client_store = None
             application.state.prediction_recorder = None
         application.state.storage_ready = storage_ready
         application.state.ready = not readiness_reasons
@@ -380,6 +406,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.engine = engine
     application.state.policy_manager = None
     application.state.prediction_store = None
+    application.state.client_store = None
     application.state.prediction_recorder = None
     application.state.storage_ready = False
     application.state.metrics = metrics
@@ -401,11 +428,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = set_request_id(rid)
         t_start = time.perf_counter()
         request.state.request_started = t_start
+        request.state.principal = None
         route_key = (request.method, request.url.path)
         acquired_slot = False
         response: Response
 
         try:
+            if cfg.auth_enabled and not is_public_path(request.url.path, request.method):
+                cstore: ApiClientStore | None = application.state.client_store
+                raw_key = extract_api_key(request)
+                principal = (
+                    cstore.verify_api_key(raw_key, pepper=cfg.api_key_pepper or "")
+                    if cstore is not None
+                    else None
+                )
+                if principal is None:
+                    response = _error_response(
+                        status_code=401,
+                        code="UNAUTHORIZED",
+                        message="Valid API key required.",
+                        request_id=rid,
+                    )
+                    response.headers["WWW-Authenticate"] = "Bearer"
+                    return _finalize_response(
+                        response,
+                        request=request,
+                        rid=rid,
+                        started=t_start,
+                        metrics=metrics,
+                        logger=logger,
+                    )
+                request.state.principal = principal
+
             if route_key in _RATE_LIMITED_PATHS:
                 client_ip = extract_client_ip(request, trust_proxy=cfg.trust_proxy_headers)
                 allowed, retry_after = rate_limiter.allow(client_ip)
@@ -578,11 +632,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             contracts=engine.contracts,
             snapshot=snapshot,
         )
+        principal = getattr(request.state, "principal", None)
         _record_prediction_safe(
             application,
             resp,
             text_len=len(body.text),
             text_sha256=hash_text(body.text, cfg.text_hash_salt),
+            client_id=principal["client_id"] if isinstance(principal, dict) else None,
             logger=logger,
         )
         metrics.record_routing(body.model, resp)
@@ -666,11 +722,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
         # Per docs/CONTRACTS.md §3.2, persist only the tuned prediction for feedback.
+        principal = getattr(request.state, "principal", None)
         _record_prediction_safe(
             application,
             tuned_resp,
             text_len=len(body.text),
             text_sha256=hash_text(body.text, cfg.text_hash_salt),
+            client_id=principal["client_id"] if isinstance(principal, dict) else None,
             logger=logger,
         )
         metrics.record_routing("baseline", baseline_resp)
