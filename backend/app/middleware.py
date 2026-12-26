@@ -48,6 +48,7 @@ class TokenBucket:
         ``reset_seconds`` is seconds until the bucket is fully refilled (0 when full).
         On ``429`` rejections, callers report seconds until the next token is available.
         """
+        self._refill()
         limit = int(self.capacity)
         remaining = max(0, int(math.floor(self.tokens)))
         if self.tokens >= self.capacity:
@@ -150,6 +151,8 @@ class RateLimiter:
 
     def _get_or_create_client_bucket(self, client_id: str, role: str | None) -> TokenBucket:
         rps, burst = self._client_tiers.get(role or "", self._default_client_tier)
+        target_rate = max(0.01, float(rps))
+        target_capacity = max(1.0, float(burst))
         bucket = self._per_client.get(client_id)
         if bucket is None:
             if len(self._per_client) >= self._max_clients:
@@ -159,6 +162,11 @@ class RateLimiter:
                 self._per_client.pop(oldest_key, None)
             bucket = TokenBucket(rps, burst)
             self._per_client[client_id] = bucket
+        elif bucket.rate != target_rate or bucket.capacity != target_capacity:
+            # Re-apply role tier immediately if the client's role changed.
+            bucket.rate = target_rate
+            bucket.capacity = target_capacity
+            bucket.tokens = min(bucket.tokens, target_capacity)
         return bucket
 
     def peek_ip_and_global(self, client_ip: str) -> RateLimitDecision:

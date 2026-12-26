@@ -49,6 +49,23 @@ def test_composite_rate_limiter_isolation_refunds_tiers_and_bounds() -> None:
     assert (v1.allowed, v1.limit) == (True, 1)
     assert (v2.allowed, v2.scope) == (False, "client")
 
+    # Role change immediately updates the existing client bucket tier.
+    role_limiter = RateLimiter(
+        enabled=True,
+        per_ip_rps=0.001,
+        per_ip_burst=10,
+        global_rps=0.001,
+        global_burst=10,
+        client_rps=0.001,
+        client_burst=3,
+        viewer_rps=0.001,
+        viewer_burst=1,
+    )
+    first = role_limiter.check("10.0.0.3", client_id="cli_r", role="member")
+    assert (first.allowed, first.limit, first.remaining) == (True, 3, 2)
+    downgraded = role_limiter.check("10.0.0.3", client_id="cli_r", role="viewer")
+    assert (downgraded.allowed, downgraded.limit, downgraded.remaining) == (True, 1, 0)
+
     # Refund test: global rejection refunds both client and IP tokens atomically.
     g_limiter = RateLimiter(
         enabled=True,

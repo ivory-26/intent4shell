@@ -617,7 +617,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                 request.state.principal = principal
 
-                # Consume composite per-client + per-IP + global quota once per authenticated request.
+                # Consume composite per-client + global quota once per authenticated request
+                # (per-IP is checked via non-consuming pre-auth peek only).
                 rl_decision = rate_limiter.check(
                     client_ip,
                     client_id=principal.get("client_id"),
