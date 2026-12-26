@@ -1,5 +1,6 @@
 import { humanizeQueue } from "@/lib/humanize";
 import type { QueueMap, RouteResponse, RoutingAction } from "@/lib/types";
+import type { HandlingSource } from "@/components/triage/triageChat.types";
 
 const FALLBACK_QUEUE_LABEL = "Support";
 const FALLBACK_REPLY =
@@ -36,6 +37,21 @@ const NEGATED_REASON_REPLIES: Record<string, string> = {
 export function isClassicMenuGreeting(text: string | null | undefined): boolean {
   if (typeof text !== "string") return false;
   return CLASSIC_MENU_RE.test(text.trim());
+}
+
+/**
+ * Derives an accurate Inspector handling-source badge from the response's
+ * `runtime_used` field so stub, PyTorch bench, and ONNX runs never misreport provenance.
+ */
+export function deriveHandlingSource(
+  runtimeUsed: string | null | undefined,
+  customerText?: string | null,
+): HandlingSource {
+  if (isClassicMenuGreeting(customerText)) return "classic_menu";
+  if (runtimeUsed === "onnx_fp32" || runtimeUsed === "onnx_int8") return "onnx_local";
+  if (runtimeUsed === "pytorch") return "pytorch_local";
+  if (runtimeUsed === "stub") return "stub_local";
+  return "model_local";
 }
 
 /**

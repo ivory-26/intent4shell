@@ -757,12 +757,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        del request
+        extra_headers: dict[str, str] | None = None
+        if request.url.path in ("/v1/route", "/v1/compare"):
+            extra_headers = {
+                HANDLING_MODE_HEADER: "deterministic_negated",
+                GUARD_REASON_HEADER: "validation_error",
+            }
         return _error_response(
             status_code=422,
             code="VALIDATION_ERROR",
             message="Request validation failed.",
             details={"errors": _sanitize_validation_errors(exc)},
+            extra_headers=extra_headers,
         )
 
     @application.exception_handler(StarletteHTTPException)
@@ -850,6 +856,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=422,
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
+                extra_headers={
+                    HANDLING_MODE_HEADER: "deterministic_negated",
+                    GUARD_REASON_HEADER: "limit_exceeded",
+                },
             )
         response.headers.update(guard_headers(guard))
 
@@ -979,6 +989,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=422,
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
+                extra_headers={
+                    HANDLING_MODE_HEADER: "deterministic_negated",
+                    GUARD_REASON_HEADER: "limit_exceeded",
+                },
             )
         response.headers.update(guard_headers(guard))
 

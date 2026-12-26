@@ -2,14 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, Loader2, Pencil, ShieldAlert } from "lucide-react";
 import { TelemetryNumber } from "@/components/TelemetryNumber";
 import { EditorialButton } from "@/components/console/EditorialButton";
+import { deriveHandlingSource } from "@/components/triage/triageChatReplies";
 import type { HandlingSource, TriageVerdictCardProps } from "@/components/triage/triageChat.types";
-
-// Static Tailwind v4 map keeps handling provenance badge colors safe from purge.
-const HANDLING_SOURCE_CLASS: Record<HandlingSource, string> = {
-  onnx_local: "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)]/45 text-[var(--verdict-auto-fg)]",
-  classic_menu: "border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
-  deterministic_negated: "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]",
-};
 import {
   humanizeIntent,
   humanizeQueue,
@@ -17,6 +11,16 @@ import {
 } from "@/lib/humanize";
 import { cn } from "@/lib/utils";
 import type { RoutingAction } from "@/lib/types";
+
+// Static Tailwind v4 map keeps handling provenance badge colors safe from purge.
+const HANDLING_SOURCE_CLASS: Record<HandlingSource, string> = {
+  onnx_local: "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)]/45 text-[var(--verdict-auto-fg)]",
+  pytorch_local: "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)]/45 text-[var(--verdict-auto-fg)]",
+  stub_local: "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)]/60 text-[var(--verdict-assist-fg)]",
+  model_local: "border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+  classic_menu: "border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]",
+  deterministic_negated: "border-[var(--verdict-assist-border)] bg-[var(--verdict-assist-bg)] text-[var(--verdict-assist-fg)]",
+};
 
 // Static Tailwind v4 map keeps verdict colors safe from dynamic purge stripping.
 const VERDICT_META: Record<
@@ -94,6 +98,7 @@ export function TriageVerdictCard({
   const meta = VERDICT_META[routeResult.action];
   const VerdictIcon = meta.Icon;
   const submitting = feedback.status === "submitting";
+  const resolvedSource = handlingSource ?? deriveHandlingSource(routeResult.runtime_used);
   // Match frozen docs/CONTRACTS.md §1 and GatePrecedenceStepper/TechnicalAuditCollapsible.
   const modelTag = routeResult.model === "tuned" ? "Tuned · Calibrated" : "Rung 0 · Raw";
 
@@ -157,10 +162,10 @@ export function TriageVerdictCard({
         <span
           className={cn(
             "rounded-[2px] border px-1.5 py-0.5 text-[10px] font-medium",
-            HANDLING_SOURCE_CLASS[handlingSource ?? "onnx_local"],
+            HANDLING_SOURCE_CLASS[resolvedSource],
           )}
         >
-          {`Handling Source: ${handlingSource ?? "onnx_local"}`}
+          {`Handling Source: ${resolvedSource}`}
         </span>
         {guardReason && guardReason !== "ok" ? <span>{`guard_reason: ${guardReason}`}</span> : null}
         <span>{`review_recommendation: ${routeResult.review_recommendation}`}</span>
@@ -202,7 +207,10 @@ export function TriageVerdictCard({
         </div>
 
         {feedbackStats ? (
-          <span className="font-mono-code text-[11px] tabular-nums text-[var(--ink-muted)]">
+          <span
+            title="Session-wide saved feedback totals across all turns"
+            className="font-mono-code text-[11px] tabular-nums text-[var(--ink-muted)]"
+          >
             {`${feedbackStats.confirms} confirm · ${feedbackStats.overrides} override`}
           </span>
         ) : null}

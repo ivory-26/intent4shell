@@ -345,7 +345,7 @@ describe("TriageWorkspace QA", () => {
       expect(
         screen.getByText(/Safety Catch: Calibrated IntentFit prevented an uncalibrated Auto-Route via Gate 1/i),
       ).toBeTruthy();
-      expect(screen.getByText("Tuned (calibrated, T fit on OOF)")).toBeTruthy();
+      expect(screen.getAllByText("Tuned (calibrated, T fit on OOF)").length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText("Vanilla fine-tune (Rung 0, raw softmax)")).toBeTruthy();
       expect(screen.getByText("raw softmax (uncalibrated)")).toBeTruthy();
       expect(screen.getByText("calibrated (T fit on OOF)")).toBeTruthy();

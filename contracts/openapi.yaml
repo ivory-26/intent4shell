@@ -57,11 +57,19 @@ paths:
           description: Routing decision.
           headers:
             X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RouteResponse'}
         "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
-        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422":
+          description: "Validation error or deterministic pre-inference negation (details may include handling_mode and guard_reason); user text is not echoed."
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
         "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
   /v1/compare:
@@ -77,16 +85,25 @@ paths:
           description: Baseline and tuned routing decisions with delta flags.
           headers:
             X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CompareResponse'}
         "413": {description: "Payload exceeds payload limit.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
-        "422": {description: "Validation error; user text is not echoed.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
+        "422":
+          description: "Validation error or deterministic pre-inference negation (details may include handling_mode and guard_reason); user text is not echoed."
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/X-Request-ID'}
+            X-IntentFit-Handling-Mode: {$ref: '#/components/headers/X-IntentFit-Handling-Mode'}
+            X-IntentFit-Guard-Reason: {$ref: '#/components/headers/X-IntentFit-Guard-Reason'}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         "429": {description: "Rate limited; Retry-After header is set.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
         "503": {description: "Service not ready, overloaded, or unavailable.", content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
   /v1/route/batch:
     post:
       summary: Route a batch of items from JSON or CSV/TSV multipart
+      description: "Offline evaluation endpoint: intentionally bypasses the single-turn deterministic pre-inference guard so every valid row is scored directly by the model."
       requestBody:
         required: true
         content:
@@ -250,6 +267,12 @@ components:
     X-Request-ID:
       description: "Request correlation ID (req_ plus 16 lowercase hex chars)."
       schema: {type: string, pattern: "^req_[0-9a-f]{16}$"}
+    X-IntentFit-Handling-Mode:
+      description: "Single-turn handling mode emitted on /v1/route and /v1/compare."
+      schema: {type: string, enum: [model_routed, deterministic_negated]}
+    X-IntentFit-Guard-Reason:
+      description: "Deterministic pre-inference guard reason (ok, empty_or_whitespace, control_characters, prompt_injection, gibberish_symbols, gibberish_repeated, invalid_type, limit_exceeded, or validation_error)."
+      schema: {type: string}
   schemas:
     ReasonCode:
       type: string

@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-HandlingMode = Literal["model_routed", "deterministic_negated", "classic_fallback"]
+HandlingMode = Literal["model_routed", "deterministic_negated"]
 
 # Reject ASCII control chars except horizontal tab (\t), LF (\n), and CR (\r).
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -28,8 +28,9 @@ _INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:drop\s+table|union\s+select)\b", re.IGNORECASE),
 )
 
-# Catch single-token keyboard mashing like "aaaaaaaaaaaa" without rejecting typos.
-_REPEATED_CHAR_RE = re.compile(r"(.)\1{9,}", re.DOTALL)
+# Match only a whole single token made of one repeated char (e.g. "aaaaaaaaaaaa"),
+# so elongated real words like "helloooooooooo" or "pleaseeeeeeeee" reach inference.
+_REPEATED_CHAR_RE = re.compile(r"^(.)\1{9,}$", re.DOTALL)
 
 HANDLING_MODE_HEADER = "X-IntentFit-Handling-Mode"
 GUARD_REASON_HEADER = "X-IntentFit-Guard-Reason"

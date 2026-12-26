@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { buildCustomerSupportReply, buildNegatedGuardReply, isClassicMenuGreeting } from "@/components/triage/triageChatReplies";
+import { buildCustomerSupportReply, buildNegatedGuardReply, deriveHandlingSource } from "@/components/triage/triageChatReplies";
 import type { ChatTurn, FeedbackState, RunMode } from "@/components/triage/triageChat.types";
 import { ApiError, compareMessage, getFeedbackStats, getLabelMap, getPolicy, getQueueMap, routeMessage, submitFeedback } from "@/lib/api";
 import type { FeedbackStatsResponse, PolicyConfig, QueueMap } from "@/lib/types";
@@ -57,8 +57,19 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
   // Mirror latest queueMap and activeTab in refs so async completions stay race-safe.
   const queueMapRef = useRef<QueueMap | null>(null);
   const activeTabRef = useRef(activeTab);
+  const policyVersionRef = useRef<string | null>(null);
   queueMapRef.current = queueMap;
   activeTabRef.current = activeTab;
+
+  const refreshPolicy = useCallback((signal?: AbortSignal) => {
+    getPolicy("tuned", { signal })
+      .then((res) => {
+        if (signal?.aborted) return;
+        policyVersionRef.current = res.policy_overridden ? res.overlay_version : res.policy.model_version;
+        setPolicy(res.policy);
+      })
+      .catch(() => { /* Non-fatal: preview still renders without threshold overlays. */ });
+  }, []);
 
   const markTriageViewed = useCallback(() => setUnseenTriageCount(0), []);
 
@@ -78,9 +89,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
 
   useEffect(() => {
     const controller = new AbortController();
-    getPolicy("tuned", { signal: controller.signal })
-      .then((res) => setPolicy(res.policy))
-      .catch(() => { /* Non-fatal: preview still renders without threshold overlays. */ });
+    refreshPolicy(controller.signal);
     getQueueMap({ signal: controller.signal })
       .then((qm) => setQueueMap(qm))
       .catch(() => { /* Non-fatal: humanizeQueue falls back deterministically. */ });
@@ -99,15 +108,12 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       });
     void refreshFeedbackStats(controller.signal);
     return () => controller.abort();
-  }, [refreshFeedbackStats]);
+  }, [refreshFeedbackStats, refreshPolicy]);
 
-  useEffect(
-    () => () => {
-      routeAbortRef.current?.abort();
-      compareAbortRef.current?.abort();
-    },
-    [],
-  );
+  useEffect(() => () => {
+    routeAbortRef.current?.abort();
+    compareAbortRef.current?.abort();
+  }, []);
 
   const selectedTurn = turns.find((t) => t.id === selectedTurnId) ?? turns[turns.length - 1] ?? null;
   const isLatestTurn =
@@ -125,22 +131,25 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       routeAbortRef.current = controller;
 
       try {
-        const handlingSource = isClassicMenuGreeting(message) ? "classic_menu" : "onnx_local";
         if (mode === "compare") {
           const res = await compareMessage(message, { signal: controller.signal });
           if (controller.signal.aborted) return;
+          if (res.tuned.policy_version !== policyVersionRef.current) refreshPolicy();
           updateTurn(turnId, (t) => ({
             ...t, status: "ready", tunedResult: res.tuned, baselineResult: res.baseline,
             compareResult: res, botReply: buildCustomerSupportReply(res.tuned, queueMapRef.current, message),
-            handlingSource, guardReason: "ok", errorMessage: null, compareError: null,
+            handlingSource: deriveHandlingSource(res.tuned.runtime_used, message),
+            guardReason: "ok", errorMessage: null, compareError: null,
           }));
         } else {
           const res = await routeMessage({ text: message, model: "tuned" }, { signal: controller.signal });
           if (controller.signal.aborted) return;
+          if (res.policy_version !== policyVersionRef.current) refreshPolicy();
           updateTurn(turnId, (t) => ({
             ...t, status: "ready", tunedResult: res, baselineResult: null, compareResult: null,
             botReply: buildCustomerSupportReply(res, queueMapRef.current, message),
-            handlingSource, guardReason: "ok", errorMessage: null, compareError: null,
+            handlingSource: deriveHandlingSource(res.runtime_used, message),
+            guardReason: "ok", errorMessage: null, compareError: null,
           }));
         }
         // Increment unseen counter only when the user is away from Triage.
@@ -167,7 +176,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
         updateTurn(turnId, (t) => ({ ...t, status: "error", errorMessage: msg }));
       }
     },
-    [updateTurn],
+    [refreshPolicy, updateTurn],
   );
 
   // Lazily fetch baseline comparison when switching to Compare on a tuned-only turn.
@@ -182,6 +191,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
       try {
         const res = await compareMessage(turn.customerText, { signal: controller.signal });
         if (controller.signal.aborted) return;
+        if (res.tuned.policy_version !== policyVersionRef.current) refreshPolicy();
         updateTurn(turn.id, (t) => ({
           ...t,
           baselineResult: res.baseline,
@@ -200,7 +210,7 @@ export function TriageSessionProvider({ activeTab, children }: TriageSessionProv
         if (!controller.signal.aborted) setCompareLoadingId(null);
       }
     },
-    [updateTurn],
+    [refreshPolicy, updateTurn],
   );
 
   const cancelSendingExcept = (keepId?: string) => (prev: ChatTurn[]) =>

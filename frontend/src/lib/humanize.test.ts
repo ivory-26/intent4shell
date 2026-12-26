@@ -158,5 +158,42 @@ describe("humanize helpers", () => {
     expect(synthesizeRationale(assist, POLICY, QUEUE_MAP)).toContain(
       "below the 90% High-risk auto-route floor",
     );
+
+    // Stale policy (90% floor) must never claim AUTO_ROUTE at 42.8% cleared 90%.
+    const staleAuto = {
+      ...BASE_ROUTE,
+      confidence: 0.428,
+      action: "AUTO_ROUTE" as const,
+      risk_tier: "HIGH" as const,
+      policy_version: "tuned-rung3-fold",
+      signals: { ...BASE_ROUTE.signals, p1: 0.428, margin: 0.012 },
+    };
+    const staleRationale = synthesizeRationale(staleAuto, POLICY, QUEUE_MAP);
+    expect(staleRationale).not.toContain("above 90% floor");
+    expect(staleRationale).toContain("policy sync pending");
+
+    // Matching 40% floor reports exact cleared floor cleanly.
+    const livePolicy = {
+      ...POLICY,
+      model_version: "tuned-rung3-fold",
+      tier_thresholds: {
+        ...POLICY.tier_thresholds,
+        HIGH: { ...POLICY.tier_thresholds.HIGH, auto_min_p1: 0.4 },
+      },
+    };
+    expect(synthesizeRationale(staleAuto, livePolicy, QUEUE_MAP)).toContain(
+      "(meets 40% floor)",
+    );
+
+    // Lower stale cached floor (40% old vs 95% new policy_version) also waits for sync.
+    const newerHighAuto = {
+      ...staleAuto,
+      confidence: 0.95,
+      policy_version: "tuned-rung4-strict",
+      signals: { ...staleAuto.signals, p1: 0.95, margin: 0.7 },
+    };
+    const staleLowRationale = synthesizeRationale(newerHighAuto, livePolicy, QUEUE_MAP);
+    expect(staleLowRationale).not.toContain("(meets 40% floor)");
+    expect(staleLowRationale).toContain("policy sync pending; response policy tuned-rung4-strict");
   });
 });

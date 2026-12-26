@@ -109,6 +109,9 @@ Training evidence artifacts: `training_log.json`, loss curves, `configs/rung0..4
 ```text
 POST /v1/route {text, model?}
   -> Pydantic bounds + body limit + rate limit
+  -> deterministic offline pre-guard (empty, control chars, injection, symbol/repeated-char junk)
+     - blocked: 422 VALIDATION_ERROR + X-IntentFit-Handling-Mode: deterministic_negated (skips inference)
+     - passed: sets X-IntentFit-Handling-Mode: model_routed, X-IntentFit-Guard-Reason: ok
   -> router: effective policy snapshot (base + overlay, per model)
   -> inference: tokenizer -> ONNX session (direct or micro-batcher)
   -> router: softmax(z/T) -> p1,p2,margin,H_norm,Energy -> OOS? -> cross-queue? -> tier gates
@@ -118,11 +121,13 @@ POST /v1/route {text, model?}
      latency_ms, runtime_used, model_version, policy_version, policy_overridden
 ```
 
-- **Compare:** runs baseline and tuned on the same text and returns both responses plus
-  `delta_flags` (no persistence of both? tuned prediction persisted for feedback; see
-  [CONTRACTS.md](CONTRACTS.md)).
-- **Batch:** JSON items or CSV/TSV multipart with flexible column aliases; per-item validation
-  and partial errors; chunked inference; summary counts and scored metrics when labels map.
+- **Compare:** runs the same deterministic offline pre-guard, then baseline and tuned on the
+  same text and returns both responses plus `delta_flags` (only the tuned prediction is
+  persisted for feedback; see [CONTRACTS.md](CONTRACTS.md)).
+- **Batch:** JSON items or CSV/TSV multipart with flexible column aliases; offline evaluation
+  endpoint that intentionally bypasses the single-turn pre-guard so every valid row is scored;
+  per-item validation and partial errors; chunked inference; summary counts and scored metrics
+  when labels map.
 - **Feedback:** looks up the persisted prediction by `request_id`, validates
   `corrected_intent` against the 77 labels, stores confirm/override + bounded note.
 - **Policy overlay:** `PUT /v1/policy` merges a validated partial overlay in memory (per model),

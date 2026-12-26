@@ -6,6 +6,7 @@ import {
   CLASSIC_MENU_REPLY,
   buildCustomerSupportReply,
   buildNegatedGuardReply,
+  deriveHandlingSource,
   isClassicMenuGreeting,
 } from "../components/triage/triageChatReplies";
 import { TriageSessionProvider, useTriageSession } from "../lib/triageSessionContext";
@@ -84,6 +85,13 @@ describe("offline pre-guard, classic menu responder, and always-visible intent t
     expect(isClassicMenuGreeting("hello")).toBe(true);
     expect(isClassicMenuGreeting("Help!")).toBe(true);
     expect(isClassicMenuGreeting("hello my card was swallowed")).toBe(false);
+
+    expect(deriveHandlingSource("onnx_fp32", "my card was swallowed")).toBe("onnx_local");
+    expect(deriveHandlingSource("onnx_int8", "my card was swallowed")).toBe("onnx_local");
+    expect(deriveHandlingSource("pytorch", "my card was swallowed")).toBe("pytorch_local");
+    expect(deriveHandlingSource("stub", "my card was swallowed")).toBe("stub_local");
+    expect(deriveHandlingSource("unknown", "my card was swallowed")).toBe("model_local");
+    expect(deriveHandlingSource("stub", "hello")).toBe("classic_menu");
 
     const greetingReply = buildCustomerSupportReply(ESCALATE_ROUTE, null, "hello");
     expect(greetingReply).toBe(CLASSIC_MENU_REPLY);

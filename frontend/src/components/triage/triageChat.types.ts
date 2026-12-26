@@ -10,7 +10,13 @@ import type {
 export type ChatTurnStatus = "sending" | "ready" | "negated" | "error";
 
 /** Provenance label showing how a customer turn was handled offline/locally. */
-export type HandlingSource = "onnx_local" | "classic_menu" | "deterministic_negated";
+export type HandlingSource =
+  | "onnx_local"
+  | "pytorch_local"
+  | "stub_local"
+  | "model_local"
+  | "classic_menu"
+  | "deterministic_negated";
 
 /** Operator model-evaluation mode controlled inside the Triage Inspector tab. */
 export type RunMode = "tuned" | "compare";

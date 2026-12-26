@@ -60,7 +60,9 @@ def test_input_guard_negates_junk_and_injections(text: str, expected_reason: str
 @pytest.mark.parametrize(
     "text",
     [
-        "hello",
+        "helloooooooooo",
+    "pleaseeeeeeeee",
+    "hello",
         "hi",
         "help",
         "yo my card got swallowd by the cash mashine lol",
@@ -117,7 +119,7 @@ def test_slang_and_greeting_preserve_predicted_intent_offline(
     monkeypatch.setattr(socket, "create_connection", _no_network)
     app = create_app(_stub_settings(tmp_path))
     with TestClient(app) as client:
-        for text in ("hello", "yo my card got swallowd lol", "what is the weather today"):
+        for text in ("hello", "helloooooooooo", "pleaseeeeeeeee", "yo my card got swallowd lol", "what is the weather today"):
             resp = client.post("/v1/route", json={"text": text})
             assert resp.status_code == 200
             assert resp.headers[HANDLING_MODE_HEADER] == "model_routed"
@@ -125,3 +127,35 @@ def test_slang_and_greeting_preserve_predicted_intent_offline(
             parsed = RouteResponse.model_validate(resp.json())
             assert parsed.predicted_intent
             assert parsed.predicted_intent == parsed.top3[0].intent
+
+
+def test_limit_exceeded_emits_consistent_provenance_headers(tmp_path: Path) -> None:
+    # Lower max_text_len below Pydantic's 2000-char field cap to exercise LIMIT_EXCEEDED directly.
+    base = _stub_settings(tmp_path)
+    app = create_app(base.model_copy(update={"max_text_len": 1024}))
+    with TestClient(app) as client:
+        resp = client.post("/v1/route", json={"text": "card issue " * 100})
+        assert resp.status_code == 422
+        assert resp.headers[HANDLING_MODE_HEADER] == "deterministic_negated"
+        assert resp.headers[GUARD_REASON_HEADER] == "limit_exceeded"
+        assert ErrorEnvelope.model_validate(resp.json()).error.code == "LIMIT_EXCEEDED"
+
+        resp_pyd = client.post("/v1/route", json={"text": "a" * 2001})
+        assert resp_pyd.status_code == 422
+        assert resp_pyd.headers[HANDLING_MODE_HEADER] == "deterministic_negated"
+        assert resp_pyd.headers[GUARD_REASON_HEADER] == "validation_error"
+        assert ErrorEnvelope.model_validate(resp_pyd.json()).error.code == "VALIDATION_ERROR"
+
+
+def test_batch_endpoint_intentionally_bypasses_single_turn_guard(tmp_path: Path) -> None:
+    app = create_app(_stub_settings(tmp_path))
+    with TestClient(app) as client:
+        resp = client.post(
+            "/v1/route/batch",
+            json={"items": [{"id": "row-1", "text": "???"}, {"id": "row-2", "text": "card lost"}]},
+        )
+        assert resp.status_code == 200
+        results = resp.json()["results"]
+        assert len(results) == 2
+        assert all(item["ok"] is True for item in results)
+        assert results[0]["prediction"]["predicted_intent"]
