@@ -1,13 +1,23 @@
-import { Loader2, RotateCcw } from "lucide-react";
+import { ArrowLeft, Loader2, MessageSquare, RotateCcw } from "lucide-react";
 import * as m from "motion/react-m";
 import { ErrorState } from "@/components/States";
 import { BulletSignalRail } from "@/components/console/BulletSignalRail";
+import { EditorialButton } from "@/components/console/EditorialButton";
 import { GatePrecedenceStepper } from "@/components/console/GatePrecedenceStepper";
 import { SegmentedSwitch } from "@/components/console/SegmentedSwitch";
 import { TechnicalAuditCollapsible } from "@/components/console/TechnicalAuditCollapsible";
 import { CompareDiffStrip } from "@/components/triage/CompareDiffStrip";
 import { TriageVerdictCard } from "@/components/triage/TriageVerdictCard";
+import { formatTurnTimestamp } from "@/components/triage/triageChatReplies";
 import type { TriageInspectorPanelProps } from "@/components/triage/triageChat.types";
+import { cn } from "@/lib/utils";
+
+// Static Tailwind v4 lookup keeps selected turn button styling deterministic.
+const TURN_CHIP_CLASS = {
+  selected:
+    "border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)]/55 text-[var(--ink-primary)]",
+  idle: "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:border-[var(--border-control)] hover:text-[var(--ink-primary)]",
+} as const;
 
 function TriageSkeleton() {
   return (
@@ -24,7 +34,12 @@ function TriageSkeleton() {
   );
 }
 
+/**
+ * Full-width standalone IntentFit Triage Inspector (`#triage`).
+ * Displays operator diagnostics strictly decoupled from the customer Chat tab.
+ */
 export function TriageInspectorPanel({
+  turns,
   selectedTurn,
   isLatestTurn,
   runMode,
@@ -35,11 +50,13 @@ export function TriageInspectorPanel({
   labelMapError,
   feedback,
   feedbackStats,
+  onSelectTurn,
   onModeChange,
   onRetryTurn,
   onRetryCompare,
   onConfirm,
   onOverride,
+  onGoToChat,
 }: TriageInspectorPanelProps) {
   const activeRoute = selectedTurn?.tunedResult ?? null;
   const activeCompare = selectedTurn?.compareResult ?? null;
@@ -47,18 +64,15 @@ export function TriageInspectorPanel({
   return (
     <section
       aria-label="IntentFit triage inspector"
-      className="flex min-w-0 flex-col gap-3"
+      className="flex w-full min-w-0 flex-col gap-3"
     >
-      {/* Inspector header houses model-evaluation controls away from the customer chat */}
+      {/* Full-width Inspector header with single page H1 and model-evaluation toggle */}
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] font-semibold leading-tight tracking-tight text-[var(--ink-primary)]">
+            <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-[var(--ink-primary)]">
               IntentFit Triage Inspector
-            </h2>
-            <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-code text-[10px] font-medium uppercase tracking-wider text-[var(--ink-secondary)]">
-              Engine View
-            </span>
+            </h1>
             {selectedTurn ? (
               <span className="rounded-[2px] border border-[var(--verdict-auto-border)] bg-[var(--verdict-auto-bg)] px-1.5 py-0.5 font-mono-code text-[10px] font-medium text-[var(--verdict-auto-fg)]">
                 {isLatestTurn
@@ -74,7 +88,7 @@ export function TriageInspectorPanel({
           </span>
         </div>
 
-        <div className="w-full sm:w-auto sm:min-w-[260px]">
+        <div className="w-full sm:w-auto sm:min-w-[270px]">
           <SegmentedSwitch
             ariaLabel="Routing evaluation mode"
             value={runMode}
@@ -97,7 +111,54 @@ export function TriageInspectorPanel({
         </div>
       </header>
 
-      {/* Idle state: preserve live pipeline preview and frozen gate thresholds */}
+      {/* Compact top switcher bar lets operators jump across analyzed customer messages */}
+      {turns.length > 0 ? (
+        <div
+          aria-label="Analyzed customer messages"
+          className="flex flex-col gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[var(--ink-secondary)]">
+              Analyzed Customer Messages
+            </span>
+            <button
+              type="button"
+              onClick={onGoToChat}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border-hairline)] bg-transparent px-2.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:border-[var(--border-control)] hover:text-[var(--ink-primary)]"
+            >
+              <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+              <span>Back to Chat</span>
+            </button>
+          </div>
+          <div className="flex items-stretch gap-2 overflow-x-auto pb-0.5">
+            {turns.map((turn) => {
+              const isSelected = turn.id === selectedTurn?.id;
+              const timeLabel = formatTurnTimestamp(turn.timestamp);
+              return (
+                <button
+                  key={turn.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectTurn(turn.id)}
+                  className={cn(
+                    "flex min-w-[200px] max-w-[280px] shrink-0 cursor-pointer flex-col gap-0.5 rounded-[2px] border px-3 py-2 text-left transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+                    TURN_CHIP_CLASS[isSelected ? "selected" : "idle"],
+                  )}
+                >
+                  <span className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[var(--ink-muted)]">
+                    {`Turn #${turn.turnNumber}${timeLabel ? ` · ${timeLabel}` : ""}`}
+                  </span>
+                  <span className="truncate text-xs text-[var(--ink-primary)]">
+                    {turn.customerText}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Empty state: preserve live pipeline preview with direct CTA to Chat */}
       {!selectedTurn ? (
         <m.div
           key="idle-preview"
@@ -141,9 +202,16 @@ export function TriageInspectorPanel({
             </div>
           </div>
 
-          <div className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-6 text-center text-xs text-[var(--ink-secondary)]">
-            Send a customer message or pick a guided scenario on the left to inspect
-            its 3-gate routing verdict, signal rails, and contract trace.
+          <div className="flex flex-col items-center gap-3 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-7 text-center">
+            <p className="max-w-md text-xs leading-relaxed text-[var(--ink-secondary)]">
+              No customer messages analyzed yet. Start a conversation in the Banking
+              Support Chat tab to inspect its 3-gate routing verdict, signal rails, and
+              contract trace here.
+            </p>
+            <EditorialButton type="button" onClick={onGoToChat} className="min-h-[38px] px-4 text-xs">
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Go to Chat</span>
+            </EditorialButton>
           </div>
         </m.div>
       ) : null}
@@ -178,7 +246,6 @@ export function TriageInspectorPanel({
             onOverride={onOverride}
           />
 
-          {/* On-demand baseline comparison banner keeps chat turns intact during fetch/error */}
           {runMode === "compare" && compareLoading && !activeCompare ? (
             <div
               role="status"
@@ -207,18 +274,10 @@ export function TriageInspectorPanel({
           ) : null}
 
           {runMode === "compare" && activeCompare ? (
-            <CompareDiffStrip
-              compare={activeCompare}
-              policy={policy}
-              queueMap={queueMap}
-            />
+            <CompareDiffStrip compare={activeCompare} policy={policy} queueMap={queueMap} />
           ) : null}
 
-          <GatePrecedenceStepper
-            response={activeRoute}
-            policy={policy}
-            queueMap={queueMap}
-          />
+          <GatePrecedenceStepper response={activeRoute} policy={policy} queueMap={queueMap} />
 
           <BulletSignalRail response={activeRoute} policy={policy} />
 
