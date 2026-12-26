@@ -9,8 +9,8 @@ pending, not ticked. Every sign-off cell stays blank (`____`) until a human reco
 
 > [!NOTE]
 > **Status on Sat 26 Dec (issue #25 closeout):** the tag, Release assets, P3 addendum, Modal
-> non-stub deploy and Vercel production deploy have evidence (Release record below). Still
-> pending: the official `test` pass and its addendum (#6). The phone check of the Vercel site
+> non-stub deploy and Vercel production deploy have evidence (Release record below). The official
+> `test` pass ran once (reservation `bd78d8c2...`) and its addendum is published. The phone check of the Vercel site
 > (C7) was waived by the repository owner on 26 Dec; automated live checks stand in its place.
 > The Saturday `min_containers=1` flip (F2) was not run. Boxes stay unticked until a human signs.
 **Freeze handoff.** `ivory-26` owns the final freeze, the annotated `v1.0-freeze` tag, the Release
@@ -42,15 +42,15 @@ Record the observed values; leave every cell `____` until then.
 | `artifacts.tar.gz` sha256 | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (743,003,491 B) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
 | `MANIFEST.sha256` sha256 | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
 | P3 addendum (`reports-addendum-p3.tar.gz`) sha256 | `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03`; `MANIFEST.addendum-p3.sha256` `a1275d7423ebe4ea7c224deb07f86f225f37be0387b8768ba376f36e93a9df8b` (#25 evidence posted 12:56 IST; unsigned) | ____ | ____ |
-| Test addendum (`reports-addendum-test.tar.gz`) sha256 | ____ (pending the sealed pass, #6) | ____ | ____ |
+| Test addendum (`reports-addendum-test.tar.gz`) sha256 | `7ca69d48030597098f318651744d046cb27eb079e0bcfa1d856d9025ad187067` (18,734 B); `MANIFEST.addendum-test.sha256` `740d955617291afdd078b643f436185f83863efd7789ac44c495d1b953176db5`; download-back `sha256sum -c` OK (#25 evidence posted 14:45 IST; unsigned) | ____ | ____ |
 | `active_model.json` sha256, baseline (runtime `onnx_fp32`) | `d46d3fae4bbf30e295164d9044bc5805e4959982ea5c97ef956f19f4425ef6db` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | `active_model.json` sha256, tuned (runtime `onnx_fp32`) | `f9cfc180b28ccf2fc18db71fe723c019923abb40b01b5acdfce01dc75c0d2ce9` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Policy sha256, baseline (`routing_policy.baseline.json`) | `08213d8d6ffd8bd890f3000f2123ecb430f68ef9939355ef1cac9d3155f5fd68` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Policy sha256, tuned (`routing_policy.tuned.json`) | `d55a3fece6bebc85e3c1984fdd64135274d5b57d5ba833b71a52f1e1e9687e5c` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | Split manifest hash | `7b3aaa22421e9d3c03b18e6f8f52bb387103b15b037f5a6e8bf1f487279c3081` (#25 evidence posted 11:41 IST; unsigned) | ____ | ____ |
 | `test_eval_count` before sealed pass | 0 (both policy files) (#25 evidence posted 12:23 IST; unsigned) | ____ | ____ |
-| `test_eval_count` after sealed pass | ____ (pending, #6) | ____ | ____ |
-| Sealed-test reservation id | ____ (pending, `refs/tags/sealed-test/v1.0-freeze/*`) | ____ | ____ |
+| `test_eval_count` after sealed pass | 1 (`eval_summary.json`, sealed-test guard state; `results_sha256` `8b4853b72c1c2ed0cd47be239868dcbff55e598c0a6e5ef93c281cd5c3a7671c`) (#25 evidence posted 14:17 IST; unsigned) | ____ | ____ |
+| Sealed-test reservation id | `bd78d8c230336846288f69c4322d6d92395bf212` (`refs/tags/sealed-test/v1.0-freeze/claim`); `completed` tag object `b538ff44510b41eb6b77a2ee03251814b26c4bdd` (#25 evidence posted 14:17 IST; unsigned) | ____ | ____ |
 | Modal API URL | https://karpesahil2007--intentfit-api.us-east.modal.run (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | Modal app name | `intentfit` (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
 | Vercel URL | https://intent4shell.vercel.app (#25 evidence posted 12:43 IST; unsigned) | ____ | ____ |
@@ -118,7 +118,7 @@ Artifact evidence: `infra-eval/deploy/package_artifacts.sh`,
 | B3 | Reports exist, validate against schemas; numbers match docs/README | ____ | ____ | ____ |
 | B4 | OOS synthetic probe split calib/eval; bake-off done | ____ | ____ | ____ |
 | B5 | ONNX FP32 + INT8 baseline/tuned; `val` gate in `active_model.json`; policies; manifest | ____ | ____ | ____ |
-| B6 | Test split evaluated once after freeze; pre-registered targets recorded | ____ | ____ | ____ |
+| B6 | Test split evaluated once after freeze; pre-registered targets recorded | ____ | ____ | `eval_summary.json` in `reports-addendum-test.tar.gz`, `test_eval_count` 1; targets: calibration, expected cost, Macro-F1, INT8 parity, OOS PASS; HIGH-tier safety FAIL (precision 0.9688 at coverage 0.8729, below 0.99) |
 | B7 | `artifacts/` uploaded to Modal read-only Volume; layout verified | ____ | ____ | ____ |
 | B8 | Release `v1.0-freeze-artifacts` attached to tag with manifest; fetch and verify work | ____ | ____ | ____ |
 

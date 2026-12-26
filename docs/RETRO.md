@@ -59,7 +59,7 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 ### Didn't work or was awkward
 
 - The freeze slipped from Fri 21:15 to Sat 12:23, which pushed deploys and k6 into the Saturday
-  window; the sealed pass was still pending at the end of the window. The Saturday warm flip and `preflight_sat.txt` were skipped.
+  window; the sealed pass completed at 14:17, near the end of the window. The Saturday warm flip and `preflight_sat.txt` were skipped.
 - k6 covered `onnx_int8` only with shortened stages; the served `onnx_fp32` runtime is not
   measured under k6.
 - The Vercel phone check was not done; the owner waived it on 26 Dec.
@@ -80,7 +80,10 @@ stats were not exported.
 | k6 50x error rate | 0.931 (6,789 of 7,292 were 503) | same | measured | Load shedding at `MAX_IN_FLIGHT_REQUESTS` 32 |
 | Modal sanity | 479/479 HTTP 200 at 8 req/s, p95 748 ms end-to-end | `modal_sanity_summary.json`, same addendum | measured | India to us-east, includes network; cold start unmeasured |
 | Selected rung on `val` | Top-1 0.855, Macro-F1 0.8399 (Rung 0: 0.779 / 0.7193) | `ablation_table.json`, `v1.0-freeze` Release | measured | `val` is selection-only, not a headline result |
-| Test-split metrics | pending | `eval_summary.json`, test addendum (#6) | n/a | Filled after the single sealed pass |
+| Tuned, sealed `test` (n=3,080) | Top-1 0.7870, Macro-F1 0.7743, calibrated ECE 0.0306, expected cost/message 0.2420 | `eval_summary.json`, `reports-addendum-test.tar.gz` | measured | Single pass, `test_eval_count` 1 |
+| Tuned minus Rung 0 on `test` | Top-1 +0.1328, Macro-F1 +0.1744 (95% CI 0.1618-0.1869), expected cost -0.0578 | same | measured | McNemar exact p reported as 0.0 |
+| Pre-registered targets | Calibration, expected cost, Macro-F1, INT8 parity, OOS: pass. HIGH-tier safety: fail (precision 0.9688 at coverage 0.8729, target 0.99) | `eval_summary.pre_registered_targets` | measured | Policy frozen; not retuned |
+| OOS `probe_eval` (n=110), tuned energy | AUROC 0.9883, FPR@95%TPR 0.0367 | `oos_probe_report.json`, same addendum | measured (synthetic probe, directional) | Not field evidence |
 
 ## 7. Privacy check
 
@@ -102,7 +105,7 @@ Human attestation is required for each line; none is ticked here.
 | Final reports (`artifacts/reports/*.json`) | `artifacts.tar.gz` on the `v1.0-freeze` Release | `60b8e80bbb96b2209ff3f61ceaa82fb31f62c3e3b35f9c18080d1e1feaa1de71` (tarball, not individual reports) | Published |
 | `artifacts/MANIFEST.sha256` | Release asset `MANIFEST.sha256` | `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840` | Published |
 | `k6_summary.json` | `reports-addendum-p3.tar.gz` (Release asset) | `40c4a9e6a5f1515dd84f845bc1fbf97b220fdf8dcd0ddcc60c7a4787a040fc8a` (file); `6c266f9a8a8cb2df1c9c673539a0d4c2875cb2061719e2d8f479f5f7c7398d03` (tarball) | Published |
-| Test addendum (`eval_summary.json`, probe report) | `reports-addendum-test.tar.gz` (Release asset) | pending | #6 |
+| Test addendum (`eval_summary.json`, probe reports) | `reports-addendum-test.tar.gz` (Release asset) | `7ca69d48030597098f318651744d046cb27eb079e0bcfa1d856d9025ad187067` (tarball); `eval_summary.json` `5b476cf50978f6ee3a0dbb3142caac2fea569b29101760bf737266a3664ba536` | Published |
 | Feedback stats export | Not exported | n/a | human: ____ |
 | `preflight_local_sat.txt` / `preflight_sat.txt` | Not produced | n/a | n/a |
 | `event_input_summary.json` | Not produced (no organiser file) | n/a | n/a |
@@ -115,6 +118,7 @@ Human attestation is required for each line; none is ticked here.
 | 1 | Add `ml/src/ingest_event.py` for `make ingest-event` | human: ____ | P2 | not filed | Noted under P1 (ML closeout) on #25; P2 after the event because no organiser file arrived |
 | 2 | Preset 01 badge vs live AGENT_ASSIST | human: ____ | P2 | not filed | Needs a post-freeze frontend change |
 | 3 | k6 on served `onnx_fp32`, full 3-mode stages | human: ____ | P2 | not filed | Scope limit from #21 / #66 |
+| 4 | HIGH-tier safety target missed on `test` (precision 0.9688 vs 0.99) | human: ____ | P1 | not filed | Needs a new policy version; never tune on `test` |
 
 ## 10. Retro sign-off
 
