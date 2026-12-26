@@ -50,10 +50,29 @@ No raw customer text or private row IDs appear in this document.
 | `tuned` | `-4.0665` | `53/55` (`0.964`) | `54/55` (`0.982`) | `1` | `1` |
 | `baseline` | `-4.1504` | `38/55` (`0.691`) | `48/55` (`0.873`) | `2` | `4` |
 
-  The five-signal detector bake-off with the ID side (AUROC, FPR@95%TPR, TPR@1%FPR, ID flag
-  rate) is computed by the Issue #6 sealed pass via `run_authorized_probe_eval_bakeoff` and is
-  published as `reports/oos_probe_report.json` and `reports/eval_summary.json` (`oos`) in the
-  `reports-addendum-test.tar.gz` Release asset; it is not duplicated here.
+  The five-signal detector bake-off with the ID side was computed by the Issue #6 sealed pass via
+  `run_authorized_probe_eval_bakeoff`. It is published as `reports/oos_probe_report.json`
+  (SHA-256 `b0f8971f...5209`) and `reports/eval_summary.json` (`oos`, SHA-256 `5b476cf5...a536`) in
+  the `v1.0-freeze` Release asset `reports-addendum-test.tar.gz` (SHA-256 `7ca69d48...7067`,
+  manifest `MANIFEST.addendum-test.sha256` SHA-256 `740d9556...6db5`). The ID side is the single
+  sealed `test` pass (`n=3,080`, reservation `bd78d8c2...f212`); the OOS side is `probe_eval`
+  (`n=110`). Measured, `tuned`, synthetic OOS probe (directional for OOS, not field evidence):
+
+| Signal | AUROC | FPR@95%TPR | TPR@1%FPR | OOS recall at operating threshold | ID flag rate |
+|---|---:|---:|---:|---:|---:|
+| `energy` (operating) | `0.9883` | `0.0367` | `0.6818` | `0.9727` | `0.0578` |
+| `max_logit` | `0.9821` | `0.0974` | `0.6727` | `0.9091` | `0.0601` |
+| `entropy` | `0.9542` | `0.3461` | `0.6818` | `0.8545` | `0.0614` |
+| `msp` | `0.9086` | `0.4847` | `0.5273` | `0.6909` | `0.0558` |
+| `margin` | `0.8572` | `0.5308` | `0.1091` | `0.4000` | `0.0565` |
+
+  Cross-check with this lane's independent scorer: energy recall `0.9727` equals `107/110`
+  (`53` near + `54` far), the `probe_eval` ID hash matches (`444a3358...9c32`), and missed-OOS
+  auto-routes (`tuned` `2`, `baseline` `6`) match the routing report. `baseline` energy: AUROC
+  `0.9480`, FPR@95%TPR `0.1708`, recall `0.7818` (`86/110` = `38` near + `48` far, matching this
+  lane), ID flag rate `0.0581`. Disclosure: only the energy threshold is the frozen `train_fit` OOF
+  operating threshold; the other four signals use the `0.95` quantile of `train_fit` in-sample
+  scores because OOF logits are not in the frozen artifacts.
 - **Runtime parity check on `val`** (allowed use: runtime/INT8 parity only): the scorer reproduced
   all `1,000` `validation_logits.json` rows (Release asset, not committed) for both models with max absolute logit
   difference `0.0`, argmax agreement `1.0`, and routing-action agreement `1.0`
