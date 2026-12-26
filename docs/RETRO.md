@@ -42,6 +42,7 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 |---|---|---|---|---|---|
 | 26 Dec, before 12:43 | Modal container crash loop on deploy | Wrapper fix in `infra-eval/deploy/modal_app.py` (#80, merged as `bc41f59`); backend, contracts and artifacts stay the tag's | Not measured | yes | #80 |
 | 26 Dec | Preset 01 "Clear transfer delay" badged Auto-Route; live model returns AGENT_ASSIST (entropy 0.32 > 0.30) | Code frozen; docs and demo script describe the live behaviour | n/a | Documented, not changed | #25 tracker (P3 finding) |
+| 26 Dec, 14:17-14:27 | Vercel project linked to GitHub after the freeze; `main` auto-deployed to production (`4a6acf3`, then `6dd63fc` with post-freeze frontend PR #79, bundle `index-D3mpbem8.js`) | With owner approval: promoted the frozen-tag deployment `dpl_GTQAznLPjk6XZTTesYU5RdLgH6rY` (from `f7dcaf9`) back to production and removed the GitHub link from the Vercel project. Verified bundle `index-W8bZjhLH.js`, `verify-deploy.sh --expect-live` 44/44 PASS, `check_live_sha.py` PASS at 14:26. Modal not redeployed | ~10 (not measured precisely) | yes | #25 tracker |
 | 26 Dec | `ml/src/ingest_event.py` (`make ingest-event`) not on `main` | Run sheet falls back to the Batch tab | n/a | Open gap | #25 tracker (P1 gap) |
 
 ## 5. What worked / what didn't
@@ -62,6 +63,8 @@ No judge Q&A log exists. No live judge session was recorded in issue #25 or the 
 - k6 covered `onnx_int8` only with shortened stages; the served `onnx_fp32` runtime is not
   measured under k6.
 - The Vercel phone check was not done; the owner waived it on 26 Dec.
+- A post-freeze GitHub link on the Vercel project made `main` merges deploy to production for about
+  10 minutes. Deploys after the freeze should come from the tag only, with Git auto-deploy off.
 - The bundle manifest naming (`MANIFEST.prefreeze.sha256` vs `MANIFEST.sha256`) needed a
   late decision (Option A rename, byte-identical).
 

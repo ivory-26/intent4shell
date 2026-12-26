@@ -158,7 +158,7 @@ the tag.
 | C4 | Evidence & Scale reads real JSON; sliders recompute; no placeholders; failure gallery | ____ | ____ | ____ |
 | C5 | `/docs` public; `/metrics` scrapes; health shows sha, artifact, model, dataset, rung, precision | ____ | ____ | ____ |
 | C6 | Modal deployed (`min_containers=0`, `max_containers=1`); CORS; feedback persists; k6 report endpoint | ____ | ____ | ____ |
-| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec |
+| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | `verify-deploy.sh --expect-live` 44/44, header sha `f7dcaf9` (#22 comment 8087453125); phone check waived by owner 26 Dec. Incident 14:17-14:27 IST: Git auto-deploy put `main` (`6dd63fc`) live; rolled back to the tag deployment, Git link removed, 44/44 PASS again (#25 tracker) |
 | C8 | k6 real runs (3 modes) merged into `k6_summary.json`; hardware + labels | ____ | ____ | ____ |
 | C9 | `infra-eval/preflight.sh` PASS saved for local + Modal | ____ | ____ | ____ |
 | C10 | Event-day dry run; `used_for_training:false` in summary + predictions | ____ | ____ | ____ |
