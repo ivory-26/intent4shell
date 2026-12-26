@@ -239,15 +239,66 @@ LGTM/Alloy is **not run** (stretch observability skipped).
 
 ## 6. k6 benchmarks (`infra-eval/k6/`)
 
+Full flags, outputs, exit codes, and interpretation:
+[`infra-eval/k6/README.md`](../infra-eval/k6/README.md). Methodology:
+[`EVALUATION.md`](EVALUATION.md) §10.
+
+**Prerequisites:** Docker Compose v2 (Linux containers), k6 v2.4.0, Python 3.11+, and on
+Windows Git Bash (`C:\Program Files\Git\bin\bash.exe`), not PowerShell or WSL bash. Real modes
+need the Release model artifacts (`artifacts/models/...`, `artifacts/policy/...`, verified
+against `artifacts/MANIFEST.sha256`); `pytorch_fp32` also needs local
+`pytorch_ref/checkpoint_best.pt` per model. Run `mkdir -p artifacts` first.
+
 ```sh
-# Bench runs sequentially per mode; obs off; FEEDBACK_STORAGE=disabled; Compose backend only
-infra-eval/k6/run_benchmarks.sh --quick     # or full; writes raw JSON + merges k6_summary.json
+# 1. Smoke first (stub needs no artifacts; output is illustrative, never evidence, never published)
+bash infra-eval/k6/run_benchmarks.sh --quick --stub --modes onnx_int8
+bash infra-eval/k6/run_benchmarks.sh --quick     # quick smoke on artifacts; or: make bench BENCH_ARGS=--quick
+
+# 2. Full run: 3 modes sequentially, obs off, FEEDBACK_STORAGE=disabled, backend only
+bash infra-eval/k6/run_benchmarks.sh             # or: make bench; publishes by default
 ```
 
-k6 v2.4.0 uses `handleSummary()` (not `--summary-export`); 1x/10x/50x = 2/20/100 VUs; results
-merged into `artifacts/reports/k6_summary.json` and published. Record hardware, cores, container
-limits, commit SHA, warm-up exclusion, error rate, p50/p90/p95/p99, peak RSS. Modal sanity only
-at ≤100 req/s (< default 200 req/s cap); never run 50x against Modal.
+- Modes run sequentially, one at a time: build/start Compose `backend`, wait for `/readyz`,
+  check `/healthz` gates, run k6, tear down. `pytorch_fp32` uses the bench image plus
+  `infra-eval/k6/docker-compose.pytorch.yml`; the two ONNX modes use core plus bench. Options:
+  `--modes`, `--endpoint route|batch`, `--batch-size N`, `--skip-build`, `--keep-up`,
+  `--no-merge`, `--publish`, `--dry-run` (see the k6 README).
+- k6 v2.4.0 uses `handleSummary()` (not `--summary-export`). Per mode: warm-up 10 s, then
+  1x/10x/50x = 2/20/100 VUs for 30 s / 60 s / 60 s with 3 s gaps. Budget about 3 minutes per
+  mode plus build and readiness, under the 12-minute budget for 3 modes.
+- Raw JSON, `run_meta.json`, `mode_meta.json`, `healthz.json`, `rss_samples.csv`, and logs land
+  in `artifacts/reports/k6_raw/<UTC timestamp>/` (gitignored). The merge writes
+  `<run dir>/k6_summary.json`; a threshold breach (k6 exit 99) keeps the data valid and is
+  recorded as `thresholds_failed`.
+
+**After the run, check before publishing:**
+
+- `python infra-eval/k6/merge_k6.py --check artifacts/reports/k6_summary.json` passes against
+  the frozen v1.1.0 schema; `provenance` is `measured` (not `illustrative`), and `config` shows
+  `feedback_storage: disabled` and `obs_off: true`.
+- Each mode has stages `1x`, `10x`, `50x` with `warmup_excluded: true`, p50/p90/p95/p99, RPS,
+  request count, `error_rate`, `http_req_failed`, `status_counts`, and `peak_rss_mb`;
+  `hardware` records CPU model/cores/RAM and `git_sha` matches `git rev-parse HEAD`. `--quick`
+  and `--stub` runs do not count as evidence.
+- A full non-stub run publishes by default: `--publish` copies the merged summary to
+  `artifacts/reports/k6_summary.json` and is refused with `--stub`/`--external`. That path is
+  gitignored; the file goes out as a Release asset listed in `artifacts/MANIFEST.sha256`, never
+  in plain git.
+
+**Modal sanity** (needs the #20 deployment; URL passed at runtime, never committed):
+
+```sh
+bash infra-eval/k6/run_modal_sanity.sh --base-url https://<modal-url> --rate 20 [--cold-idle-s S]
+```
+
+At most 100 req/s (below the default 200 req/s per-function cap); one warm k6 run and, when
+`--cold-idle-s S` is greater than 0 (default 0 skips it), separately timed cold-candidate
+requests after idling with `min_containers=0`. Never run the 1x/10x/50x stages against Modal.
+The URL is recorded as `redacted`; output under `artifacts/reports/modal_sanity/<UTC
+timestamp>/` is not a contract report.
+
+**Restore the normal stack** after bench runs: `make up` rebuilds the core ONNX stack; `make
+down` stops it.
 
 ## 7. Modal deploy (`infra-eval/deploy/`)
 

@@ -205,6 +205,38 @@ pairs, slices) must be computable from these files.
   Label every output as **measured** (R_measured, escalation rate, cost) or **projected**
   (scaled volumes); never present illustrative slider numbers as measured.
 
+### Interpreting `k6_summary.json`
+
+Tooling and commands: [`infra-eval/k6/README.md`](../infra-eval/k6/README.md).
+
+- VUs are closed-loop with no think time, so RPS is the throughput the server sustained at
+  that concurrency and latency rises with queueing at 50x.
+- Warm-up runs as a separate tagged scenario and is excluded from stage results.
+- Percentiles are per stage from `http_req_duration{stage:<label>}`; `rps = requests /
+  duration_s`.
+- `error_rate` counts non-200 responses or failed body checks; `http_req_failed` is k6's
+  transport/status failure rate. `status_counts` shows 429/503 if the in-flight limiter sheds
+  load: rate limiting is off in the bench override, but `MAX_IN_FLIGHT_REQUESTS` still applies.
+- `peak_rss_mb` is the maximum VmRSS of container PID 1 sampled about once per second inside
+  the stage window, not cgroup memory. `hardware` is the host; the container is bounded by the
+  Docker Desktop VM and the 2g `mem_limit` (both recorded in notes). One uvicorn worker per
+  container; k6 runs on the same host and competes for CPU, so results are a single-host lower
+  bound, not a cloud SLA.
+- `provenance` is `measured` only for real non-stub local Compose runs; `illustrative` for
+  stub, external, or missing-RSS runs. The pre-registered latency target (p95 <= 250 ms warm at
+  target local load) is judged from the measured file only.
+- Micro-batching: compare `onnx_int8_microbatch` against `onnx_int8` at equal stage and claim a
+  gain only if RPS rises without a p95 regression (D10, ROADMAP). At the current commit the
+  backend exposes `MICRO_BATCH_ENABLED` in `/healthz`, but the async micro-batcher itself is
+  still an open backend roadmap item; until it lands the two ONNX modes are expected to match
+  and no micro-batching claim may be made.
+- `pytorch_fp32` runs the same FastAPI app through `infra-eval/k6/pytorch_bench_adapter.py`
+  (bench image only, never deployed); `/healthz` reports `runtime_mode` `auto` with
+  `active_precision` `pytorch`.
+- Capacity projections use measured RPS with the §10 formulas and stay labelled projected. The
+  merge writes no `capacity` block because the escalation rate must come from
+  `eval_summary.json`.
+
 ## 11. Pre-registered targets (set before the single test run)
 
 | Target | Criterion | Result |
