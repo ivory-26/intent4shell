@@ -237,7 +237,7 @@ Run sheet: `docs/SATURDAY_RUN_SHEET.md` (mirrors the steps below; follow it on t
 | F3 | Evaluation; Triage single-message primary; organiser data saved, ingested, never tuned on | ____ | ____ | ____ |
 | F4 | Judge questions/answers logged in scratch note for retro | ____ | ____ | No judge Q&A log exists (see [RETRO.md](RETRO.md)) |
 | F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | Modal stayed `min_containers=0` (deployment v3, 12:44 IST; no redeploy); last live API request 14:49:32 IST, `shutdown.complete` 14:55:20, `modal container list --json` = `[]` at 14:56:10 IST; Docker daemon not running and `curl` to `:8000`/`:3000` refused (exit 7) at 14:47 IST; no local write URL open |
-| F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | ____ |
+| F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | [RETRO.md](RETRO.md) written from #25 evidence (archive list §8, metadata only; human sign-off left blank); Release assets unchanged (`artifacts.tar.gz` `60b8e80b...`, `MANIFEST.sha256` `aa49a76d...`); test addendum `7ca69d48...` published; no organiser file received (#25 tracker) |
 
 Section signed off by ____ at ____ IST.
 
