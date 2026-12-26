@@ -225,10 +225,20 @@ jobs:
           set -euo pipefail
           shellcheck -s bash infra-eval/preflight.sh infra-eval/restart_persistence.sh \
             infra-eval/deploy/upload_artifacts.sh infra-eval/deploy/fetch_artifacts.sh \
-            infra-eval/deploy/package_artifacts.sh
+            infra-eval/deploy/package_artifacts.sh \
+            scripts/release/freeze_release.sh scripts/release/verify_release.sh
 
       - name: Check k6 summary contract mock
         shell: bash
         run: |
           set -euo pipefail
           python infra-eval/k6/merge_k6.py --check contracts/mocks/k6_summary.mock.json
+
+      # Release tooling (issue #25): temp git repos, fake gh, no network or secrets.
+      - name: Test release tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+          python -m pytest scripts/release/tests -q

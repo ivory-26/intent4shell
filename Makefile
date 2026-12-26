@@ -9,7 +9,7 @@ PREFLIGHT_ARGS ?=
 
 .PHONY: help install-hooks hooks-check docs-check contracts-check \
   test ml-test typecheck build-fe up down bench preflight demo-reset \
-  ingest-event verify
+  ingest-event verify hygiene release-test release-plan release-verify live-sha
 
 # List every target and its purpose (default target).
 help:
@@ -32,6 +32,11 @@ help:
 	@echo "  make demo-reset                              Reset demo policy overlay and feedback DB"
 	@echo "  make ingest-event FILE=<path> [LABELED=auto]"
 	@echo "                                               Inference-only event-day ingest (ml/src/ingest_event.py)"
+	@echo "  make hygiene                                 Repo hygiene audit (secrets, weights, DB, status, hook, attribution)"
+	@echo "  make release-test                            Tests for scripts/release/"
+	@echo "  make release-plan                            Dry-run freeze prechecks and tag/Release plan (changes nothing)"
+	@echo "  make release-verify                          Verify the published v1.0-freeze tag and Release assets"
+	@echo "  make live-sha [LIVE_SHA_ARGS=...]            Check README and live /healthz commit sha against the tag"
 	@echo ""
 	@echo "Variables: PYTHON=$(PYTHON) (default: python); BENCH_ARGS, PREFLIGHT_ARGS, FILE, LABELED"
 
@@ -98,6 +103,30 @@ demo-reset:
 ingest-event:
 	@if [ -z "$(strip $(FILE))" ]; then echo "Usage: make ingest-event FILE=<path> [LABELED=auto]" >&2; exit 2; fi
 	$(PYTHON) ml/src/ingest_event.py --file "$(FILE)" --labeled "$(or $(strip $(LABELED)),auto)"
+
+# --- Release (issue #25; see docs/RELEASE.md) -------------------------------
+
+LIVE_SHA_ARGS ?= --readme README.md
+
+# Repo hygiene audit (read-only).
+hygiene:
+	$(PYTHON) scripts/release/hygiene_audit.py
+
+# Tests for the release tooling.
+release-test:
+	$(PYTHON) -m pytest scripts/release/tests -q
+
+# Dry-run freeze prechecks and print the tag/Release commands; never tags or publishes.
+release-plan:
+	bash scripts/release/freeze_release.sh
+
+# Read-only verification of the published tag and Release assets.
+release-verify:
+	bash scripts/release/verify_release.sh
+
+# README and live /healthz commit sha must match the v1.0-freeze tag.
+live-sha:
+	$(PYTHON) scripts/release/check_live_sha.py $(LIVE_SHA_ARGS)
 
 # --- Aggregate gate --------------------------------------------------------
 

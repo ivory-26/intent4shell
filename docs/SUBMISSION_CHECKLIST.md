@@ -1,7 +1,61 @@
 # Submission Checklist
 
-All times IST. Tick boxes with time + initials. Do not claim a box without verifying the
-evidence artifact. No AI-tool co-author tags in commits or docs.
+All times IST (HH:MM). No AI-tool co-author tags in commits or docs.
+
+**How to sign.** Fill each sign-off row with the time (IST `HH:MM`), your initials and an evidence
+pointer: a URL, a file path, a commit sha or an artifact sha256. Tick a box only after verifying
+its evidence; an item without evidence stays unticked. Unsigned items at freeze are listed as
+pending, not ticked. Every sign-off cell stays blank (`____`) until a human records it.
+
+> [!NOTE]
+> **Pending at time of writing:** model artifacts, Release assets, the `v1.0-freeze` tag, the
+> official `test` pass, the Modal non-stub deploy and the Vercel production deploy (tracked in
+> issue #25). Do not tick these items until the evidence exists.
+
+**Freeze handoff.** `ivory-26` owns the final freeze, the annotated `v1.0-freeze` tag, the Release
+publication and the single sealed-test reservation. Lane 1 hands off the final `main` SHA,
+per-model `active_model.json` hashes, unchanged policy hashes, `MANIFEST.sha256`, the split hash
+and `test_eval_count == 0` before tagging. Selected release runtime: `onnx_fp32` for both models, per the issue #6 maintainer confirmation (comment 8073272034); the INT8 parity gate result is recorded separately.
+
+**Evidence tooling.** `make verify` runs `make hooks-check`, `make docs-check` and
+`make contracts-check`. Preflight reports: `infra-eval/preflight.sh --out <file>`. Release assets:
+`infra-eval/deploy/package_artifacts.sh`, `infra-eval/deploy/verify_artifacts.py --layout --strict`,
+`infra-eval/deploy/fetch_artifacts.sh`. Release scripts (plain paths; these may land after this
+checklist): `python scripts/release/hygiene_audit.py`, `scripts/release/freeze_release.sh` (dry-run
+prechecks first, `--execute` only after approval), `scripts/release/verify_release.sh`
+(post-publish download and SHA-256 verification), `python scripts/release/check_live_sha.py`
+(README, live `/healthz` and header sha match the tag).
+
+## Release record
+
+Record the observed values; leave every cell `____` until then.
+
+| Field | Value | Recorded by (initials) | Time (IST) |
+|---|---|---|---|
+| Main commit sha (tagged) | ____ | ____ | ____ |
+| README `Freeze commit:` line added (docs-only commit sha) | ____ | ____ | ____ |
+| Tag name (expected: `v1.0-freeze`) | ____ | ____ | ____ |
+| Tag object sha (annotated) | ____ | ____ | ____ |
+| CI run URL (green) | ____ | ____ | ____ |
+| Release URL (title `v1.0-freeze-artifacts`) | ____ | ____ | ____ |
+| `artifacts.tar.gz` sha256 | ____ | ____ | ____ |
+| `MANIFEST.sha256` sha256 | ____ | ____ | ____ |
+| `active_model.json` sha256, baseline (runtime `onnx_fp32`) | ____ | ____ | ____ |
+| `active_model.json` sha256, tuned (runtime `onnx_fp32`) | ____ | ____ | ____ |
+| Policy sha256, baseline (`routing_policy.baseline.json`) | ____ | ____ | ____ |
+| Policy sha256, tuned (`routing_policy.tuned.json`) | ____ | ____ | ____ |
+| Split manifest hash | ____ | ____ | ____ |
+| `test_eval_count` before sealed pass | ____ | ____ | ____ |
+| `test_eval_count` after sealed pass | ____ | ____ | ____ |
+| Sealed-test reservation id | ____ | ____ | ____ |
+| Modal API URL | ____ | ____ | ____ |
+| Modal app name | ____ | ____ | ____ |
+| Vercel URL | ____ | ____ | ____ |
+| `/healthz` `commit_sha` seen live | ____ | ____ | ____ |
+| Header sha seen on Vercel | ____ | ____ | ____ |
+| Preflight report path (local) | ____ | ____ | ____ |
+| Preflight report path (Modal) | ____ | ____ | ____ |
+| Preflight report path (`preflight_sat.txt`) | ____ | ____ | ____ |
 
 ## A. Repository and hygiene (throughout)
 
@@ -12,6 +66,21 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
 - [ ] `git status` clean; `.gitignore`/`.gitattributes` present; `LICENSE`, `NOTICE.md`, `AGENTS.md`.
 - [ ] CI green on `main` (contracts, backend tests, ML unit tests, frontend typecheck/build).
 - [ ] `make docs-check` green; no broken links; no PENDING placeholders left in user-facing UI.
+
+Hygiene evidence: `python scripts/release/hygiene_audit.py` (secrets, weights, DB files, research
+dumps, `git status`, hook active, no AI-tool attribution); `make verify` covers `make hooks-check`,
+`make docs-check` and `make contracts-check`.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| A1 | Hook installed locally; `make hooks-check` passes | ____ | ____ | ____ |
+| A2 | Commits <600 lines and <20 files; hook passes | ____ | ____ | ____ |
+| A3 | No secrets, `.env`, DB files, weights, raw event-day data or research dumps committed | ____ | ____ | ____ |
+| A4 | `git status` clean; ignore/attributes and license/notice/AGENTS files present | ____ | ____ | ____ |
+| A5 | CI green on `main` (contracts, backend, ML, frontend) | ____ | ____ | ____ |
+| A6 | `make docs-check` green; links valid; no PENDING placeholders in UI | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
 
 ## B. Evidence & artifacts (Fri 25 Dec 12:00–17:30)
 
@@ -30,6 +99,23 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
 - [ ] `artifacts/` uploaded to Modal read-only Volume (layout verified: `models/ policy/ reports/`).
 - [ ] GitHub Release `v1.0-freeze-artifacts` attached to tag with weights/tokenizers/configs/
       reports + `MANIFEST.sha256`; `fetch_artifacts.sh` + `verify-artifacts` work.
+
+Artifact evidence: `infra-eval/deploy/package_artifacts.sh`,
+`infra-eval/deploy/verify_artifacts.py --layout --strict`,
+`infra-eval/deploy/fetch_artifacts.sh`; manifest at `artifacts/MANIFEST.sha256`.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| B1 | `contracts/splits.json` verified; `artifacts/splits.json` regenerated; no test IDs in fit/selection | ____ | ____ | ____ |
+| B2 | Rung 0 baseline trained and documented; 5-fold OOF for baseline + shipped rung | ____ | ____ | ____ |
+| B3 | Reports exist, validate against schemas; numbers match docs/README | ____ | ____ | ____ |
+| B4 | OOS synthetic probe split calib/eval; bake-off done | ____ | ____ | ____ |
+| B5 | ONNX FP32 + INT8 baseline/tuned; `val` gate in `active_model.json`; policies; manifest | ____ | ____ | ____ |
+| B6 | Test split evaluated once after freeze; pre-registered targets recorded | ____ | ____ | ____ |
+| B7 | `artifacts/` uploaded to Modal read-only Volume; layout verified | ____ | ____ | ____ |
+| B8 | Release `v1.0-freeze-artifacts` attached to tag with manifest; fetch and verify work | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
 
 ## C. Product & serving (Fri 25 Dec 15:30–17:30)
 
@@ -52,6 +138,27 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
       `event_input_summary.json` + predictions CSV have `used_for_training:false`.
 - [ ] Privacy: `STORE_TEXT=false` on Modal; grep logs/reports/DB for raw text; UI notice present.
 
+Serving evidence: `infra-eval/preflight.sh --target local --out <file>` and
+`infra-eval/preflight.sh --target modal --base-url <url> --origin <vercel-origin> --out <file>`;
+`python scripts/release/check_live_sha.py` checks README, live `/healthz` and header sha against
+the tag.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| C1 | Local Compose up; backend healthy; nginx SPA; `/healthz`, `/readyz` 200 | ____ | ____ | ____ |
+| C2 | Triage presets verified on `val`; baseline toggle label; Confirm/Override persists | ____ | ____ | ____ |
+| C3 | Batch labeled/unlabeled CSV, export, chunking, event-day aliases | ____ | ____ | ____ |
+| C4 | Evidence & Scale reads real JSON; sliders recompute; no placeholders; failure gallery | ____ | ____ | ____ |
+| C5 | `/docs` public; `/metrics` scrapes; health shows sha, artifact, model, dataset, rung, precision | ____ | ____ | ____ |
+| C6 | Modal deployed (`min_containers=0`, `max_containers=1`); CORS; feedback persists; k6 report endpoint | ____ | ____ | ____ |
+| C7 | Vercel live with `VITE_API_BASE_URL`; incognito + phone check; header sha matches tag | ____ | ____ | ____ |
+| C8 | k6 real runs (3 modes) merged into `k6_summary.json`; hardware + labels | ____ | ____ | ____ |
+| C9 | `infra-eval/preflight.sh` PASS saved for local + Modal | ____ | ____ | ____ |
+| C10 | Event-day dry run; `used_for_training:false` in summary + predictions | ____ | ____ | ____ |
+| C11 | Privacy: `STORE_TEXT=false` on Modal; log/report/DB grep; UI notice | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
+
 ## D. Docs & demo (Fri 25 Dec 17:30–21:15)
 
 - [ ] README For-Evaluators links valid; PENDING table filled from reports; screenshots from
@@ -65,6 +172,19 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
 - [ ] No stretch started unless core checks above are green before 17:30; anything unmerged by
       19:00 dropped.
 
+Docs evidence: `make verify` (`make docs-check`); numbers copied from committed reports only.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| D1 | README links valid; PENDING table filled; screenshots from deployed build | ____ | ____ | ____ |
+| D2 | `MODEL_CARD.md`, `EVALUATION.md`, `LIMITATIONS_AND_FAILURES.md`, `FAQ.md` updated with "not run" rows | ____ | ____ | ____ |
+| D3 | `DECISIONS.md` / ADRs updated; contract changelog updated | ____ | ____ | ____ |
+| D4 | Demo dry run #1 ≤ 6:45; failure playbook rehearsed; numbers sheet printed | ____ | ____ | ____ |
+| D5 | Submission checklist signed; known limitations stated in demo | ____ | ____ | ____ |
+| D6 | No stretch unless core green before 17:30; unmerged work by 19:00 dropped | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
+
 ## E. Freeze (Fri 25 Dec 21:15–21:30)
 
 - [ ] Final commits in hook-sized chunks; `git status` clean; no uncommitted artifacts needed.
@@ -74,7 +194,23 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
       healthy per plan; both URLs recorded.
 - [ ] After 21:30: **no code changes** (docs-only only if explicitly allowed by organisers).
 
+Freeze tooling: `scripts/release/freeze_release.sh` (dry-run prechecks first, `--execute` only
+after approval); `scripts/release/verify_release.sh` (post-publish download and SHA-256
+verification); record the values in the Release record above.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| E1 | Final commits hook-sized; `git status` clean; no uncommitted artifacts needed | ____ | ____ | ____ |
+| E2 | Annotated tag `v1.0-freeze` pushed to `origin/main` | ____ | ____ | ____ |
+| E3 | Release `v1.0-freeze-artifacts` published with assets + manifest; Actions green | ____ | ____ | ____ |
+| E4 | Modal `min_containers=0`; Compose stopped or healthy per plan; both URLs recorded | ____ | ____ | ____ |
+| E5 | After 21:30 no code changes (docs-only only if organisers allow) | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
+
 ## F. Saturday 26 Dec (IST)
+
+Run sheet: `docs/SATURDAY_RUN_SHEET.md` (mirrors the steps below; follow it on the day).
 
 - [ ] 08:45–09:00: local Compose cold start; preflight; `make demo-reset`; tabs open.
 - [ ] 09:00–09:15: Modal `min_containers=1`, warm `/healthz` + one `/v1/route`; verify CORS from
@@ -86,6 +222,17 @@ evidence artifact. No AI-tool co-author tags in commits or docs.
       compose down`; verify no demo URL left accepting writes.
 - [ ] Post-event: archive final reports/feedback stats (metadata only), write retro, keep
       artifacts manifest.
+
+| # | Item (short) | Time (IST) | Initials | Evidence (URL / path / sha) |
+|---|---|---|---|---|
+| F1 | Local Compose cold start; preflight; `make demo-reset`; tabs open | ____ | ____ | ____ |
+| F2 | Modal `min_containers=1`; warm `/healthz` + `/v1/route`; CORS from Vercel; event-day sample; `preflight_sat.txt` | ____ | ____ | ____ |
+| F3 | Evaluation; Triage single-message primary; organiser data saved, ingested, never tuned on | ____ | ____ | ____ |
+| F4 | Judge questions/answers logged in scratch note for retro | ____ | ____ | ____ |
+| F5 | Modal `min_containers=0`; redeploy; zero active containers; `docker compose down`; no open write URL | ____ | ____ | ____ |
+| F6 | Post-event archive (metadata only); retro; artifacts manifest kept | ____ | ____ | ____ |
+
+Section signed off by ____ at ____ IST.
 
 ## G. Rollback / incident quick reference
 
