@@ -1,20 +1,25 @@
 # Demo Script & Walkthrough
 
-Status: script designed before trained artifacts exist. **Verify every preset action on `val`
-during integration and swap wording if needed; never script a number before it is measured.**
-Fill bracketed numbers from `artifacts/reports/eval_summary.json` and `k6_summary.json` only.
+Status: pre-freeze artifacts are frozen in the `v1.0-freeze` Release; measured `val` (selection
+only) and `train_fit` OOF numbers below are cited from the Release JSON
+(`reports/ablation_table.json`, `reports/training_log.json`, `reports/augmentation_report.json`,
+`reports/error_taxonomy.json`, `models/*/active_model.json`, `policy/routing_policy.*.json`).
+Test-split numbers remain PENDING — pending the single sealed test pass (post-freeze addendum);
+k6 latency/throughput remains PENDING — pending measured k6 run, #66. Preset 01's live action is
+recorded from the `v1.0-freeze` deployment (see §2); verify the other presets on the served build
+before relying on them, and never script a number before it is measured on its stated split.
 
 ## 1. Six-minute-thirty pitch (in-person or screen share)
 
 | Time | Beat | What to say / show |
 |---|---|---|
 | 0:00–0:35 | Hook & thesis | "Fintech support gets similar-sounding messages meaning different things. A confidently wrong classifier auto-routes to the wrong queue. We fine-tuned DistilBERT ourselves and built a router that knows when not to guess." Show the reliability thumbnail (Rung 0 raw vs tuned calibrated). |
-| 0:35–1:25 | What we built + **how we trained it** | One line per rung: "Our baseline is our own vanilla fine-tune, Rung 0. Rungs add LLRD/cosine/label smoothing, R-Drop, class weighting, and train-only noise augmentation. Same split, same seed. [wall time] on Kaggle T4×2; we report what didn't help too." Show loss-curve thumbnail from `training_log.json`. |
+| 0:35–1:25 | What we built + **how we trained it** | One line per rung: "Our baseline is our own vanilla fine-tune, Rung 0. Rungs add LLRD/cosine/label smoothing, R-Drop, class weighting, and train-only noise augmentation. Same split, same seed. Three epochs per rung in 103.3 s (Rung 0) to 129.3 s (Rung 3) on the recorded Tesla T4; the full-train-fit ladder selected Rung 3 on val (n=1,000; Macro-F1 0.8399 vs 0.7193 for Rung 0, measured); Rung 4 noise augmentation scored 0.8314 on val, below Rung 3, so we did not ship it — we report what didn't help too." Show per-epoch train/val loss from `training_log.json` (7 runs × 3 epochs, measured). |
 | 1:25–3:05 | **Triage — 5 presets** | Single-message primary surface. For each preset point at the three biggest outputs: **Predicted intent · Calibrated confidence · Review recommendation** (+ `needs_review`), then Top-3/signals/reason codes. Toggle Baseline on presets 1/4/5 ("Vanilla fine-tune, Rung 0 — raw softmax, not a probability you can plan with"). |
 | 3:05–3:45 | Batch & event-day intake | Upload a small labeled CSV or paste unlabeled lines. Show counts, review queue, export; mention organiser-provided file path uses the same parser (`make ingest-event`) and is inference-only. |
 | 3:45–5:15 | **Evidence & Scale** | Fine-tuning evidence (ladder incl. Rung 0, configs, augmentation examples), calibration diagram, cost-matrix/threshold sliders recomputing coverage/cost on held-out signals, risk–coverage, confused-pair diff, error taxonomy + failure gallery. Name one honest limitation. |
-| 5:15–5:55 | Scale & engineering | One compact k6 table + volume calculator (formulas on screen); `/healthz` provenance, `/docs`, CI, Release manifest. |
-| 5:55–6:30 | Limits + judge's turn | "Validation came from train for selection; OOF fit calibration/thresholds; official test was scored once. Stress/OOS probes are synthetic. Here's a failure." Invite a fresh message. |
+| 5:15–5:55 | Scale & engineering | One compact k6 table once measured (PENDING — pending measured k6 run, #66; do not show projected or illustrative numbers as measured) + volume calculator (formulas on screen, projections labelled); `/healthz` provenance, `/docs`, CI, Release manifest. |
+| 5:55–6:30 | Limits + judge's turn | "Validation came from train for selection; OOF fit calibration/thresholds; the official test is scored once after freeze (still PENDING — pending the single sealed test pass). Stress/OOS probes are synthetic. Here's a failure." Invite a fresh message. |
 
 ## 2. The five Triage presets
 
@@ -24,7 +29,7 @@ model does not trigger the intended branch.
 
 | # | Preset | Message (starting text) | Target intent → queue (tier) | Expected tuned action / reason | Baseline contrast to verify |
 |---|---|---|---|---|---|
-| 1 | Clear transfer delay | "I sent £200 to my sister's account yesterday morning but she still hasn't received it. The transfer shows as completed in my app." | `transfer_not_received_by_recipient` → Transfers & Delays (MEDIUM) | `AUTO_ROUTE` · `AUTO_ROUTE_GATES_PASSED` | likely `AUTO_ROUTE` with high raw softmax |
+| 1 | Clear transfer delay | "I sent £200 to my sister's account yesterday morning but she still hasn't received it. The transfer shows as completed in my app." | `transfer_not_received_by_recipient` → Transfers & Delays (MEDIUM) | `AGENT_ASSIST` on the live `v1.0-freeze` deployment (Modal): calibrated entropy ≈0.32 is just above the MEDIUM `auto_max_entropy` gate 0.30, so the tier gate returns `AGENT_ASSIST` (`AGENT_ASSIST_HIGH_ENTROPY`). **Do not claim `AUTO_ROUTE`**, even though the preset chip's static lesson tag reads "Auto-Route". | verify (baseline contrast not scripted) |
 | 2 | Typo + slang | "yo my card got swallowd by the cash mashine lol, how do i get it back??" | `card_swallowed` → ATM & Cash (MEDIUM) | `AUTO_ROUTE` expected; if it lands in `AGENT_ASSIST`, that is an honest result to narrate | verify |
 | 3 | Cross-queue dual intent | "I think someone got into my account — there's a transfer to an account I don't know and my card is missing from my wallet." | `lost_or_stolen_card` → Fraud & Card Security (HIGH) + transfer intent → Transfers & Delays (MEDIUM) | `HUMAN_ESCALATE` · `HUMAN_ESCALATE_CROSS_QUEUE_HIGH_RISK` | baseline must pick one class and auto-route |
 | 4 | High-risk, unsure | "There's a card payment on my statement I don't remember making. It might have been me but I'm not sure." | `card_payment_not_recognised` → Fraud & Card Security (HIGH) | `AGENT_ASSIST` or `HUMAN_ESCALATE` (must **not** be `AUTO_ROUTE`); `P1_BELOW_AUTO_FLOOR` / `LOW_MARGIN` / `HIGH_ENTROPY` | baseline auto-routes on argmax with high raw confidence |
@@ -33,6 +38,11 @@ model does not trigger the intended branch.
 Presenter notes:
 - Call baseline confidence **"raw softmax (uncalibrated)"**; call tuned **"calibrated (T fit on OOF)"**.
   Never compare the two under the same unqualified "confidence %".
+- **Preset 01 is `AGENT_ASSIST` live, not `AUTO_ROUTE`:** the preset chip's static lesson tag
+  reads "Auto-Route", but on the live `v1.0-freeze` deployment (Modal, tag commit `f7dcaf94`) it
+  returns `AGENT_ASSIST` because calibrated entropy is ≈0.32, just above the MEDIUM tier
+  `auto_max_entropy` gate 0.30 (`policy/routing_policy.tuned.json`). Narrate it as an example of
+  the tier gate; do not claim `AUTO_ROUTE` and do not relabel the frozen UI.
 - Quote only measured signals. If a preset behaves differently, say what happened and why it is
   still a valid example of the mechanism (or switch to the verified alternate in `presets.ts`).
 - **Judge types their own message:** if it fails, respond "That's a miss — likely [failure
@@ -68,16 +78,16 @@ Presenter notes:
 
 | Claim | Source of truth | One-step check |
 |---|---|---|
-| Baseline vs tuned metrics | `artifacts/reports/eval_summary.json` | KPI card shows split, n, `generated_at`, `git_sha`; matches JSON |
-| Reliability improved | `eval_summary.json` / `validation_logits.json` | Recompute bins; raw vs calibrated labelled |
+| Baseline vs tuned metrics | `artifacts/reports/eval_summary.json` | **PENDING** — pending the single sealed test pass (post-freeze addendum); pre-freeze `val` diagnostics in `ablation_table.json` and `models/*/active_model.json` |
+| Reliability improved | `eval_summary.json` / `validation_logits.json` | **PENDING** — pending the single sealed test pass (post-freeze addendum); `validation_logits.json` (`val`, n=1,000, both models) is in the Release |
 | Sliders recompute cost/coverage | `policyMath.ts` + `validation_logits.json` | Vitest parity vs Python fixture; note "recomputed on held-out signals" |
-| Ablation ladder | `ablation_table.json` | Open row; config hash, seed, status (`not_run` honest) |
-| We fine-tuned DistilBERT ourselves | `training_log.json`, loss curves, configs, manifest | Epoch losses decrease; config hash matches; base model + revision recorded |
-| Augmentation train-only | `augmentation_report.json` | ≥10 before/after examples; labels unchanged; `applied_to: train_fold_only` |
-| Test untouched for selection | `contracts/splits.json` expected hashes + regenerated `artifacts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests |
-| OOS handling | `eval_summary.json` (`oos`) | Synthetic probe labelled; AUROC/FPR/ID flag rate on `probe_eval` |
-| INT8 within gate | `active_model.json` + `/healthz` | `selected_runtime` and parity deltas |
-| Latency/RPS | `k6_summary.json` | Hardware, VUs, duration, p50/p95/p99, error rate |
+| Ablation ladder | `ablation_table.json` | Open row; config hash, seed, status (`not_run` honest; Rung 5 SupCon `not_run`; Rung 3 selected on `val`, n=1,000) |
+| We fine-tuned DistilBERT ourselves | `training_log.json`, loss curves, configs, manifest | Epoch losses decrease; 7 runs × 3 epochs on Tesla T4, 103.3–129.7 s per run; config hash and base model + revision recorded |
+| Augmentation train-only | `augmentation_report.json` | 12 before/after examples; labels unchanged; `applied_to: train_fold_only`; epoch-1 counts 1,080 / 9,003 rows (11.996% realized, target 12%) |
+| Test untouched for selection | `contracts/splits.json` expected hashes + regenerated `artifacts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests; frozen policies record `test_eval_count: 0` |
+| OOS handling | `eval_summary.json` (`oos`) | **PENDING** — pending post-freeze `probe_eval` scoring (`eval_summary.json` addendum) |
+| INT8 within gate | `active_model.json` + `/healthz` | gate `passed: true` on `val` for both, but `selected_runtime: onnx_fp32` for both (INT8 not served); parity deltas in `active_model.json` |
+| Latency/RPS | `k6_summary.json` | **PENDING** — pending measured k6 run, #66 (hardware, VUs, duration, p50/p95/p99, error rate) |
 | 500k/day capacity | volume calculator formulas | average = 5.79 rps; 5× peak = 28.9 rps; label measured vs projected |
 | Feedback persists | `/v1/feedback/stats` | Persist → restart container → stats survive |
 | Artifacts served are the ones built | `MANIFEST.sha256` | `verify-artifacts`; `/healthz.artifact_sha256` matches |
