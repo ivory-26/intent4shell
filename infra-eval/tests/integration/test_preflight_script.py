@@ -110,7 +110,11 @@ def test_modal_target_accepts_origin_from_env(
 ) -> None:
     if not is_stub:
         pytest.skip("requires the local stub backend")
-    args = ["--target", "modal", "--base-url", base_url, "--skip-artifacts", "--allow-stub"]
+    # --allow-missing-k6 keeps this independent of any local artifacts/reports.
+    args = [
+        "--target", "modal", "--base-url", base_url, "--skip-artifacts", "--allow-stub",
+        "--allow-missing-k6",
+    ]
     result = _run_preflight(
         bash_bin, *args, extra_env={"VERCEL_ORIGIN": "http://localhost:3000"}
     )
@@ -213,6 +217,25 @@ def _reports_line(output: str) -> str:
             "modal",
             [],
             "PASS reports - eval_summary json keys=1; k6_summary json keys=1",
+        ),
+        (
+            {},
+            "modal",
+            [],
+            "FAIL reports - eval_summary missing status=404",
+        ),
+        (
+            {},
+            "modal",
+            ["--allow-missing-addendum"],
+            "SKIP reports - eval_summary and k6_summary absent (allowed with "
+            "--allow-missing-addendum)",
+        ),
+        (
+            {"k6_summary": REPORT},
+            "modal",
+            ["--allow-missing-addendum"],
+            "SKIP reports - eval_summary absent (allowed with --allow-missing-addendum)",
         ),
     ],
 )
