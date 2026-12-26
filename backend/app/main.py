@@ -51,6 +51,12 @@ from backend.app.middleware import (
 )
 from backend.app.reports import ReportStore
 from backend.app.routes_feedback_policy import router as feedback_policy_router
+from backend.app.services.input_guard import (
+    GUARD_REASON_HEADER,
+    HANDLING_MODE_HEADER,
+    evaluate_input_guard,
+    guard_headers,
+)
 from backend.app.store import PredictionStore, hash_text
 from backend.app.schemas import (
     BatchResponse,
@@ -84,6 +90,7 @@ def _error_response(
     *,
     details: dict[str, Any] | None = None,
     request_id: str | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     rid = request_id or get_request_id() or generate_request_id()
     envelope = ErrorEnvelope(
@@ -94,10 +101,13 @@ def _error_response(
             request_id=rid,
         )
     )
+    headers = {"X-Request-ID": rid}
+    if extra_headers:
+        headers.update(extra_headers)
     return JSONResponse(
         status_code=status_code,
         content=envelope.model_dump(mode="json"),
-        headers={"X-Request-ID": rid},
+        headers=headers,
     )
 
 
@@ -826,11 +836,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        if not body.text.strip():
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
             return _error_response(
                 status_code=422,
                 code="VALIDATION_ERROR",
-                message="Message text must not be empty.",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
             )
         if len(body.text) > cfg.max_text_len:
             return _error_response(
@@ -838,6 +851,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
             )
+        response.headers.update(guard_headers(guard))
 
         policy_manager: PolicyManager = application.state.policy_manager
         snapshot = policy_manager.snapshot(body.model)
@@ -951,11 +965,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not_ready = _require_ready(application)
         if not_ready is not None:
             return not_ready
-        if not body.text.strip():
+        guard = evaluate_input_guard(body.text)
+        if guard.blocked:
             return _error_response(
                 status_code=422,
                 code="VALIDATION_ERROR",
-                message="Message text must not be empty.",
+                message=guard.message,
+                details={"handling_mode": guard.handling_mode, "guard_reason": guard.guard_reason},
+                extra_headers=guard_headers(guard),
             )
         if len(body.text) > cfg.max_text_len:
             return _error_response(
@@ -963,6 +980,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 code="LIMIT_EXCEEDED",
                 message=f"Message text exceeds MAX_TEXT_LEN={cfg.max_text_len}.",
             )
+        response.headers.update(guard_headers(guard))
 
         policy_manager: PolicyManager = application.state.policy_manager
         assert engine.contracts is not None
@@ -1337,6 +1355,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "RateLimit-Reset",
             "X-Cache",
             "ETag",
+            HANDLING_MODE_HEADER,
+            GUARD_REASON_HEADER,
         ],
     )
 
