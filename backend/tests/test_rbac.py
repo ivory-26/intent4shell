@@ -159,6 +159,7 @@ def test_role_route_authorization_matrix_and_audit_metrics(
                     )
                     if expected_status == 403:
                         env = ErrorEnvelope.model_validate(resp.json())
+                        assert env.error.code == "FORBIDDEN"
                         assert env.error.request_id == resp.headers["x-request-id"]
                         assert resp.headers.get("x-content-type-options") == "nosniff"
 

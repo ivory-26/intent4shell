@@ -681,7 +681,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                     response = _error_response(
                         status_code=403,
-                        code="UNAUTHORIZED",
+                        code="FORBIDDEN",
                         message="Insufficient permissions for this operation.",
                         request_id=rid,
                     )
