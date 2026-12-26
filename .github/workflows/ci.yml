@@ -225,7 +225,8 @@ jobs:
           set -euo pipefail
           shellcheck -s bash infra-eval/preflight.sh infra-eval/restart_persistence.sh \
             infra-eval/deploy/upload_artifacts.sh infra-eval/deploy/fetch_artifacts.sh \
-            infra-eval/deploy/package_artifacts.sh
+            infra-eval/deploy/package_artifacts.sh \
+            scripts/release/freeze_release.sh scripts/release/verify_release.sh
 
       - name: Check k6 summary contract mock
         shell: bash
