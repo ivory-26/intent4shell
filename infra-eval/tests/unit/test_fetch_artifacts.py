@@ -19,6 +19,15 @@ FETCH_SCRIPT = DEPLOY_DIR / "fetch_artifacts.sh"
 PACKAGE_SCRIPT = DEPLOY_DIR / "package_artifacts.sh"
 
 FIXTURE_FILES: dict[str, bytes] = {
+    "models/baseline/tokenizer/tokenizer.json": b'{"version": "1.0"}\n',
+    "models/baseline/tokenizer/tokenizer_config.json": b'{"model_max_length": 128}\n',
+    "models/baseline/tokenizer/special_tokens_map.json": b'{"pad_token": "[PAD]"}\n',
+    "models/tuned/tokenizer/tokenizer.json": b'{"version": "1.0"}\n',
+    "models/tuned/tokenizer/tokenizer_config.json": b'{"model_max_length": 128}\n',
+    "models/tuned/tokenizer/special_tokens_map.json": b'{"pad_token": "[PAD]"}\n',
+    "reports/ablation_table.json": b'{"status": "fixture"}\n',
+    "reports/validation_logits.json": b'{"status": "fixture"}\n',
+    "reports/validation_logits.json.gz": b"\x1f\x8bnot-a-real-gzip",
     "models/baseline/active_model.json": b'{"model_name": "baseline"}\n',
     "models/baseline/onnx/model_fp32.onnx": b"\x08fake-onnx-baseline" * 64,
     "models/tuned/active_model.json": b'{"model_name": "tuned"}\n',
@@ -207,7 +216,7 @@ def test_package_artifacts_builds_release_bundle(tmp_path: Path) -> None:
     result = run_package(artifacts_dir, release_dir)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "verify_artifacts: OK (8 files)" in result.stdout
+    assert "verify_artifacts: OK (17 files)" in result.stdout
     assert "gh release create" in result.stdout
     assert "gh release upload" in result.stdout
     archive = release_dir / "artifacts.tar.gz"

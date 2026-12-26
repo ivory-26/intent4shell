@@ -30,13 +30,35 @@ DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "artifacts"
 MANIFEST_NAMES = frozenset({"MANIFEST.sha256", "MANIFEST.prefreeze.sha256"})
 EXCLUDED_DIR_NAMES = frozenset({"pytorch_ref", "__pycache__"})
 LAYOUT_DIRS = ("models", "policy", "reports")
+LAYOUT_MODELS = ("baseline", "tuned")
+# Copied (not imported) from ml/src/export_guards.py REQUIRED_TOKENIZER_FILES and
+# backend/app/inference.py TOKENIZER_FILES; the backend loads models/<role>/tokenizer/<file>.
+TOKENIZER_FILES = (
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+)
+# Copied (not imported) from ml/src/bundle_manifest.py POSTFREEZE_REQUIRED_REPORTS,
+# the required inventory for the release MANIFEST.sha256; docs/CONTRACTS.md section 6
+# lists the same reports plus optional ones.
+REQUIRED_REPORTS = (
+    "reports/ablation_table.json",
+    "reports/eval_summary.json",
+    "reports/validation_logits.json",
+    "reports/validation_logits.json.gz",
+)
 LAYOUT_FILES = (
-    "models/baseline/active_model.json",
-    "models/baseline/onnx/model_fp32.onnx",
-    "models/tuned/active_model.json",
-    "models/tuned/onnx/model_fp32.onnx",
-    "policy/routing_policy.baseline.json",
-    "policy/routing_policy.tuned.json",
+    *(
+        rel
+        for role in LAYOUT_MODELS
+        for rel in (
+            f"models/{role}/active_model.json",
+            f"models/{role}/onnx/model_fp32.onnx",
+            *(f"models/{role}/tokenizer/{name}" for name in TOKENIZER_FILES),
+            f"policy/routing_policy.{role}.json",
+        )
+    ),
+    *REQUIRED_REPORTS,
 )
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -260,7 +282,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--layout",
         action="store_true",
-        help="Require the documented deployable layout and its manifest entries.",
+        help="Require the documented deployable layout (models, tokenizer files, policies, "
+        "required reports) and its manifest entries.",
     )
     parser.add_argument(
         "--strict",
