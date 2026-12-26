@@ -4,10 +4,13 @@ Assets referenced by the README and docs. Nothing here is illustrative: every im
 captured from the deployed build or rendered from a report JSON published on the `v1.0-freeze`
 GitHub Release. Each chart carries a footer with its source file, split, provenance and `git_sha`.
 
-## Screenshots (live deployed build)
+## Screenshots (deployed `v1.0-freeze` build, f7dcaf9)
 
-Captured on 2026-12-26 (IST) from <https://intent4shell.vercel.app> in a fresh headless Chromium
-context (no cookies or storage), backed by the Modal API. The footer of every console screenshot
+These show the frozen `v1.0-freeze` build (commit `f7dcaf9`, Vercel deployment
+`dpl_GTQAznLPjk6XZT`), not later `main`. They were captured at about 14:15 IST on 2026-12-26 from
+<https://intent4shell.vercel.app> in a fresh headless Chromium context (no cookies or storage),
+backed by the Modal API. At 14:17 IST Vercel production began auto-deploying `main`, which includes
+post-freeze frontend changes, so the live URL may no longer match these images. The footer of every console screenshot
 shows `mode=live`, `Commit f7dcaf9401` (the `v1.0-freeze` tag commit), `Artifact 5d446a7f2a` (the
 first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.1.0`.
 All text shown is either an authored demo preset, the authored sample batch, or public BANKING77
