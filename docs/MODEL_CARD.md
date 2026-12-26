@@ -1,7 +1,10 @@
 # Model Card — IntentFit Support Router (DistilBERT / BANKING77)
 
-Status: **protocol locked 2026-12-24; artifacts PENDING** (fill every PENDING cell from
-`artifacts/reports/*.json` after training and the single sealed test evaluation).
+Status: **protocol locked 2026-12-24; artifacts frozen in `v1.0-freeze` (tag commit
+`f7dcaf94017660fff54b3f20b3d004b767f5a805`, 2026-12-26)**. Pre-freeze measured diagnostics on
+`val` and `train_fit` OOF are filled from the `v1.0-freeze` Release JSON (`reports/*.json`,
+`models/*/active_model.json`, `policy/routing_policy.*.json`); sealed-test results remain
+**PENDING** — pending the single sealed test pass (post-freeze addendum).
 
 ## 1. Model details
 
@@ -9,13 +12,13 @@ Status: **protocol locked 2026-12-24; artifacts PENDING** (fill every PENDING ce
 |---|---|
 | Model family | `DistilBertForSequenceClassification` (77-class classification head) |
 | Base checkpoint | `distilbert/distilbert-base-uncased` (public pretrained; revision recorded in manifest) |
-| Parameters | ~66–67M (DistilBERT base) |
+| Parameters | 67,012,685 (67.0M; `reports/training_log.json`, measured) |
 | Tokenizer | Pretrained `distilbert-base-uncased` tokenizer; `max_length=128`, dynamic padding; uncased |
-| Shipped artifact | Single ONNX model per variant (`baseline`, `tuned`), selected precision `onnx_int8` or `onnx_fp32` from per-model `active_model.json` |
+| Shipped artifact | Single ONNX model per variant (`baseline`, `tuned`). `selected_runtime` is `onnx_fp32` for both (`models/*/active_model.json`, measured); INT8 candidates are present and `parity_gate.passed: true` on `val`, but INT8 is not served per the [Issue #6 maintainer decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034). |
 | Training data | `PolyAI/banking77` (public, CC-BY-4.0), training portion only |
-| Model version | `tuned-rung<N>` and `baseline-rung0` (fill from manifest) |
-| Training rung/config | `configs/rung*.yaml` (see `ml/configs/`), Stack A pinned; Stack B fallback |
-| Git SHA / manifest | `artifacts/MANIFEST.sha256`; recorded in every report |
+| Model version | `baseline-rung0-fold` (rung 0) and `tuned-rung3-fold` (rung 3) (`models/*/active_model.json`, measured) |
+| Training rung/config | Baseline Rung 0 (`ml/configs/rung0_vanilla.yaml`); tuned Rung 3 (`ml/configs/rung3_classweight.yaml`: LLRD 0.90, head LR 3e-5, cosine 10% warmup, label smoothing 0.05, R-Drop α=0.5, inverse-sqrt class weights; `reports/ablation_table.json`, measured). Rung 4 augmentation measured on `val` but not selected; Rung 5 SupCon `not_run`. |
+| Git SHA / manifest | `artifacts/MANIFEST.sha256` (Release asset sha256 `aa49a76d69528b3034f0026403a75a6bc92014dca0e284e056defa6f51c55840`); `git_sha` recorded in every report (`active_model.json` preserves training git sha `0a3c9c77…`) |
 | License | Our code MIT; base model Apache-2.0; dataset CC-BY-4.0 (see [`NOTICE.md`](../NOTICE.md)) |
 
 No organizer-supplied checkpoint, splits, or baseline scores exist. Both variants are trained
@@ -62,6 +65,11 @@ slices for typo/slang, dual-intent, OOS probes, short/long, rare classes, and HI
 - **Augmentation (Rung 4 only, training folds only):** 10–15% of training rows per fold;
   keyboard-neighbor typos, contractions/expansions, dropped punctuation; labels unchanged;
   deterministic seed; ≥10 before/after examples and counts in `augmentation_report.json`.
+  Pre-freeze measured (`reports/augmentation_report.json`, `train_fit`, `applied_to:
+  train_fold_only`, never on `val`/`test`/`oos`): epoch-1 counts 1,080 of 9,003 rows augmented
+  (realized rate 0.11996 vs target 0.12; range 0.10–0.15) — typo/keyboard-neighbor 380,
+  contraction/expansion 129, dropped punctuation 571; 12 before/after examples, all
+  `label_changed: false`.
 - **Synthetic stress/OOS probes** are evaluation-only and never training data.
 
 ## 5. Training procedure
@@ -71,14 +79,20 @@ slices for typo/slang, dual-intent, OOS probes, short/long, rare classes, and HI
 - **Rungs 1–4:** + LLRD (0.90 decay, head LR 2e-5–3e-5) + cosine 8–10% warmup + label smoothing
   0.05 → + R-Drop α∈{0.5,1.0} → + class weighting `1/sqrt(count)` or light focal → + noise aug.
   Each rung starts from pretrained base. Rung 5 SupCon **not run**.
-- **Compute:** Kaggle T4 x2 primary (Colab T4 backup); hardware, wall time per epoch, GPU, and
-  library versions recorded in `training_log.json`. Training evidence: loss curves, configs,
-  seeds, stack pins.
+- **Compute (`reports/training_log.json`, train_fit→val, measured):** 7 full-train-fit runs ×
+  3 epochs on the recorded Tesla T4 (Rung 0, three Rung 1 LS-sensitivity controls, Rungs 2–4),
+  wall time 103.3 s (Rung 0) to 129.7 s (Rung 4) per run, best epoch 3 for every run; configs,
+  seeds, per-epoch losses, and parameter counts recorded.
 - **Selection:** best single fold / uniform soup / greedy soup benchmarked on `val`; ship single
   unless a soup wins by paired-bootstrap-significant margin without ECE regression; LOFO-soup
-  OOF calibration if a soup ships. Everything recorded in `ablation_table.json` and `eval_summary`.
+  OOF calibration if a soup ships. Measured pre-freeze: the full-train-fit `val` ladder selected
+  Rung 3 (`rung3_classweight`, rule `macro_f1_and_high_risk_queue_recall`,
+  `reports/ablation_table.json`); the served candidates are the single folds
+  `baseline-rung0-fold` and `tuned-rung3-fold` (`models/*/active_model.json`). Soup-selection and
+  test-split evidence remain **PENDING** — pending the single sealed test pass (post-freeze
+  addendum; `eval_summary.json`).
 
-## 6. Evaluation and results (PENDING)
+## 6. Evaluation and results (test PENDING; pre-freeze val/OOF diagnostics measured)
 
 Headline evaluation on the sealed BANKING77 test split (n=3,080), one pass after freeze; `val`
 and OOF shown only as labelled diagnostics. See [EVALUATION.md](EVALUATION.md) for definitions.
@@ -94,12 +108,72 @@ and OOF shown only as labelled diagnostics. See [EVALUATION.md](EVALUATION.md) f
 | Auto-route precision @ coverage | PENDING | PENDING | PENDING |
 | Expected cost (units/msg) | PENDING | PENDING | PENDING |
 | HIGH-tier auto-route precision | PENDING | PENDING | PENDING |
-| INT8 vs FP32 parity (selection split) | PENDING | PENDING | PENDING |
+| INT8 vs FP32 parity (selection split) | FP32 served; `val` (n=1,000): Macro-F1 0.6212, ECE-15 0.0422, Top-1 0.708. INT8 gate passed: ΔMacro-F1 −0.0035, ΔECE +0.0065 | FP32 served; `val` (n=1,000): Macro-F1 0.7846, ECE-15 0.0517, Top-1 0.811. INT8 gate passed: ΔMacro-F1 +0.0037, ΔECE −0.0051 | Both `parity_gate.passed: true` on `val`; `selected_runtime: onnx_fp32` for both (INT8 not served) — `models/*/active_model.json`, measured |
 | OOS probe AUROC / FPR@95%TPR | PENDING | PENDING | PENDING |
 
-McNemar p-value: PENDING. Pre-registered target pass/fail table: PENDING (copied from
-`eval_summary.json`). k6 serving numbers (p50/p95/p99, RPS, peak RSS) are in `k6_summary.json`
-and are environment-specific.
+Every PENDING cell above is a test-split result (or post-freeze `probe_eval` for the OOS row):
+pending the single sealed test pass (post-freeze addendum). McNemar p-value: PENDING.
+Pre-registered target pass/fail table: PENDING (copied from `eval_summary.json`, pending the
+single sealed test pass (post-freeze addendum)). k6 serving numbers (p50/p95/p99, RPS, peak RSS)
+in `k6_summary.json` are PENDING — pending measured k6 run, #66 (environment-specific).
+
+### 6.1 Pre-freeze measured diagnostics (`val` and `train_fit` OOF)
+
+Selection-only `val` (n=1,000; 10% stratified split of BANKING77 train, seed 42) and `train_fit`
+5-fold OOF (n=9,003; seed 42) from the `v1.0-freeze` Release JSON. These are diagnostics, not
+headline test results.
+
+**Ablation ladder on `val` (full-train-fit ladder; `reports/ablation_table.json`, measured):**
+
+| Rung | Name | Additions (cumulative) | Top-1 | Top-3 | Macro-F1 | Weighted-F1 | ECE-15 | NLL | Status |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| 0 | `rung0_vanilla` | — | 0.779 | 0.919 | 0.7193 | 0.7556 | 0.5248 | 1.6702 | measured |
+| 1 | `rung1_llrd_ls` | LLRD 0.90, head LR 3e-5, cosine 10% warmup, LS 0.05 | 0.822 | 0.946 | 0.7754 | 0.8064 | 0.3919 | 1.1188 | measured |
+| 2 | `rung2_rdrop` | + R-Drop α=0.5 | 0.844 | 0.954 | 0.8149 | 0.8354 | 0.3545 | 0.9721 | measured |
+| 3 | `rung3_classweight` | + inverse-sqrt class weights | 0.855 | 0.954 | 0.8399 | 0.8487 | 0.3810 | 0.9775 | measured (selected) |
+| 4 | `rung4_aug` | + 12% train-fold noise augmentation | 0.849 | 0.950 | 0.8314 | 0.8416 | 0.3816 | 0.9900 | measured |
+| 5 | `rung5_supcon` | SupCon | — | — | — | — | — | — | `not_run` (ADR-0013) |
+
+Full-train-fit ladder rows are distinct from the selected-fold serving candidates below
+(`ablation_table.json` notes; winner `selected_rung: 3`, rule `macro_f1_and_high_risk_queue_recall`).
+
+**Selected-fold serving candidates on `val` (`models/*/active_model.json`, measured):**
+
+| Variant | `model_version` | FP32 Top-1 | FP32 Macro-F1 | FP32 ECE-15 | INT8 Top-1 | INT8 Macro-F1 | INT8 ECE-15 | Parity gate (`val`) | `selected_runtime` |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| baseline | `baseline-rung0-fold` | 0.708 | 0.6212 | 0.0422 | 0.711 | 0.6247 | 0.0487 | passed: ΔMacro-F1 −0.0035, ΔECE +0.0065 | `onnx_fp32` |
+| tuned | `tuned-rung3-fold` | 0.811 | 0.7846 | 0.0517 | 0.807 | 0.7810 | 0.0467 | passed: ΔMacro-F1 +0.0037, ΔECE −0.0051 | `onnx_fp32` |
+
+ΔMacro-F1 = FP32 − INT8 and ΔECE = INT8 − FP32, as recorded in `parity_gate`; gate thresholds
+are ΔMacro-F1 ≤ 0.005 and ΔECE ≤ 0.015. Candidate metrics are computed on `val` with
+probabilities temperature-scaled by the OOF-fitted policy temperature (Top-1 and Macro-F1 are
+unaffected by temperature). `active_model.json` notes record matched fixed-policy routing
+diagnostics on `val` (local batch=32): baseline 48/1,000 action flips, 9/203 true-HIGH flips,
+0 ESC→AUTO (0 true-HIGH), wrong autos 31→28; tuned 54/1,000 action flips, 20/203 true-HIGH flips,
+7 ESC→AUTO (4 true-HIGH), wrong autos 20→23. FP32 is served for both models even though the
+numerical parity gate passed ([Issue #6 decision](https://github.com/ivory-26/intent4shell/issues/6#issuecomment-8073272034)).
+
+**Frozen policies fit on `train_fit` OOF (`policy/routing_policy.{baseline,tuned}.json`, measured):**
+
+| Variant | Temperature `T` | Energy threshold (q95) | HIGH precision / coverage / expected cost | MEDIUM precision / coverage / expected cost | LOW precision / coverage / expected cost |
+|---|---:|---:|---|---|---|
+| baseline | 0.3462 | −4.1504 | 0.9034 / 0.7147 / 0.3001 | 0.9637 / 0.5705 / 0.3337 | 0.9674 / 0.7297 / 0.2606 |
+| tuned | 0.4049 | −4.0665 | 0.9689 / 0.8915 / 0.1704 | 0.9587 / 0.8292 / 0.2660 | 0.9699 / 0.8061 / 0.2353 |
+
+Source fields: `calibration.temperature`, `oos_guardrail.energy_threshold` (fit_split `train_fit`,
+`threshold_quantile` 0.95), and `reported_oof_metrics_per_tier` (predicted-tier lookup, true-tier
+cost; expected cost in cost units/msg). `test_eval_count: 0` in both policy files.
+
+**`train_fit` OOF error diagnostics (`reports/error_taxonomy.json`, measured; policy sha256 matches
+`routing_policy.tuned.json`):** overall Top-1 accuracy 0.7966, Macro-F1 0.7748, 1,831 errors of
+9,003 rows; 14 failure-gallery examples across six families and 50 confusable pairs. Slices:
+HIGH true tier n=1,846, Top-1 0.7925 / Macro-F1 0.8096 (383 errors); rare classes (<50 rows)
+n=68, 0.3676 / 0.4464 (43); short (≤5 tokens) n=610, 0.7754 / 0.6804 (137); long (>p95 tokens)
+n=446, 0.6861 / 0.6705 (140); typo/slang cue n=68, 0.6029 / 0.6160 (27); dual-intent cross-queue
+n=197, 0.3046 / 0.2381 (137). Family counts: other 882, cross-queue semantic confusion 576,
+entity/polarity mismatch 209, short/underspecified 137, informal language/typo 23,
+ambiguous/noisy ground truth 4. Detail and claim rules:
+[LIMITATIONS_AND_FAILURES.md](LIMITATIONS_AND_FAILURES.md) §2.
 
 ## 7. Calibration, routing, and OOS policy
 
