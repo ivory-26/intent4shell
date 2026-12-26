@@ -491,5 +491,5 @@ def run_batch(
         summary=summary,
         request_id=batch_request_id,
         model=model,
-        contract_version="1.1.0",
+        contract_version="1.2.0",
     )

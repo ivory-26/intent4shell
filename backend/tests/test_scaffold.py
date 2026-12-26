@@ -77,7 +77,7 @@ def test_healthz_and_readyz_lifecycle(stub_settings: Settings) -> None:
         assert health.runtime_mode == "stub"
         assert health.models_loaded == ["baseline", "tuned"]
         assert health.active_precision == "stub"
-        assert health.contract_version == "1.1.0"
+        assert health.contract_version == "1.2.0"
         assert health.feedback_storage == "disabled"
         assert health.micro_batching is False
         assert health.otel_enabled is False
@@ -97,7 +97,7 @@ def test_docs_public_and_can_be_disabled(stub_settings: Settings) -> None:
         assert client.get("/docs").status_code == 200
         openapi = client.get("/openapi.json")
         assert openapi.status_code == 200
-        assert openapi.json()["info"]["version"] == "1.1.0"
+        assert openapi.json()["info"]["version"] == "1.2.0"
 
     disabled = stub_settings.model_copy(update={"docs_enabled": False})
     with TestClient(create_app(disabled)) as client:

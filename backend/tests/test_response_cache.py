@@ -307,7 +307,7 @@ def test_response_cache_lru_ttl_and_privacy_hygiene(
         clock=lambda: now[0],
     )
     k1 = cache.build_route_key(
-        contract_version="1.1.0",
+        contract_version="1.2.0",
         model="tuned",
         model_version="v1",
         policy_version="p1",
@@ -315,7 +315,7 @@ def test_response_cache_lru_ttl_and_privacy_hygiene(
         text="PRIVATE_USER_PHRASE_ONE",
     )
     k2 = cache.build_route_key(
-        contract_version="1.1.0",
+        contract_version="1.2.0",
         model="tuned",
         model_version="v1",
         policy_version="p1",
@@ -323,7 +323,7 @@ def test_response_cache_lru_ttl_and_privacy_hygiene(
         text="PRIVATE_USER_PHRASE_TWO",
     )
     k3 = cache.build_route_key(
-        contract_version="1.1.0",
+        contract_version="1.2.0",
         model="tuned",
         model_version="v1",
         policy_version="p1",

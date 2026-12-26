@@ -40,7 +40,7 @@ def test_route_single_judged_fields_and_recorder_fail_open(stub_settings: Settin
         parsed = RouteResponse.model_validate(r.json())
         assert parsed.model == "tuned"
         assert parsed.runtime_used == "stub"
-        assert parsed.contract_version == "1.1.0"
+        assert parsed.contract_version == "1.2.0"
         assert parsed.predicted_intent == parsed.top3[0].intent
         assert parsed.confidence == parsed.signals.p1
         assert parsed.review_recommendation == parsed.action

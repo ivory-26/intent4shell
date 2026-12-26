@@ -406,7 +406,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title="IntentFit Routing API",
-        version="1.1.0",
+        version="1.2.0",
         docs_url="/docs" if cfg.docs_enabled else None,
         openapi_url="/openapi.json" if cfg.docs_enabled else None,
         redoc_url=None,

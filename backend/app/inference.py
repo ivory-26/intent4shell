@@ -87,7 +87,7 @@ class ContractBundle:
 
 
 def load_and_validate_contracts(contracts_dir: Path) -> ContractBundle:
-    """Load ``label_map.json`` and ``queue_map.json`` and enforce all v1.1.0 invariants."""
+    """Load ``label_map.json`` and ``queue_map.json`` and enforce all v1.2.0 invariants."""
     label_map = _load_json(contracts_dir / "label_map.json", "label_map.json")
     queue_map = _load_json(contracts_dir / "queue_map.json", "queue_map.json")
 
@@ -461,7 +461,7 @@ class InferenceEngine:
             "training_rung": active_runner.training_rung if active_runner else None,
             "commit_sha": self.settings.commit_sha,
             "artifact_sha256": active_runner.artifact_sha256 if active_runner else None,
-            "contract_version": "1.1.0",
+            "contract_version": "1.2.0",
             "micro_batching": self.settings.micro_batch_enabled,
             "feedback_storage": self.settings.feedback_storage,
             "otel_enabled": self.settings.otel_enabled,

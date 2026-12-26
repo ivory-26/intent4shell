@@ -156,7 +156,7 @@ def test_route_logits_invariants_and_oos_keeps_top1_queue() -> None:
     assert resp.queue.id == "atm_cash"
     assert resp.risk_tier == "MEDIUM"
     assert resp.policy_overridden is False
-    assert resp.contract_version == "1.1.0"
+    assert resp.contract_version == "1.2.0"
     assert "ATM & Cash" in resp.explanation
 
     # Force OOS escalation via policy overlay; top-1 queue and risk_tier stay populated.
