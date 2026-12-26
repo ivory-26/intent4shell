@@ -93,7 +93,7 @@ const ENDPOINT = envString('ENDPOINT', 'route').trim();
 if (ENDPOINT !== 'route' && ENDPOINT !== 'batch') fail(`ENDPOINT must be "route" or "batch"; got "${ENDPOINT}"`);
 const BATCH_SIZE = parseBoundedInt(envString('BATCH_SIZE', '16'), 'BATCH_SIZE', 1, 500);
 const MODEL = envString('MODEL', 'tuned').trim();
-if (MODEL === '') fail('MODEL must not be empty');
+if (MODEL !== 'tuned' && MODEL !== 'baseline') fail(`MODEL must be tuned or baseline (got "${MODEL}")`);
 const QUICK = parseQuick(__ENV.QUICK);
 const SUMMARY_PATH = envString('SUMMARY_PATH', 'k6_raw_summary.json');
 const RUN_LABEL = __ENV.RUN_LABEL === undefined ? '' : String(__ENV.RUN_LABEL);

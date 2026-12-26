@@ -203,7 +203,7 @@ stop_sampler() {
 }
 # Stops and removes only the backend container; never touches the sqlite_data volume.
 stop_backend() {
-  if [[ ${#ACTIVE_COMPOSE[@]} -gt 0 ]]; then
+  if [[ -n "${ACTIVE_COMPOSE[*]+x}" && ${#ACTIVE_COMPOSE[@]} -gt 0 ]]; then
     "${ACTIVE_COMPOSE[@]}" stop backend >/dev/null 2>&1 || true
     "${ACTIVE_COMPOSE[@]}" rm -f backend >/dev/null 2>&1 || true
   fi
@@ -266,6 +266,7 @@ case "$ENDPOINT" in route|batch) ;; *) die_usage "--endpoint must be 'route' or 
 if [[ -n "$BATCH_SIZE" ]] && { [[ ! "$BATCH_SIZE" =~ ^[1-9][0-9]*$ ]] || (( BATCH_SIZE > 500 )); }; then
   die_usage "--batch-size must be an integer 1..500 (got '$BATCH_SIZE')"
 fi
+if [[ -n "$BATCH_SIZE" && "$ENDPOINT" != "batch" ]]; then die_usage "--batch-size requires --endpoint batch"; fi
 META_BATCH_SIZE="$BATCH_SIZE"; if [[ -z "$META_BATCH_SIZE" && "$ENDPOINT" == "batch" ]]; then META_BATCH_SIZE="16"; fi
 EFFECTIVE_BATCH_SIZE="${META_BATCH_SIZE:-16}"
 if [[ "$EXTERNAL" == "1" ]]; then
@@ -443,7 +444,7 @@ for mode in "${MODES[@]}"; do
   echo ""; echo "==> [$mode] RUNTIME_MODE=$RUNTIME_MODE MICRO_BATCH_ENABLED=$MICRO_BATCH_ENABLED compose: ${MODE_COMPOSE[*]:-<none: external>}"
   if [[ "$EXTERNAL" != "1" ]]; then
     missing=""
-    for cf in "${MODE_COMPOSE[@]}"; do if [[ ! -f "$REPO_ROOT/$cf" ]]; then missing="$missing $cf"; fi; done
+    for cf in "${MODE_COMPOSE[@]+"${MODE_COMPOSE[@]}"}"; do if [[ ! -f "$REPO_ROOT/$cf" ]]; then missing="$missing $cf"; fi; done
     if [[ -n "$missing" ]]; then fail_mode "missing compose file(s):$missing"; continue; fi
     build_key="${MODE_COMPOSE[*]}"
     if [[ "$SKIP_BUILD" != "1" && "$BUILT_KEYS" != *"|$build_key|"* ]]; then
