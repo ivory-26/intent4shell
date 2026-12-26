@@ -12,7 +12,13 @@ These show the frozen `v1.0-freeze` build (commit `f7dcaf9`, Vercel deployment
 or storage), backed by the Modal API. Deployment incident: at about 14:17 IST a new Vercel Git link
 auto-deployed `main` (`6dd63fc`, which includes post-freeze frontend PR #79) to production. At
 about 14:26 IST the frozen-tag deployment above was promoted back to production and the Git link
-was removed, so the live URL again serves the tag build. The captures predate the incident. The footer of every console screenshot
+was removed, so the live URL again served the tag build. Later, at the owner's request, a separate
+thread deployed `main@82b0405` (post-freeze frontend PR #79, new Chat/Triage UI) to production at
+14:36:53 IST as `dpl_5pHaN7T41Yg3rZHRjqnRbqTzBqmp` (bundle `index-we8Dwwcc.js`); after a brief
+re-promote of the tag build at 14:49 IST that user-requested deployment was restored at about
+14:52 IST and remains live. The screenshots above document the frozen `v1.0-freeze` tag build
+captured at 14:09–14:15 IST, before either change; the live frontend since 14:36 IST is
+`main@82b0405` while the Modal API, models, policies and artifacts stay at the tag `f7dcaf9`. The footer of every console screenshot
 shows `mode=live`, `Commit f7dcaf9401` (the `v1.0-freeze` tag commit), `Artifact 5d446a7f2a` (the
 first 10 hex of `models/tuned/onnx/model_fp32.onnx` in `MANIFEST.sha256`) and `contract=1.1.0`.
 All text shown is either an authored demo preset, the authored sample batch, or public BANKING77
@@ -38,19 +44,22 @@ so no test-split numbers appear in these screenshots.
 ## Charts (rendered from report JSONs)
 
 Rendered with [`make_charts.py`](make_charts.py) from Release files whose SHA-256 matched
-`MANIFEST.sha256` / `MANIFEST.addendum-p3.sha256`:
+`MANIFEST.sha256` / `MANIFEST.addendum-p3.sha256` / `MANIFEST.addendum-test.sha256`:
 
 | File | Source report (Release asset) | Split / provenance | Label |
 |---|---|---|---|
 | [`charts/loss_curves_rung0_vs_tuned.png`](charts/loss_curves_rung0_vs_tuned.png) | `reports/training_log.json` (`artifacts.tar.gz`) | train loss on `train_fit` (n=9003); val loss on `val` (n=1000) | measured; val is a selection diagnostic only |
 | [`charts/k6_summary_chart.png`](charts/k6_summary_chart.png) | `reports/k6_summary.json` (`reports-addendum-p3.tar.gz`) | `local_compose_benchmark`, `onnx_int8` only, 30 s stages | measured; preliminary scoped probe; 50x is load shedding (503s) |
 | [`charts/confused_pairs.png`](charts/confused_pairs.png) | `reports/error_taxonomy.json` (`artifacts.tar.gz`) | `train_fit` 5-fold OOF (n=9003) | measured |
+| [`charts/reliability_raw_vs_calibrated.png`](charts/reliability_raw_vs_calibrated.png) | `reports/eval_summary.json` (`reports-addendum-test.tar.gz`) | sealed `test` (n=3080), single post-freeze pass, `test_eval_count: 1` | measured; temperature fit on `train_fit` OOF; bins with few rows are noisy (counts printed per point) |
+| [`charts/risk_coverage_curve.png`](charts/risk_coverage_curve.png) | `reports/eval_summary.json` (`reports-addendum-test.tar.gz`) | sealed `test` (n=3080) | measured; the 10 coverage points are the report's own; nothing tuned on test |
 
 Reproduce:
 
 ```sh
 tar -xzf artifacts.tar.gz reports
 tar -xzf reports-addendum-p3.tar.gz          # adds reports/k6_summary.json
+tar -xzf reports-addendum-test.tar.gz        # adds reports/eval_summary.json and probe reports
 python docs/assets/make_charts.py --reports reports
 ```
 
@@ -58,8 +67,6 @@ python docs/assets/make_charts.py --reports reports
 
 | File (planned) | Source | Status |
 |---|---|---|
-| `charts/reliability_raw_vs_calibrated.png` | `eval_summary.json` (test addendum) | PENDING: test addendum not yet published |
-| `charts/risk_coverage_curve.png` | `eval_summary.json` (test addendum) | PENDING: test addendum not yet published |
 | `architecture.svg` | hand-maintained | Not produced; the diagram lives in `ARCHITECTURE.md` |
 
 Rules: no fabricated numbers, no mock-mode screenshots presented as live, no personal data in

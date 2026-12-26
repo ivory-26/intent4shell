@@ -3,8 +3,10 @@
 Status: **protocol locked 2026-12-24; artifacts frozen in `v1.0-freeze` (tag commit
 `f7dcaf94017660fff54b3f20b3d004b767f5a805`, 2026-12-26)**. Pre-freeze measured diagnostics on
 `val` and `train_fit` OOF are filled from the `v1.0-freeze` Release JSON (`reports/*.json`,
-`models/*/active_model.json`, `policy/routing_policy.*.json`); sealed-test results remain
-**PENDING** — pending the single sealed test pass (post-freeze addendum).
+`models/*/active_model.json`, `policy/routing_policy.*.json`). The sealed test split was scored
+**once** after freeze (`test_eval_count: 1`, reservation `bd78d8c2...`) and is published in
+`reports-addendum-test.tar.gz` on the same Release (`reports/eval_summary.json`, plus probe
+reports).
 
 ## 1. Model details
 
@@ -88,33 +90,39 @@ slices for typo/slang, dual-intent, OOS probes, short/long, rare classes, and HI
   OOF calibration if a soup ships. Measured pre-freeze: the full-train-fit `val` ladder selected
   Rung 3 (`rung3_classweight`, rule `macro_f1_and_high_risk_queue_recall`,
   `reports/ablation_table.json`); the served candidates are the single folds
-  `baseline-rung0-fold` and `tuned-rung3-fold` (`models/*/active_model.json`). Soup-selection and
-  test-split evidence remain **PENDING** — pending the single sealed test pass (post-freeze
-  addendum; `eval_summary.json`).
+  `baseline-rung0-fold` and `tuned-rung3-fold` (`models/*/active_model.json`). Soup selection was
+  not needed: the single folds are the shipped candidates; there is no post-freeze soup refit. The
+  single sealed test pass results are in §6 (`eval_summary.json`).
 
-## 6. Evaluation and results (test PENDING; pre-freeze val/OOF diagnostics measured)
+## 6. Evaluation and results (single sealed test pass, measured; val/OOF diagnostics)
 
-Headline evaluation on the sealed BANKING77 test split (n=3,080), one pass after freeze; `val`
-and OOF shown only as labelled diagnostics. See [EVALUATION.md](EVALUATION.md) for definitions.
+Headline evaluation on the sealed BANKING77 test split (n=3,080), one pass after freeze
+(`reports-addendum-test.tar.gz`, `eval_summary.json` sha256 `5b476cf5...`, `test_eval_count: 1`,
+reservation `bd78d8c2...`, ONNX FP32); `val` and OOF shown only as labelled diagnostics. See
+[EVALUATION.md](EVALUATION.md) for definitions.
 
 | Metric (test split) | Rung 0 baseline (raw softmax) | Tuned (calibrated) | Delta (paired 95% CI) |
 |---|---|---|---|
-| Top-1 accuracy | PENDING | PENDING | PENDING |
-| Top-3 accuracy | PENDING | PENDING | PENDING |
-| Macro-F1 | PENDING | PENDING | PENDING |
-| Weighted-F1 | PENDING | PENDING | PENDING |
-| ECE 15-bin (raw / calibrated) | PENDING | PENDING | PENDING |
-| NLL / Brier | PENDING | PENDING | PENDING |
-| Auto-route precision @ coverage | PENDING | PENDING | PENDING |
-| Expected cost (units/msg) | PENDING | PENDING | PENDING |
-| HIGH-tier auto-route precision | PENDING | PENDING | PENDING |
+| Top-1 accuracy | 0.6542 | 0.7870 | +0.1328 [0.1192, 0.1461] |
+| Top-3 accuracy | 0.8513 | 0.9370 | not reported |
+| Macro-F1 | 0.5999 | 0.7743 | +0.1744 [0.1618, 0.1869] |
+| Weighted-F1 | 0.5999 | 0.7743 | not reported |
+| ECE 15-bin (raw / calibrated) | 0.4953 / 0.0391 | 0.4599 / 0.0306 | calibrated −0.0085 [−0.0240, 0.0061] (includes 0) |
+| NLL / Brier | 1.2047 / 0.4631 | 0.7028 / 0.2940 | not reported |
+| Auto-route precision @ coverage | 0.9221 / 0.9071 / 0.8903 at 70/80/90% | 0.9666 / 0.9598 / 0.9452 at 70/80/90% | +0.0445 / +0.0528 / +0.0548 (CIs exclude 0) |
+| Expected cost (units/msg) | 0.2998 [0.2763, 0.3248] | 0.2420 [0.2114, 0.2750] | −0.0578 [−0.0815, −0.0323] |
+| HIGH-tier auto-route precision | 0.8953 @ coverage 0.7679 | 0.9688 @ coverage 0.8729 | target 0.99 missed (FAIL) |
 | INT8 vs FP32 parity (selection split) | FP32 served; `val` (n=1,000): Macro-F1 0.6212, ECE-15 0.0422, Top-1 0.708. INT8 gate passed: ΔMacro-F1 −0.0035, ΔECE +0.0065 | FP32 served; `val` (n=1,000): Macro-F1 0.7846, ECE-15 0.0517, Top-1 0.811. INT8 gate passed: ΔMacro-F1 +0.0037, ΔECE −0.0051 | Both `parity_gate.passed: true` on `val`; `selected_runtime: onnx_fp32` for both (INT8 not served) — `models/*/active_model.json`, measured |
-| OOS probe AUROC / FPR@95%TPR | PENDING | PENDING | PENDING |
+| OOS probe AUROC / FPR@95%TPR (tuned energy, synthetic `probe_eval` n=110) | 0.9480 / 0.1708 | 0.9883 / 0.0367 | synthetic, directional; not field evidence |
 
-Every PENDING cell above is a test-split result (or post-freeze `probe_eval` for the OOS row):
-pending the single sealed test pass (post-freeze addendum). McNemar p-value: PENDING.
-Pre-registered target pass/fail table: PENDING (copied from `eval_summary.json`, pending the
-single sealed test pass (post-freeze addendum)). k6 serving evidence is a preliminary scoped k6
+McNemar exact two-sided on top-1 correctness: `p_value` 0.0 as written in the report,
+`significant: true`. Pre-registered target pass/fail from `eval_summary.pre_registered_targets`
+(test-split targets): calibration, expected cost, Macro-F1, INT8 parity and OOS **pass**;
+HIGH-tier safety **fail** (precision 0.9688 at coverage 0.8729, below the 0.99 target). Latency is
+not in `eval_summary.pre_registered_targets`; it is not evaluated as specified (see k6 note below).
+Reliability and risk–coverage charts are in [`docs/assets/charts/`](assets/charts/); AURC tuned
+0.0599 vs baseline 0.1390 (`risk_coverage`). OOS numbers are synthetic and directional, never field
+accuracy. k6 serving evidence is a preliminary scoped k6
 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the
 `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured
 (Issue #66 is closed with these scope limits; not the full 3-mode 30/60/60 run originally

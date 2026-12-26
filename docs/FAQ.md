@@ -2,10 +2,11 @@
 
 Bracketed values `[...]` are filled from the `v1.0-freeze` Release JSON files (`reports/*.json`,
 `models/*/active_model.json`, `policy/routing_policy.*.json`) on the stated split; never quote a
-number that is not in a report on the stated split. Test-split values stay PENDING — pending the
-single sealed test pass (post-freeze addendum). k6 evidence is a preliminary scoped k6 probe
-(measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze`
-Release); served ONNX FP32 latency and the full 3-mode run are not measured.
+number that is not in a report on the stated split. Test-split values below come from the single
+sealed test pass (`eval_summary.json` in `reports-addendum-test.tar.gz`, `test_eval_count: 1`,
+reservation `bd78d8c2...`). k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages,
+`onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32
+latency and the full 3-mode run are not measured.
 
 ## Baseline, data, and training
 
@@ -18,10 +19,11 @@ toggle in the UI. There is no organiser-supplied checkpoint or score.
 **Did you tune on the test set?**
 No. We split BANKING77 train 90/10: `val` for selection (fold/soup/epoch, INT8 gate, preset
 sanity), `train_fit` 5-fold OOF for calibration, thresholds, noisy audit, and error gallery;
-official test (3,080) remains sealed until the single post-freeze pass: **PENDING** — pending
-the single sealed test pass (post-freeze addendum). Pre-freeze artifacts record
+official test (3,080) was sealed until the single post-freeze pass: it was scored **once** on
+26 Dec 2026 (`test_eval_count: 1`, sealed-test reservation `bd78d8c230336846288f69c4322d6d92395bf212`,
+`eval_summary.json` in `reports-addendum-test.tar.gz`). Pre-freeze artifacts record
 `test_eval_count: 0` (`policy/routing_policy.*.json` `splits`, measured). CI asserts no test ID
-enters selection.
+enters selection, and the sealed pass was never re-run for tuning.
 
 **Is augmentation allowed, and did it change labels?**
 Yes — the organiser permits lightweight augmentation from training examples only. We use it
@@ -43,9 +45,11 @@ Token length on BANKING77 train has p99 = 53 and max = 98 (incl. special tokens)
 100% of training examples. Documented in the model card; truncation counts are reported.
 
 **Is your improvement statistically significant?**
-We report paired bootstrap 95% CIs (10k resamples) and exact McNemar for each delta. Test-split
-CIs and McNemar: PENDING — pending the single sealed test pass (post-freeze addendum;
-`eval_summary.json`). Pre-freeze `val` diagnostics (selection only, measured): the full-train-fit
+We report paired bootstrap 95% CIs (10k shared resamples, seed 42) and exact McNemar for each delta.
+Test-split results (`eval_summary.json`, sealed test n=3,080): tuned minus Rung 0 Top-1 accuracy
++0.1328 (95% CI 0.1192–0.1461), Macro-F1 +0.1744 (0.1618–0.1869), expected cost −0.0578
+(−0.0815 to −0.0323), calibrated ECE −0.0085 (−0.0240 to 0.0061; includes 0, so no calibrated-ECE
+superiority claim over baseline); exact McNemar `p_value` 0.0, significant. Pre-freeze `val` diagnostics (selection only, measured): the full-train-fit
 ladder Macro-F1 rises 0.7193 (Rung 0) → 0.8399 (Rung 3) at n=1,000 (`reports/ablation_table.json`),
 while the selected-fold serving candidates score Macro-F1 0.6212 (`baseline-rung0-fold`) and
 0.7846 (`tuned-rung3-fold`) on `val` (`models/*/active_model.json`) — these are different
@@ -59,9 +63,11 @@ Thresholds are fit on 5-fold OOF predictions from `train_fit` with nested CV and
 stability; `val` selects the candidate; test is scored once. We report OOF fit metrics next to
 held-out numbers and the optimism gap. Pre-freeze frozen policies (`policy/routing_policy.*.json`,
 `fit_split: train_fit`, measured): tuned temperature 0.4049 and energy threshold −4.0665;
-baseline temperature 0.3462 and energy threshold −4.1504. Nested-CV stability and the optimism
-gap depend on `eval_summary.json` and remain PENDING — pending the single sealed test pass
-(post-freeze addendum).
+baseline temperature 0.3462 and energy threshold −4.1504. Test-split results (`eval_summary.json`,
+sealed test n=3,080): tuned expected cost 0.2420 [0.2114, 0.2750] vs baseline 0.2998 [0.2763,
+0.3248]; barely any calibration gain over baseline (calibrated ECE 0.0306 vs 0.0391, delta CI
+includes 0). The nested-CV threshold intervals in the report are degenerate point intervals of
+the frozen thresholds (the report says so); no post-freeze refit stability claim is made.
 
 **What is the routing policy exactly?**
 Precedence: (1) OOS energy flag → `HUMAN_ESCALATE`; (2) cross-queue conflict → escalate if p1 <
@@ -72,15 +78,20 @@ Tier lookup uses predicted top-1 queue; cost harm uses the true queue's tier.
 **What happens on out-of-scope messages?**
 Energy Score above the OOF 95th-percentile threshold (`threshold_quantile: 0.95`, fit on
 `train_fit` OOF; tuned threshold −4.0665, baseline −4.1504 in `policy/routing_policy.*.json`,
-measured) flags OOS and escalates with `HUMAN_ESCALATE_OOS_HIGH_ENERGY`. On our synthetic OOS
-probe (≥200 rows, far + near OOS) AUROC and FPR@95%TPR are PENDING — pending post-freeze
-`probe_eval` scoring (`eval_summary.json` addendum; not in the `v1.0-freeze` Release). This is
-directional evidence, not field proof. Near-domain OOS is a known weakness.
+measured) flags OOS and escalates with `HUMAN_ESCALATE_OOS_HIGH_ENERGY`. On our synthetic OOS probe
+(≥200 rows, far + near OOS; `probe_eval` n=110), tuned energy AUROC 0.9883, FPR@95%TPR 0.0367,
+TPR@1%FPR 0.6818, recall at the operating threshold 0.9727, ID flag rate 0.0578
+(`oos_probe_report.json` + `eval_summary.oos` in `reports-addendum-test.tar.gz`; baseline energy
+AUROC 0.9480, FPR@95%TPR 0.1708). Missed OOS auto-routes: 6 baseline / 2 tuned. This is
+directional synthetic evidence, not field proof. Near-domain OOS is a known weakness.
 
 **What's the expected cost reduction?**
-On the test split under the stated cost matrix, tuned policy expected cost is PENDING — pending
-the single sealed test pass (post-freeze addendum; `eval_summary.json`), vs the Rung 0 baseline,
-with 95% CI. Pre-freeze `train_fit` OOF diagnostic (`reported_oof_metrics_per_tier` in
+On the sealed test split (n=3,080) under the stated cost matrix, tuned policy expected cost is
+0.2420 units/message (95% CI 0.2114–0.2750) vs 0.2998 (0.2763–0.3248) for the Rung 0 baseline;
+tuned-minus-baseline delta −0.0578 (95% CI −0.0815 to −0.0323) (`eval_summary.json` in
+`reports-addendum-test.tar.gz`). Cost sensitivity at ×0.5/×2/×5 keeps tuned below baseline at
+every multiplier. HIGH-tier auto-route precision 0.9688 at coverage 0.8729 misses the 0.99 target
+(pre-registered HIGH-tier safety target FAIL; baseline 0.8953 at 0.7679). Pre-freeze `train_fit` OOF diagnostic (`reported_oof_metrics_per_tier` in
 `policy/routing_policy.*.json`, measured; not a test result): per-tier expected cost (units/msg)
 is HIGH 0.1704 tuned vs 0.3001 baseline, MEDIUM 0.2660 vs 0.3337, LOW 0.2353 vs 0.2606. Weights
 are explicit assumptions (1 unit = one unnecessary agent touch), with ±2×/±5× sensitivity and
@@ -92,9 +103,12 @@ one queue in `contracts/queue_map.json` with rationale. Routing takes the map as
 we state that in limitations.
 
 **Is Energy Score actually better than max-softmax or entropy?**
-We benchmark Energy, MaxLogit, MSP, entropy, and margin on the same disjoint probe half:
-PENDING — pending post-freeze `probe_eval` scoring (`eval_summary.json` `oos` addendum; not in
-the `v1.0-freeze` Release). We report the honest read; with synthetic probes this is directional.
+We benchmarked Energy, MaxLogit, MSP, entropy, and margin on the same disjoint `probe_eval` half
+(n=110 synthetic OOS rows, `eval_summary.oos` + `oos_probe_report.json` in
+`reports-addendum-test.tar.gz`). Tuned AUROC: energy 0.9883, max_logit 0.9821, entropy 0.9542,
+MSP 0.9086, margin 0.8572; FPR@95%TPR: energy 0.0367 (best), max_logit 0.0974, entropy 0.3461,
+MSP 0.4847, margin 0.5308. Energy is the served guardrail and wins directionally here; with
+synthetic probes this is directional, not field evidence.
 
 **Do you learn from Confirm/Override feedback?**
 Not online — that would contaminate evaluation and is unsafe without review. Events are stored

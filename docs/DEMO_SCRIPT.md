@@ -4,10 +4,14 @@ Status: pre-freeze artifacts are frozen in the `v1.0-freeze` Release; measured `
 only) and `train_fit` OOF numbers below are cited from the Release JSON
 (`reports/ablation_table.json`, `reports/training_log.json`, `reports/augmentation_report.json`,
 `reports/error_taxonomy.json`, `models/*/active_model.json`, `policy/routing_policy.*.json`).
-Test-split numbers remain PENDING — pending the single sealed test pass (post-freeze addendum).
-k6 evidence is a preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in
-`reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full
-3-mode run are not measured. Preset 01's live action is recorded from the `v1.0-freeze`
+Test-split numbers come from the single sealed test pass (`eval_summary.json` in
+`reports-addendum-test.tar.gz`, `test_eval_count: 1`, reservation `bd78d8c2...`): tuned Top-1
+0.7870, Macro-F1 0.7743, calibrated ECE-15 0.0306, expected cost 0.2420 units/message; tuned
+minus Rung 0 Macro-F1 +0.1744 (95% CI 0.1618–0.1869); HIGH-tier auto-route precision 0.9688 at
+coverage 0.8729 misses the 0.99 target. OOS bake-off is synthetic/directional (`probe_eval`
+n=110, tuned energy AUROC 0.9883, FPR@95%TPR 0.0367). k6 evidence is a preliminary scoped k6 probe
+(measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze`
+Release); served ONNX FP32 latency and the full 3-mode run are not measured. Preset 01's live action is recorded from the `v1.0-freeze`
 deployment (see §2); verify the other presets on the served build before relying on them, and
 never script a number before it is measured on its stated split.
 
@@ -21,7 +25,7 @@ never script a number before it is measured on its stated split.
 | 3:05–3:45 | Batch & event-day intake | Upload a small labeled CSV or paste unlabeled lines. Show counts, review queue, export; mention organiser-provided file path uses the same parser (`make ingest-event`) and is inference-only. |
 | 3:45–5:15 | **Evidence & Scale** | Fine-tuning evidence (ladder incl. Rung 0, configs, augmentation examples), calibration diagram, cost-matrix/threshold sliders recomputing coverage/cost on held-out signals, risk–coverage, confused-pair diff, error taxonomy + failure gallery. Name one honest limitation. |
 | 5:15–5:55 | Scale & engineering | One compact table from the preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured — do not present the probe as the served runtime's latency. Probe numbers (`k6_summary.json`, `git_sha` f7dcaf9, local Docker Compose on an i5-1335U laptop): p95 60.38 ms at 1x (1,841 HTTP 200), 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency. Never show projected or illustrative numbers as measured. + volume calculator (formulas on screen, projections labelled); `/healthz` provenance, `/docs`, CI, Release manifest. |
-| 5:55–6:30 | Limits + judge's turn | "Validation came from train for selection; OOF fit calibration/thresholds; the official test is scored once after freeze (still PENDING — pending the single sealed test pass). Stress/OOS probes are synthetic. Here's a failure." Invite a fresh message. |
+| 5:55–6:30 | Limits + judge's turn | "Validation came from train for selection; OOF fit calibration/thresholds; the official test was scored once after freeze: tuned Macro-F1 0.7743 vs 0.5999 for our Rung 0 baseline, +0.1744 [0.1618, 0.1869]; but HIGH-tier auto-route precision 0.9688 at 0.8729 coverage misses our 0.99 target — we report that as a fail. Stress/OOS probes are synthetic. Here's a failure." Invite a fresh message. |
 
 ## 2. The five Triage presets
 
@@ -81,14 +85,14 @@ Presenter notes:
 
 | Claim | Source of truth | One-step check |
 |---|---|---|
-| Baseline vs tuned metrics | `artifacts/reports/eval_summary.json` | **PENDING** — pending the single sealed test pass (post-freeze addendum); pre-freeze `val` diagnostics in `ablation_table.json` and `models/*/active_model.json` |
-| Reliability improved | `eval_summary.json` / `validation_logits.json` | **PENDING** — pending the single sealed test pass (post-freeze addendum); `validation_logits.json` (`val`, n=1,000, both models) is in the Release |
+| Baseline vs tuned metrics | `eval_summary.json` in `reports-addendum-test.tar.gz` | **Measured — sealed test (n=3,080), single post-freeze pass, `test_eval_count: 1`.** Tuned Top-1 0.7870 / Macro-F1 0.7743 / ECE-15 calibrated 0.0306 / cost 0.2420 vs Rung 0 0.6542 / 0.5999 / 0.0391 / 0.2998; deltas Top-1 +0.1328 [0.1192, 0.1461], Macro-F1 +0.1744 [0.1618, 0.1869], cost −0.0578 [−0.0815, −0.0323]; McNemar `p_value` 0.0. HIGH-tier auto-route precision 0.9688 at coverage 0.8729 misses the 0.99 target (FAIL). Pre-freeze `val` diagnostics in `ablation_table.json` and `models/*/active_model.json` |
+| Reliability improved | `eval_summary.json` / `validation_logits.json` | **Measured — sealed test (n=3,080):** tuned ECE-15 raw 0.4599 → calibrated 0.0306 (Rung 0 raw 0.4953 → calibrated 0.0391); the calibrated-ECE delta vs baseline is −0.0085 [−0.0240, 0.0061] (includes 0, so no superiority claim over baseline); charts in `docs/assets/charts/reliability_raw_vs_calibrated.png` and `risk_coverage_curve.png`. `validation_logits.json` (`val`, n=1,000) is the `val` diagnostic |
 | Sliders recompute cost/coverage | `policyMath.ts` + `validation_logits.json` | Vitest parity vs Python fixture; note "recomputed on held-out signals" |
 | Ablation ladder | `ablation_table.json` | Open row; config hash, seed, status (`not_run` honest; Rung 5 SupCon `not_run`; Rung 3 selected on `val`, n=1,000) |
 | We fine-tuned DistilBERT ourselves | `training_log.json`, loss curves, configs, manifest | Epoch losses decrease; 7 runs × 3 epochs on Tesla T4, 103.3–129.7 s per run; config hash and base model + revision recorded |
 | Augmentation train-only | `augmentation_report.json` | 12 before/after examples; labels unchanged; `applied_to: train_fold_only`; epoch-1 counts 1,080 / 9,003 rows (11.996% realized, target 12%) |
 | Test untouched for selection | `contracts/splits.json` expected hashes + regenerated `artifacts/splits.json` + eval `split` fields + CI test | `report_split: banking77_test`; no test IDs in selection manifests; frozen policies record `test_eval_count: 0` |
-| OOS handling | `eval_summary.json` (`oos`) | **PENDING** — pending post-freeze `probe_eval` scoring (`eval_summary.json` addendum) |
+| OOS handling | `eval_summary.json` (`oos`) + `oos_probe_report.json` in `reports-addendum-test.tar.gz` | **Measured, synthetic/directional:** `probe_eval` n=110 — tuned energy AUROC 0.9883, FPR@95%TPR 0.0367, TPR@1%FPR 0.6818, recall@op 0.9727, ID flag rate 0.0578; missed OOS auto-routes 6 baseline / 2 tuned. Not field evidence |
 | INT8 within gate | `active_model.json` + `/healthz` | gate `passed: true` on `val` for both, but `selected_runtime: onnx_fp32` for both (INT8 not served); parity deltas in `active_model.json` |
 | Latency/RPS | `k6_summary.json` (in `reports-addendum-p3.tar.gz`) | Preliminary scoped k6 probe (measured; 30 s stages, `onnx_int8` only, in `reports-addendum-p3.tar.gz` of the `v1.0-freeze` Release); served ONNX FP32 latency and the full 3-mode run are not measured. Probe: p95 60.38 ms at 1x (1,841 HTTP 200), 403.18 ms at 10x (2,406 HTTP 200); at 50x `error_rate` 0.931 (6,789 × 503 of 7,292) is load shedding at `MAX_IN_FLIGHT_REQUESTS` 32, not inference latency |
 | 500k/day capacity | volume calculator formulas | average = 5.79 rps; 5× peak = 28.9 rps; label measured vs projected |
